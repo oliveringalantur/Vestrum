@@ -5,6 +5,7 @@
 // replies. The strict live acceptance lives in scripts/splash-accept.mjs.
 import { test as base, expect, type Page } from "@playwright/test";
 import { watchLoopback } from "./loopback";
+import { expectChatLanding, seedSyntheticFiles } from "./landing";
 
 const MODEL = "unsloth/Qwen4-35B-A3B-GGUF:UD-Q3_K_XL";
 const SPLASH = "http://127.0.0.1:8000";
@@ -114,9 +115,8 @@ async function mockEngine(
 
 async function openAsk(page: Page) {
   await page.goto("/");
-  await expect(
-    page.getByRole("heading", { name: "The Alpine passage" }),
-  ).toBeVisible();
+  await expectChatLanding(page);
+  await seedSyntheticFiles(page);
   await page
     .getByRole("navigation")
     .getByRole("button", { name: "Knowledge", exact: true })
@@ -127,9 +127,8 @@ async function openAsk(page: Page) {
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
-  await expect(
-    page.getByRole("heading", { name: "The Alpine passage" }),
-  ).toBeVisible();
+  await expectChatLanding(page);
+  await seedSyntheticFiles(page);
 });
 
 test("mocked engine answers, the request is bounded, and the citation opens the original", async ({

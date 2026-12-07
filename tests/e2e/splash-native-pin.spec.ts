@@ -6,6 +6,7 @@
 // (loopback-only, bounded, redirect-denied) is unchanged. Runs fully offline.
 import { test as base, expect, type Page } from "@playwright/test";
 import { watchLoopback } from "./loopback";
+import { expectChatLanding, seedSyntheticFiles } from "./landing";
 
 const MAC_MODEL = "unsloth/Qwen4-35B-A3B-GGUF:UD-Q3_K_XL";
 const PIN_SHA =
@@ -139,9 +140,8 @@ async function mockEngine(
 
 async function openAsk(page: Page) {
   await page.goto("/");
-  await expect(
-    page.getByRole("heading", { name: "The Alpine passage" }),
-  ).toBeVisible();
+  await expectChatLanding(page);
+  await seedSyntheticFiles(page);
   await page
     .getByRole("navigation")
     .getByRole("button", { name: "Knowledge", exact: true })
@@ -234,9 +234,7 @@ test("native pin: the model picker renders in the inference sheet and selects a 
     body: chatBody(oracle(post!, "12 December at 09:40")),
   }));
   await page.goto("/");
-  await expect(
-    page.getByRole("heading", { name: "The Alpine passage" }),
-  ).toBeVisible();
+  await expectChatLanding(page);
   await page.getByRole("button", { name: /Local/, exact: false }).first().click();
   const modal = page.locator("dialog").filter({ hasText: "Inference settings" });
   await expect(modal).toBeVisible();

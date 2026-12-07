@@ -1,5 +1,6 @@
 import { test as base, expect, type Page } from "@playwright/test";
 import { watchLoopback } from "./loopback";
+import { bootDesk, expectChatLanding, openIntelligence, seedSyntheticFiles } from "./landing";
 import { readFile } from "node:fs/promises";
 const test = base.extend<{ observed: void }>({
   observed: [
@@ -18,11 +19,7 @@ const test = base.extend<{ observed: void }>({
   ],
 });
 test.beforeEach(async ({ page }) => {
-  await page.goto("/");
-  await expect(
-    page.getByRole("heading", { name: "The Alpine passage" }),
-  ).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
+  await bootDesk(page);
 });
 const nav = (p: Page, n: string) =>
   p
@@ -76,9 +73,9 @@ test("all four tiers, offline answers, safe abstention and file selection", asyn
   });
   await context.setOffline(true);
   await page.reload();
-  await expect(
-    page.getByRole("heading", { name: "The Alpine passage" }),
-  ).toBeVisible();
+  await expectChatLanding(page);
+  await seedSyntheticFiles(page);
+  await openIntelligence(page);
   await page
     .getByRole("textbox", { name: "Question" })
     .fill("What is the weather?");
@@ -158,8 +155,10 @@ test("encrypted export and atomic restore reject wrong key and damaged ciphertex
   await expect(page.getByText(/0 sources in memory/)).toBeVisible();
   await upload(bytes);
   await unlock.click();
-  await expect(page.getByText(/6 sources in memory/)).toBeVisible();
-  await nav(page, "Intelligence");
+  await expect(page.getByText(/102 sources in memory/)).toBeVisible();
+  // The restored vault already contains the six seeded synthetic fixtures
+  // (reimport would report "0 new"), so the desk files are back directly.
+  await openIntelligence(page);
   await page.getByRole("button", { name: "Which platform do I need?" }).click();
   await expect(
     page.getByRole("button", { name: "11 Read supporting passage" }),

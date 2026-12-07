@@ -1,5 +1,6 @@
 import { test as base, expect, type Page } from "@playwright/test";
 import { watchLoopback } from "./loopback";
+import { bootDesk, openIntelligence } from "./landing";
 
 // Deterministic delayed-worker coverage for citation resolution: the shim
 // below is test-environment only (page.addInitScript) — it wraps
@@ -91,11 +92,7 @@ const settle = (page: Page) =>
 
 test.beforeEach(async ({ page }) => {
   await installResolveDelay(page);
-  await page.goto("/");
-  await expect(
-    page.getByRole("heading", { name: "The Alpine passage" }),
-  ).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
+  await bootDesk(page);
 });
 
 const nav = (p: Page, n: string) =>
@@ -132,7 +129,10 @@ test("a delayed citation response never opens the reader after navigation", asyn
   await page.waitForTimeout(150);
   expect(await page.locator("dialog").count()).toBe(0);
   // The guard only drops obsolete responses: a fresh click still opens.
-  await nav(page, "Intelligence");
+  // Reaching Intelligence via Life -> file tile re-selects the file (which
+  // clears the previous answer), so the question is asked again.
+  await openIntelligence(page);
+  await askWhatChanged(page);
   await page
     .getByRole("button", { name: /09:40 Read supporting passage/ })
     .click();
