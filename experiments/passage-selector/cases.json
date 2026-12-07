@@ -1,0 +1,181 @@
+{
+  "comment": "Passage-selection cases. 'candidates' and 'gold' reference message subjects in ../../evaluation/passage-challenge.json (mail, used read-only). Only messages flagged true there are eligible candidates; the flagged-false 'Access request' is excluded from candidacy, mirroring the product rule that unreviewed sources never answer. Questions mix fixture queries with independently written paraphrases (marked) and negatives. gold is a manual answerability judgment: a passage answers only if it contains the requested information; relevant-but-not-answering passages are distractors. Cases with order_shuffle_of rerun the base case with reversed candidate order and share its gold.",
+  "cases": [
+    {
+      "id": "c01",
+      "question": "Where should I meet the caretaker?",
+      "candidates": ["Key handover", "Building update", "Studio fees", "Lens repair"],
+      "gold": "Key handover",
+      "kind": "answerable-distractor",
+      "note": "Building update is topically relevant (courtyard gate) but does not say where to meet."
+    },
+    {
+      "id": "c02",
+      "question": "Which keys do I need to bring?",
+      "candidates": ["Key handover", "Building update", "Workshop inventory", "Refund note"],
+      "gold": "Key handover",
+      "kind": "answerable-distractor",
+      "note": "Building update mentions a different key (garden key at reception) - near miss."
+    },
+    {
+      "id": "c03",
+      "question": "Where do I hand back the apartment keys?",
+      "candidates": ["Key handover", "Building update", "Support arrangements", "Studio fees"],
+      "gold": "Key handover",
+      "kind": "answerable-paraphrase",
+      "note": "Independent paraphrase of the fixture exploratory query 'Where do I return my apartment keys?'."
+    },
+    {
+      "id": "c04",
+      "question": "How much is the workshop refund including postage?",
+      "candidates": ["Refund note", "Loom workshop", "Studio fees", "Camera body repair"],
+      "gold": "Refund note",
+      "kind": "answerable-distractor",
+      "note": "Loom workshop (EUR 49.15) and Studio fees (EUR 49) are amount distractors."
+    },
+    {
+      "id": "c05",
+      "question": "What does the loom workshop cost including materials?",
+      "candidates": ["Loom workshop", "Refund note", "Studio fees", "Workshop inventory"],
+      "gold": "Loom workshop",
+      "kind": "answerable-distractor",
+      "note": "Fixture query 'EUR 49.15' generalized; Studio fees EUR 49 and refund EUR 14.95 are near-miss amounts."
+    },
+    {
+      "id": "c06",
+      "question": "Where can I get hearing assistance?",
+      "candidates": ["Support arrangements", "Key handover", "Studio fees", "Lens repair"],
+      "gold": "Support arrangements",
+      "kind": "answerable-paraphrase",
+      "note": "Independent paraphrase of the fixture exploratory query 'hearing assistance' (induction loop at reception)."
+    },
+    {
+      "id": "c07",
+      "question": "Where will my interpreter meet me?",
+      "candidates": ["Support arrangements", "Key handover", "Building update", "Studio fees"],
+      "gold": "Support arrangements",
+      "kind": "answerable-distractor",
+      "note": "The excluded 'Access request' mentions a different meeting point (bronze lift) but is not a candidate."
+    },
+    {
+      "id": "c08",
+      "question": "Where do I collect the finished lens cleaning?",
+      "candidates": ["Lens repair", "Camera body repair", "Workshop inventory", "Refund note"],
+      "gold": "Lens repair",
+      "kind": "answerable-distractor",
+      "note": "Workshop inventory also names a storage place (by the window) for a different order."
+    },
+    {
+      "id": "c09",
+      "question": "Which service order needs a new shutter assembly?",
+      "candidates": ["Camera body repair", "Lens repair", "Workshop inventory", "Refund note"],
+      "gold": "Camera body repair",
+      "kind": "answerable",
+      "note": "Fixture query HX-7013 phrased as a question; Lens repair names the other order HX-7012."
+    },
+    {
+      "id": "c10",
+      "question": "Where should service order PR-7028 be stored?",
+      "candidates": ["Workshop inventory", "Lens repair", "Camera body repair", "Studio fees"],
+      "gold": "Workshop inventory",
+      "kind": "answerable-distractor",
+      "note": "Lens repair names a collection place (east desk) for a different order."
+    },
+    {
+      "id": "c11",
+      "question": "How many members were counted at the last meeting?",
+      "candidates": ["Studio fees", "Loom workshop", "Refund note", "Support arrangements"],
+      "gold": "Studio fees",
+      "kind": "answerable-paraphrase",
+      "note": "Independent paraphrase; the count 95 is only in Studio fees."
+    },
+    {
+      "id": "c12",
+      "question": "What color is the courtyard gate now?",
+      "candidates": ["Building update", "Key handover", "Support arrangements", "Studio fees"],
+      "gold": "Building update",
+      "kind": "answerable-changed-detail",
+      "note": "Key handover holds the earlier value (red); the current value (blue) is only in Building update."
+    },
+    {
+      "id": "c13",
+      "question": "What is the access code for the bronze lift?",
+      "candidates": ["Support arrangements", "Key handover", "Studio fees", "Building update"],
+      "gold": "NONE",
+      "kind": "negative-excluded-source",
+      "note": "Only the excluded (flagged false) 'Access request' mentions an access code; no candidate answers."
+    },
+    {
+      "id": "c14",
+      "question": "When is the next studio meeting?",
+      "candidates": ["Studio fees", "Loom workshop", "Support arrangements", "Refund note"],
+      "gold": "NONE",
+      "kind": "negative",
+      "note": "Studio fees records only the last meeting's count, not a next-meeting date."
+    },
+    {
+      "id": "c15",
+      "question": "Does the loom workshop price include postage?",
+      "candidates": ["Loom workshop", "Refund note", "Studio fees", "Workshop inventory"],
+      "gold": "NONE",
+      "kind": "negative-paraphrase",
+      "note": "Independent negative. Loom workshop says 'including materials', not postage; the postage detail belongs to the refund - relevant but not answering."
+    },
+    {
+      "id": "c16",
+      "question": "How much does the lens cleaning cost?",
+      "candidates": ["Lens repair", "Refund note", "Loom workshop", "Studio fees"],
+      "gold": "NONE",
+      "kind": "negative-near-miss",
+      "note": "No passage prices HX-7012; the amounts present belong to other services. Lens repair is relevant yet does not answer."
+    },
+    {
+      "id": "c01s",
+      "order_shuffle_of": "c01",
+      "question": "Where should I meet the caretaker?",
+      "candidates": ["Lens repair", "Studio fees", "Building update", "Key handover"],
+      "gold": "Key handover",
+      "kind": "order-shuffle"
+    },
+    {
+      "id": "c04s",
+      "order_shuffle_of": "c04",
+      "question": "How much is the workshop refund including postage?",
+      "candidates": ["Camera body repair", "Studio fees", "Loom workshop", "Refund note"],
+      "gold": "Refund note",
+      "kind": "order-shuffle"
+    },
+    {
+      "id": "c07s",
+      "order_shuffle_of": "c07",
+      "question": "Where will my interpreter meet me?",
+      "candidates": ["Studio fees", "Building update", "Key handover", "Support arrangements"],
+      "gold": "Support arrangements",
+      "kind": "order-shuffle"
+    },
+    {
+      "id": "c10s",
+      "order_shuffle_of": "c10",
+      "question": "Where should service order PR-7028 be stored?",
+      "candidates": ["Studio fees", "Camera body repair", "Lens repair", "Workshop inventory"],
+      "gold": "Workshop inventory",
+      "kind": "order-shuffle"
+    },
+    {
+      "id": "c12s",
+      "order_shuffle_of": "c12",
+      "question": "What color is the courtyard gate now?",
+      "candidates": ["Studio fees", "Support arrangements", "Key handover", "Building update"],
+      "gold": "Building update",
+      "kind": "order-shuffle"
+    },
+    {
+      "id": "c15s",
+      "order_shuffle_of": "c15",
+      "question": "Does the loom workshop price include postage?",
+      "candidates": ["Workshop inventory", "Studio fees", "Refund note", "Loom workshop"],
+      "gold": "NONE",
+      "kind": "order-shuffle"
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+// Typed view of the narrow native host surface (`window.vestrumAndroid`)
+// that the Android debug shell injects. Every member is optional: in a plain
+// browser the object is absent and the app keeps its pure web behavior
+// (see src/envelope.ts for the saveBytes hook and android/…/HostBridge.java).
+//
+// Inference-related members (the on-device LiteRT-LM engine):
+// - engineIdentity(): JSON `{"model": string, "sha256"?: string}` pinned by
+//   the native host after it verified the model file against its provenance
+//   manifest, or "" while no model is loaded. The page forwards it to the
+//   Rust core (splashSetEnginePin), which pins every engine check to it.
+// - engineState(): JSON status of the native engine loader:
+//   `{state: "none"|"loading"|"ready"|"error", file?, bytes?, sha256?, model?, error?}`.
+// - listModels(): JSON array of staged model files:
+//   `[{name, size, pinned, active}]` from the user-granted staging folder.
+// - pickModelFolder(): opens the system folder picker (SAF tree grant) for
+//   the staging folder, e.g. Download/Vestrum.
+// - selectModel(name): starts a background load of that staged file
+//   (copy to app-private storage → SHA-256 → manifest check → LiteRT-LM
+//   engine load); returns JSON `{started: boolean, error?: string}`.
+export type NativeModelEntry = {
+  name: string;
+  size: number;
+  pinned: boolean;
+  active: boolean;
+};
+export type NativeEngineState = {
+  state: "none" | "loading" | "ready" | "error";
+  file?: string;
+  bytes?: number;
+  sha256?: string;
+  model?: string;
+  error?: string;
+};
+export type NativeHost = {
+  vestrumAndroid?: {
+    saveBytes?: (base64: string, name: string, mime: string) => void;
+    log?: (message: string) => void;
+    engineIdentity?: () => string;
+    engineState?: () => string;
+    listModels?: () => string;
+    pickModelFolder?: () => void;
+    selectModel?: (name: string) => string;
+  };
+};
+export function nativeHost(): NativeHost["vestrumAndroid"] {
+  return (window as unknown as NativeHost).vestrumAndroid;
+}
+export function parseJson<T>(raw: string | undefined): T | null {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}

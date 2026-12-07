@@ -1,0 +1,11 @@
+Done. The MCP flow completed successfully — no fallback needed, and no project files were touched.
+
+**Resulting mark text:**
+
+> `Your revised departure is 12 December at 09:40.`
+
+**Steps performed via desk_browser MCP:**
+1. `mcp_desk_browser.new_page` → opened `http://127.0.0.1:4173/` (page ID 2, "Vestrum · Intelligence desk").
+2. `evaluate_script` → clicked the `What changed?` button; the answer panel rendered with "Departure — Revised — 12 December at 09:40".
+3. `evaluate_script` → clicked the `button.citation` containing "09:40" ("12 December at 09:40 · Read supporting passage").
+4. `evaluate_script` → read the resulting `<mark>` element (visible, inside a `<pre>`), which contains exactly the text above.

@@ -1,0 +1,134 @@
+{
+  "mail": [
+    [
+      "Key handover",
+      "Hoi Zoë,\n\nFor the key handover, meet the caretaker beside the red courtyard gate. Bring both brass keys.\n\nRegards,\nAda",
+      true
+    ],
+    [
+      "Building update",
+      "We repainted the courtyard gate blue. The garden key is at reception.",
+      true
+    ],
+    [
+      "Lens repair",
+      "The lens cleaning for service order HX-7012 is complete. Collect it from the east desk.",
+      true
+    ],
+    [
+      "Camera body repair",
+      "Service order HX-7013 requires a new shutter assembly.",
+      true
+    ],
+    [
+      "Refund note",
+      "The workshop refund is EUR 14.95, including postage.",
+      true
+    ],
+    [
+      "Loom workshop",
+      "The workshop costs EUR 49.15, including materials.",
+      true
+    ],
+    [
+      "Support arrangements",
+      "Your interpreter will meet you next to the violet noticeboard. The induction loop is available at reception.",
+      true
+    ],
+    [
+      "Access request",
+      "Your interpreter will meet you by the bronze lift. Access code 72491.",
+      false
+    ],
+    [
+      "Studio fees",
+      "The annual fee is EUR 49. We counted 95 members at the last meeting.",
+      true
+    ],
+    [
+      "Workshop inventory",
+      "The HX shelves are full. Store service order PR-7028 by the window.",
+      true
+    ]
+  ],
+  "queries": [
+    [
+      "courtyard gate",
+      "Key handover",
+      "courtyard gate",
+      "tie"
+    ],
+    [
+      "brass keys",
+      "Key handover",
+      "both brass keys",
+      "positive"
+    ],
+    [
+      "HX-7012",
+      "Lens repair",
+      "HX-7012",
+      "positive"
+    ],
+    [
+      "HX-7013",
+      "Camera body repair",
+      "HX-7013",
+      "positive"
+    ],
+    [
+      "EUR 14.95",
+      "Refund note",
+      "EUR 14.95",
+      "positive"
+    ],
+    [
+      "induction loop",
+      "Support arrangements",
+      "induction loop",
+      "positive"
+    ],
+    [
+      "violet noticeboard",
+      "Support arrangements",
+      "violet noticeboard",
+      "positive"
+    ],
+    [
+      "HX-7014",
+      "",
+      "",
+      "negative"
+    ],
+    [
+      "EUR 49.95",
+      "",
+      "",
+      "negative"
+    ],
+    [
+      "72491",
+      "",
+      "",
+      "negative"
+    ],
+    [
+      "Where do I return my apartment keys?",
+      "Key handover",
+      "brass keys",
+      "exploratory"
+    ],
+    [
+      "hearing assistance",
+      "Support arrangements",
+      "induction loop",
+      "exploratory"
+    ],
+    [
+      "HX-7028",
+      "",
+      "",
+      "negative"
+    ]
+  ]
+}

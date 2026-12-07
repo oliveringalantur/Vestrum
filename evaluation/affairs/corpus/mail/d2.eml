@@ -1,0 +1,16 @@
+From: Studio Rechnung <rechnung@studio.example.test>
+To: Robin <robin@example.test>
+Date: Fri, 18 Dec 2026 11:00:00 +0100
+Message-ID: <d2@studio.example.test>
+In-Reply-To: <d1@studio.example.test>
+Subject: Rechnung korrigiert
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+Reference: RG-55
+Revision: Replaces prior details
+Amount: EUR 760,00
+Deadline: 31 January
+Nach unserer Pr=C3=BCfung reduzieren wir den Betrag auf 760,00 EUR.
+

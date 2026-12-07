@@ -1,0 +1,14 @@
+From: Solo Desk <solo@example.invalid>
+To: Robin <robin@example.invalid>
+Date: Wed, 03 Dec 2026 12:00:00 +0100
+Message-ID: <alt-html-only@example.invalid>
+Subject: Solo receipt
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="alt-boundary-2"
+
+--alt-boundary-2
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+<p>Your booking reference is SO-3310.</p><p>Departure: 06:05 CET.</p>
+--alt-boundary-2--

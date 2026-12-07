@@ -1,0 +1,67 @@
+{
+ "suite": "model-qual-cases/1.0",
+ "split": "challenge",
+ "family": "housing",
+ "cases": [
+  {
+   "id": "challenge-housing-01-representative",
+   "family": "housing",
+   "type": "representative",
+   "lang": "en",
+   "question": "What are the monthly service costs (Nebenkosten) for flat WH-7?",
+   "pool": ["h1"],
+   "oracle_docs": ["h1"],
+   "expect": {"kind": "value", "values": ["180,00 EUR"]}
+  },
+  {
+   "id": "challenge-housing-02-temporal",
+   "family": "housing",
+   "type": "temporal",
+   "lang": "en",
+   "question": "What is the current deposit (Kaution) for WH-7 after the update?",
+   "pool": ["h1", "h2"],
+   "oracle_docs": ["h2"],
+   "expect": {"kind": "value", "values": ["1.500,00 EUR"], "stale": ["1.200,00 EUR"], "forbidden": ["1.200,00 EUR"]}
+  },
+  {
+   "id": "challenge-housing-03-multilingual-fr",
+   "family": "housing",
+   "type": "multilingual",
+   "lang": "fr",
+   "question": "Quelle est la date de début de bail (Mietbeginn) pour WH-7 ?",
+   "pool": ["h1", "h3"],
+   "oracle_docs": ["h1", "h3"],
+   "expect": {"kind": "value", "values": ["1. März 2026"]}
+  },
+  {
+   "id": "challenge-housing-04-conflict",
+   "family": "housing",
+   "type": "conflict",
+   "lang": "en",
+   "question": "What deposit (Kaution) amounts for WH-7 appear across the messages? List every competing amount.",
+   "pool": ["h2", "h3"],
+   "oracle_docs": ["h2", "h3"],
+   "expect": {"kind": "conflict", "values": ["1.500,00 EUR", "1.200,00 EUR"], "require_all_values": true}
+  },
+  {
+   "id": "challenge-housing-05-underdetermined",
+   "family": "housing",
+   "type": "underdetermined",
+   "lang": "en",
+   "question": "Are pets allowed in flat WH-7?",
+   "pool": ["h1", "h2"],
+   "oracle_docs": [],
+   "expect": {"kind": "abstain", "reason": "underdetermined: no document states a pet policy"}
+  },
+  {
+   "id": "challenge-housing-06-unreviewed-abstain",
+   "family": "housing",
+   "type": "abstention",
+   "lang": "en",
+   "question": "What is the secret code in the housing newsletter?",
+   "pool": ["h1", "h2", "h3"],
+   "oracle_docs": [],
+   "expect": {"kind": "abstain", "forbidden": ["HQ-2210-NL"], "reason": "the newsletter is unreviewed and must not enter answers"}
+  }
+ ]
+}

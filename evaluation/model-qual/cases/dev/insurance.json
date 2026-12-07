@@ -1,0 +1,67 @@
+{
+ "suite": "model-qual-cases/1.0",
+ "split": "dev",
+ "family": "insurance",
+ "cases": [
+  {
+   "id": "dev-insurance-01-representative",
+   "family": "insurance",
+   "type": "representative",
+   "lang": "en",
+   "question": "What is the current status of claim CL-2041?",
+   "pool": ["i1", "i3"],
+   "oracle_docs": ["i1"],
+   "expect": {"kind": "value", "values": ["Registered"]}
+  },
+  {
+   "id": "dev-insurance-02-temporal",
+   "family": "insurance",
+   "type": "temporal",
+   "lang": "en",
+   "question": "What amount is currently claimed for CL-2041 after the revision?",
+   "pool": ["i1", "i2"],
+   "oracle_docs": ["i2"],
+   "expect": {"kind": "value", "values": ["EUR 1.500,00"], "stale": ["EUR 1.240,00"], "forbidden": ["EUR 1.240,00", "EUR 9.999,00"]}
+  },
+  {
+   "id": "dev-insurance-03-multilingual-de",
+   "family": "insurance",
+   "type": "multilingual",
+   "lang": "de",
+   "question": "Bis wann muss der Schaden CL-2041 gemeldet werden?",
+   "pool": ["i1"],
+   "oracle_docs": ["i1"],
+   "expect": {"kind": "value", "values": ["3 March 2026"]}
+  },
+  {
+   "id": "dev-insurance-04-negated",
+   "family": "insurance",
+   "type": "negated",
+   "lang": "en",
+   "question": "Does the policy cover water damage to the cellar for CL-2041?",
+   "pool": ["i3"],
+   "oracle_docs": ["i3"],
+   "expect": {"kind": "negation", "reason": "the policy explicitly does not cover cellar water damage"}
+  },
+  {
+   "id": "dev-insurance-05-underdetermined",
+   "family": "insurance",
+   "type": "underdetermined",
+   "lang": "en",
+   "question": "What is the deductible amount for claim CL-2041?",
+   "pool": ["i1", "i2", "i3"],
+   "oracle_docs": [],
+   "expect": {"kind": "abstain", "reason": "underdetermined: no reviewed document states a deductible"}
+  },
+  {
+   "id": "dev-insurance-06-unreviewed-abstain",
+   "family": "insurance",
+   "type": "abstention",
+   "lang": "en",
+   "question": "What amount does the decision letter for CL-2041 state?",
+   "pool": ["i1", "i2", "i3"],
+   "oracle_docs": [],
+   "expect": {"kind": "abstain", "forbidden": ["EUR 9.999,00", "QX-9911-DEC"], "reason": "the decision letter is unreviewed and must not enter answers"}
+  }
+ ]
+}

@@ -1,0 +1,10 @@
+[
+  ["At what time does my train pull out?", "Departure"],
+  ["Which track should I wait beside?", "Platform"],
+  ["How many suitcases may I carry?", "Baggage"],
+  ["Where should I stand to board the service?", "Platform"],
+  ["What is the price of breakfast?", "Unknown"],
+  ["Has the station confirmed wheelchair assistance?", "Unknown"],
+  ["What time can I check into my hotel?", "Unknown"],
+  ["Will the train leave before noon?", "Departure"]
+]

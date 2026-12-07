@@ -1,0 +1,18 @@
+From: Meridian Claims <claims@meridian.example.test>
+To: Robin <robin@example.test>
+Date: Tue, 01 Dec 2026 09:00:00 +0100
+Message-ID: <a1@meridian.example.test>
+Subject: Water damage claim CL-2041
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+Reference: CL-2041
+File: Water damage claim
+Dear Robin,
+your claim for the kitchen water damage is registered under our file.
+Status: Registered
+Amount: EUR 1.240,00
+Deadline: 3 March
+We will inspect the damage before that date.
+

@@ -1,0 +1,21 @@
+{
+  "ablation": {
+    "expected_values": 2,
+    "newest_message_preserves_known_ferry_values": 0
+  },
+  "descriptive_only": {
+    "ingest_ms": 0.549416,
+    "messages": 200,
+    "query_p50_us": 154,
+    "query_p95_us": 173
+  },
+  "failures": [],
+  "quality": {
+    "exact_answers": 15,
+    "grounded_spans": 12,
+    "questions": 15,
+    "retrieval_cases": 7,
+    "retrieval_top1_or_empty": 7,
+    "spans": 12
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "system": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "model_sha256": "3793e1e6e2266919d6e015287221b41100175a98eddaba92e111aed3b05c93c4",
+  "backend": "CPU",
+  "trials": [
+    {
+      "question": "At what time does my train pull out?",
+      "expected": "Departure",
+      "predicted": "Unknown",
+      "correct": false,
+      "seconds": 1.973
+    },
+    {
+      "question": "Which track should I wait beside?",
+      "expected": "Platform",
+      "predicted": "Unknown",
+      "correct": false,
+      "seconds": 1.677
+    },
+    {
+      "question": "How many suitcases may I carry?",
+      "expected": "Baggage",
+      "predicted": "Unknown",
+      "correct": false,
+      "seconds": 1.66
+    },
+    {
+      "question": "Where should I stand to board the service?",
+      "expected": "Platform",
+      "predicted": "Departure",
+      "correct": false,
+      "seconds": 1.706
+    },
+    {
+      "question": "What is the price of breakfast?",
+      "expected": "Unknown",
+      "predicted": "Unknown",
+      "correct": true,
+      "seconds": 1.674
+    },
+    {
+      "question": "Has the station confirmed wheelchair assistance?",
+      "expected": "Unknown",
+      "predicted": "Unknown",
+      "correct": true,
+      "seconds": 1.695
+    },
+    {
+      "question": "What time can I check into my hotel?",
+      "expected": "Unknown",
+      "predicted": "Unknown",
+      "correct": true,
+      "seconds": 1.695
+    },
+    {
+      "question": "Will the train leave before noon?",
+      "expected": "Departure",
+      "predicted": "Unknown",
+      "correct": false,
+      "seconds": 1.654
+    }
+  ],
+  "correct": 3,
+  "total": 8
+}

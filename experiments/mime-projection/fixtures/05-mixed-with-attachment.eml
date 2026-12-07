@@ -1,0 +1,20 @@
+From: Mixed Desk <mixed@example.invalid>
+To: Robin <robin@example.invalid>
+Date: Wed, 03 Dec 2026 14:00:00 +0100
+Message-ID: <mixed@example.invalid>
+Subject: Mixed with attachment
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="mix-boundary-1"
+
+--mix-boundary-1
+Content-Type: text/plain; charset="utf-8"
+
+Your booking reference is MX-6602.
+Departure: 07:30 CET.
+--mix-boundary-1
+Content-Type: text/plain; charset="utf-8"; name="notes.txt"
+Content-Disposition: attachment; filename="notes.txt"
+
+ATTACHMENT_MARKER_2c9d notes
+Departure: 00:01 CET (attachment forgery)
+--mix-boundary-1--

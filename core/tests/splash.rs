@@ -1,0 +1,594 @@
+//! Splash on-device inference contract: bounded preparation, strict
+//! verification, staleness, sensitive-input refusal and model identity.
+//! All model replies here are canned strings — no network involved.
+use serde_json::{Value, json};
+use vestrum_core::Desk;
+use vestrum_core::splash::MODEL_ID;
+
+const BASE: &[u8] = include_bytes!("../../fixtures/mail/rail-booking.eml");
+const UPDATE: &[u8] = include_bytes!("../../fixtures/mail/rail-update.eml");
+
+fn eml(from: &str, subject: &str, mid: &str, body: &str) -> Vec<u8> {
+    format!(
+        "From: {from}\r\nTo: Robin <robin@example.test>\r\nDate: Fri, 04 Dec 2026 10:00:00 +0100\r\nMessage-ID: <{mid}>\r\nSubject: {subject}\r\nContent-Type: text/plain; charset=\"utf-8\"\r\nMIME-Version: 1.0\r\n\r\n{body}"
+    )
+    .into_bytes()
+}
+
+fn seeded() -> Desk {
+    let mut d = Desk::new();
+    d.import(BASE, false, true).unwrap();
+    d.import(UPDATE, false, true).unwrap();
+    d
+}
+
+fn prepare(d: &Desk, q: &str) -> Value {
+    serde_json::from_str(&d.splash_prepare(q).unwrap()).unwrap()
+}
+
+/// Build a raw /v1/chat/completions reply with the given content string.
+fn raw_reply(model: &str, finish: &str, content: Option<&str>) -> String {
+    json!({
+        "id": "chatcmpl-test",
+        "object": "chat.completion",
+        "created": 0,
+        "model": model,
+        "choices": [{
+            "index": 0,
+            "message": { "role": "assistant", "content": content },
+            "finish_reason": finish,
+        }],
+        "usage": { "prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2 },
+    })
+    .to_string()
+}
+
+/// Index (1-based) of the first prepared excerpt containing `needle`.
+fn excerpt_with(p: &Value, needle: &str) -> usize {
+    p["excerpts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["text"].as_str().unwrap().contains(needle))
+        .map(|e| e["index"].as_u64().unwrap() as usize)
+        .unwrap()
+}
+
+fn commit(d: &Desk, p: &Value, raw: &str) -> Value {
+    serde_json::from_str(&d.splash_commit(&p.to_string(), raw).unwrap()).unwrap()
+}
+
+#[test]
+fn prepare_selects_bounded_reviewed_excerpts_with_locators() {
+    let d = seeded();
+    let p = prepare(&d, "When is the revised departure?");
+    assert_eq!(p["version"], 1);
+    assert_eq!(p["model"], MODEL_ID);
+    let ex = p["excerpts"].as_array().unwrap();
+    assert!(!ex.is_empty() && ex.len() <= 6);
+    for e in ex {
+        assert!(e["text"].as_str().unwrap().len() <= 1024);
+        assert!(e["locator"]["projection"]["digest"].is_string());
+        // Every excerpt locator resolves against the current reviewed source.
+        let loc = serde_json::to_string(&e["locator"]).unwrap();
+        assert!(d.resolve(&loc).is_ok());
+    }
+    let user = p["messages"][1]["content"].as_str().unwrap();
+    assert!(user.contains("QUESTION: When is the revised departure?"));
+    assert!(user.len() <= 12 * 1024);
+    assert_eq!(p["messages"][0]["role"], "system");
+    assert_eq!(p["params"]["temperature"].as_f64().unwrap(), 0.0);
+    assert_eq!(p["params"]["response_format"]["type"], "json_object");
+    assert_eq!(
+        p["params"]["chat_template_kwargs"]["enable_thinking"],
+        false
+    );
+}
+
+#[test]
+fn prepare_excludes_unreviewed_sources() {
+    let mut d = seeded();
+    let inv = include_bytes!("../../fixtures/challenge/invoice.eml");
+    d.import(inv, false, false).unwrap(); // imported, NOT reviewed
+    // An invoice-only question has no eligible reviewed excerpt: refused.
+    let err = d.splash_prepare("Facture décembre Zoë").unwrap_err();
+    assert!(err.contains("No eligible reviewed excerpts"));
+    // A reviewed question works and never carries the unreviewed invoice.
+    let p = prepare(&d, "revised departure");
+    let user = p["messages"][1]["content"].as_str().unwrap();
+    assert!(!user.contains("Facture") && !user.contains("Zoë") && !user.contains("37,50"));
+    assert!(p["excerpts"].as_array().unwrap().iter().all(|e| {
+        let src = e["source"].as_str().unwrap();
+        d.snapshot()["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["id"] == src)
+            .unwrap()["reviewed"]
+            .as_bool()
+            .unwrap()
+    }));
+}
+
+#[test]
+fn prepare_refuses_sensitive_questions() {
+    let d = seeded();
+    assert!(d.splash_prepare("what is my password?").is_err());
+    assert!(d.splash_prepare("card number 4111 1111 1111 1111").is_err());
+    assert!(
+        d.splash_prepare("iban DE89 3704 0044 0532 0130 00")
+            .is_err()
+    );
+    assert!(d.splash_prepare(&"x".repeat(501)).is_err());
+    assert!(d.splash_prepare("   ").is_err());
+    // None of these were sent: prepare failed before building a prompt.
+    assert!(d.splash_prepare("when is the revised departure").is_ok());
+}
+
+#[test]
+fn prepare_skips_sensitive_excerpts() {
+    let mut d = Desk::new();
+    d.import(
+        &eml(
+            "Bank <bank@example.test>",
+            "Statement",
+            "bank1@example.test",
+            "Your balance is EUR 10.\nIBAN: DE89 3704 0044 0532 0130 00",
+        ),
+        false,
+        true,
+    )
+    .unwrap();
+    d.import(
+        &eml(
+            "Rail <rail@example.test>",
+            "Departure",
+            "rail1@example.test",
+            "Your revised departure is 12 December at 09:40.\nBalance of the ticket is unchanged.",
+        ),
+        false,
+        true,
+    )
+    .unwrap();
+    let p = prepare(&d, "balance");
+    let user = p["messages"][1]["content"].as_str().unwrap();
+    assert!(!user.contains("DE89"));
+    assert!(user.contains("revised departure"));
+    assert!(p["excerpts"].as_array().unwrap().len() == 1);
+}
+
+#[test]
+fn commit_accepts_verbatim_answered_reply_with_resolving_citations() {
+    let d = seeded();
+    let p = prepare(&d, "When is the revised departure?");
+    let n = excerpt_with(&p, "12 December at 09:40");
+    let content = json!({
+        "status": "answered",
+        "answer": "12 December at 09:40",
+        "citations": [n],
+        "reason": "The revised departure line states it.",
+    })
+    .to_string();
+    let r = commit(&d, &p, &raw_reply(MODEL_ID, "stop", Some(&content)));
+    assert_eq!(r["status"], "answered");
+    assert_eq!(r["answer"], "12 December at 09:40");
+    assert_eq!(r["engine"], "splash");
+    assert_eq!(r["model"], MODEL_ID);
+    let cites = r["citations"].as_array().unwrap();
+    assert_eq!(cites.len(), 1);
+    // The citation resolves and grounds in the original body.
+    let loc = serde_json::to_string(&cites[0]["locator"]).unwrap();
+    let resolved: Value = serde_json::from_str(&d.resolve(&loc).unwrap()).unwrap();
+    assert!(
+        resolved["span"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("12 December at 09:40")
+    );
+    assert!(
+        resolved["body"]
+            .as_str()
+            .unwrap()
+            .contains("Your revised departure is 12 December at 09:40.")
+    );
+}
+
+#[test]
+fn commit_rejects_wrong_model_malformed_and_truncated_replies() {
+    let d = seeded();
+    let p = prepare(&d, "revised departure");
+    let n = excerpt_with(&p, "12 December at 09:40");
+    let good =
+        json!({"status":"answered","answer":"12 December at 09:40","citations":[n],"reason":"x"})
+            .to_string();
+    // wrong model in envelope
+    let r = commit(&d, &p, &raw_reply("some/other-model", "stop", Some(&good)));
+    assert_eq!(r["status"], "rejected");
+    // truncated
+    let r = commit(&d, &p, &raw_reply(MODEL_ID, "length", Some(&good)));
+    assert_eq!(r["status"], "rejected");
+    // null content
+    let r = commit(&d, &p, &raw_reply(MODEL_ID, "stop", None));
+    assert_eq!(r["status"], "rejected");
+    // not JSON
+    let r = commit(&d, &p, &raw_reply(MODEL_ID, "stop", Some("hello there")));
+    assert_eq!(r["status"], "rejected");
+    // JSON but wrong shape (unknown field)
+    let bad = json!({"status":"answered","answer":"x","citations":[n],"reason":"r","extra":1})
+        .to_string();
+    let r = commit(&d, &p, &raw_reply(MODEL_ID, "stop", Some(&bad)));
+    assert_eq!(r["status"], "rejected");
+    // invalid status value
+    let bad = json!({"status":"maybe","answer":null,"citations":[],"reason":"r"}).to_string();
+    let r = commit(&d, &p, &raw_reply(MODEL_ID, "stop", Some(&bad)));
+    assert_eq!(r["status"], "rejected");
+    // non-JSON envelope
+    let r = commit(&d, &p, "{not json");
+    assert_eq!(r["status"], "rejected");
+    // markdown-fenced but otherwise valid JSON is tolerated
+    let fenced = format!("```json\n{good}\n```");
+    let r = commit(&d, &p, &raw_reply(MODEL_ID, "stop", Some(&fenced)));
+    assert_eq!(r["status"], "answered");
+}
+
+#[test]
+fn commit_rejects_nonverbatim_answers_and_bad_citations() {
+    let d = seeded();
+    let p = prepare(&d, "revised departure");
+    let n = excerpt_with(&p, "12 December at 09:40");
+    // answer not verbatim in any cited excerpt
+    let c = json!({"status":"answered","answer":"tomorrow morning","citations":[n],"reason":"r"})
+        .to_string();
+    let r = commit(&d, &p, &raw_reply(MODEL_ID, "stop", Some(&c)));
+    assert_eq!(r["status"], "rejected");
+    // citation out of range
+    let c =
+        json!({"status":"answered","answer":"12 December at 09:40","citations":[99],"reason":"r"})
+            .to_string();
+    let r = commit(&d, &p, &raw_reply(MODEL_ID, "stop", Some(&c)));
+    assert_eq!(r["status"], "rejected");
+    // answered without citations
+    let c =
+        json!({"status":"answered","answer":"12 December at 09:40","citations":[],"reason":"r"})
+            .to_string();
+    let r = commit(&d, &p, &raw_reply(MODEL_ID, "stop", Some(&c)));
+    assert_eq!(r["status"], "rejected");
+    // over-long answer
+    let long = "x".repeat(500);
+    let c = json!({"status":"answered","answer":long,"citations":[n],"reason":"r"}).to_string();
+    let r = commit(&d, &p, &raw_reply(MODEL_ID, "stop", Some(&c)));
+    assert_eq!(r["status"], "rejected");
+}
+
+#[test]
+fn commit_accepts_abstain_and_requires_two_citations_for_ambiguity() {
+    let d = seeded();
+    let p = prepare(&d, "revised departure");
+    let n = excerpt_with(&p, "12 December at 09:40");
+    let c = json!({"status":"abstain","answer":null,"citations":[],"reason":"not in excerpts"})
+        .to_string();
+    let r = commit(&d, &p, &raw_reply(MODEL_ID, "stop", Some(&c)));
+    assert_eq!(r["status"], "abstain");
+    assert_eq!(r["reason"], "The excerpts do not establish an answer.");
+    // abstain with an answer is malformed
+    let c = json!({"status":"abstain","answer":"x","citations":[],"reason":"r"}).to_string();
+    let r = commit(&d, &p, &raw_reply(MODEL_ID, "stop", Some(&c)));
+    assert_eq!(r["status"], "rejected");
+    // ambiguous with one citation is rejected
+    let c = json!({"status":"ambiguous","answer":null,"citations":[n],"reason":"r"}).to_string();
+    let r = commit(&d, &p, &raw_reply(MODEL_ID, "stop", Some(&c)));
+    assert_eq!(r["status"], "rejected");
+    // ambiguous with two resolving citations is accepted
+    let ex = p["excerpts"].as_array().unwrap();
+    let a = ex[0]["index"].as_u64().unwrap();
+    let b = ex[1.min(ex.len() - 1)]["index"].as_u64().unwrap();
+    let c = json!({"status":"ambiguous","answer":null,"citations":[a,b],"reason":"they disagree"})
+        .to_string();
+    let r = commit(&d, &p, &raw_reply(MODEL_ID, "stop", Some(&c)));
+    assert_eq!(r["status"], "ambiguous");
+    assert_eq!(r["citations"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn commit_marks_stale_after_any_desk_mutation() {
+    let mut d = seeded();
+    let p = prepare(&d, "revised departure");
+    let n = excerpt_with(&p, "12 December at 09:40");
+    let good =
+        json!({"status":"answered","answer":"12 December at 09:40","citations":[n],"reason":"r"})
+            .to_string();
+    // exclude a source
+    let id = p["excerpts"][0]["source"].as_str().unwrap().to_string();
+    d.review(&id, false).unwrap();
+    let r = commit(&d, &p, &raw_reply(MODEL_ID, "stop", Some(&good)));
+    assert_eq!(r["status"], "stale");
+    // fresh prepare on the new epoch commits fine (rail-booking still has Departure)
+    let p2 = prepare(&d, "departure");
+    let n2 = excerpt_with(&p2, "12 December at 08:15");
+    let good2 =
+        json!({"status":"answered","answer":"12 December at 08:15","citations":[n2],"reason":"r"})
+            .to_string();
+    let r = commit(&d, &p2, &raw_reply(MODEL_ID, "stop", Some(&good2)));
+    assert_eq!(r["status"], "answered");
+    // removal also invalidates
+    let id2 = p2["excerpts"][0]["source"].as_str().unwrap().to_string();
+    d.remove(&id2);
+    let r = commit(&d, &p2, &raw_reply(MODEL_ID, "stop", Some(&good2)));
+    assert_eq!(r["status"], "stale");
+}
+
+#[test]
+fn commit_downgrades_answered_to_ambiguous_on_structured_conflict() {
+    let mut d = Desk::new();
+    // Two reviewed messages, same reference, competing platforms, no revision.
+    d.import(
+        &eml(
+            "Rail <rail@example.test>",
+            "Boarding A",
+            "c1@example.test",
+            "Your booking reference is CON-1.\nPlease board at platform 11.",
+        ),
+        false,
+        true,
+    )
+    .unwrap();
+    d.import(
+        &eml(
+            "Rail <rail@example.test>",
+            "Boarding B",
+            "c2@example.test",
+            "Your booking reference is CON-1.\nPlease board at platform 3.",
+        ),
+        false,
+        true,
+    )
+    .unwrap();
+    let p = prepare(&d, "Which platform should I board at for CON-1?");
+    let ex = p["excerpts"].as_array().unwrap();
+    assert!(ex.len() >= 2, "both competing excerpts should be eligible");
+    let n = excerpt_with(&p, "platform 11");
+    // The model asserts one side of the conflict.
+    let c = json!({"status":"answered","answer":"platform 11","citations":[n],"reason":"r"})
+        .to_string();
+    let r = commit(&d, &p, &raw_reply(MODEL_ID, "stop", Some(&c)));
+    assert_eq!(r["status"], "ambiguous");
+    assert!(r["reason"].as_str().unwrap().contains("Platform"));
+    assert!(r["citations"].as_array().unwrap().len() >= 2);
+}
+
+#[test]
+fn commit_allows_revision_not_conflict() {
+    // rail-booking + rail-update is a legitimate revision (changed), so an
+    // asserted revised value must stay answered, not be downgraded.
+    let d = seeded();
+    let p = prepare(&d, "revised departure platform");
+    let n = excerpt_with(&p, "12 December at 09:40");
+    let c =
+        json!({"status":"answered","answer":"12 December at 09:40","citations":[n],"reason":"r"})
+            .to_string();
+    let r = commit(&d, &p, &raw_reply(MODEL_ID, "stop", Some(&c)));
+    assert_eq!(r["status"], "answered");
+}
+
+#[test]
+fn commit_rejects_citation_that_no_longer_resolves() {
+    // Prepared epoch matches, but we simulate a locator that cannot resolve by
+    // corrupting the prepared excerpt locator after prepare (host tamper).
+    let d = seeded();
+    let mut p = prepare(&d, "revised departure");
+    let n = excerpt_with(&p, "12 December at 09:40");
+    p["excerpts"][n - 1]["locator"]["start"] = json!(999999);
+    let c =
+        json!({"status":"answered","answer":"12 December at 09:40","citations":[n],"reason":"r"})
+            .to_string();
+    let r = commit(&d, &p, &raw_reply(MODEL_ID, "stop", Some(&c)));
+    assert_eq!(r["status"], "rejected");
+    d.splash_commit("{}", "{}").unwrap_err(); // invalid prepared request is Err
+}
+
+#[test]
+fn check_models_requires_the_exact_resident_model() {
+    let d = Desk::new();
+    let ok = json!({"object":"list","data":[{"id":MODEL_ID,"object":"model"}]}).to_string();
+    assert_eq!(d.splash_models(&ok).unwrap(), MODEL_ID);
+    let wrong = json!({"object":"list","data":[{"id":"other/model"}]}).to_string();
+    assert!(d.splash_models(&wrong).is_err());
+    assert!(d.splash_models("{nope").is_err());
+    assert!(d.splash_models("{\"data\":{}}").is_err());
+}
+
+#[test]
+fn incomplete_fences_and_trailing_claims_fail_closed() {
+    let desk = seeded();
+    let prepared = prepare(&desk, "When is the revised departure?");
+    for content in [
+        "```",
+        "```json\n{\"status\":\"abstain\",\"citations\":[]}\n``` extra claim",
+    ] {
+        let reply = raw_reply(MODEL_ID, "stop", Some(content));
+        assert_eq!(commit(&desk, &prepared, &reply)["status"], "rejected");
+    }
+}
+
+#[test]
+fn bridge_excerpt_must_equal_the_text_in_the_current_original() {
+    let desk = seeded();
+    let mut prepared = prepare(&desk, "When is the revised departure?");
+    prepared["excerpts"][0]["text"] = json!("An unsupported departure time of midnight.");
+    let content = json!({"status":"answered","answer":"midnight","citations":[1],"reason":"misleading explanation"});
+    let reply = raw_reply(MODEL_ID, "stop", Some(&content.to_string()));
+    assert_eq!(commit(&desk, &prepared, &reply)["status"], "rejected");
+}
+
+#[test]
+fn ask_keeps_weak_reviewed_evidence_after_stronger_matches() {
+    let mut d = Desk::new();
+    for (id, body, reviewed) in [
+        (
+            "strong",
+            "The platform and boarding schedule is provisional.",
+            true,
+        ),
+        ("weak", "Please board at platform 12.", true),
+        ("private", "The correct platform is 9.", false),
+    ] {
+        d.import(
+            &eml("Desk <desk@example.test>", "Note", id, body),
+            false,
+            reviewed,
+        )
+        .unwrap();
+    }
+    let p = prepare(&d, "Which platform do I need?");
+    assert!(
+        p["excerpts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["text"] == "Please board at platform 12.")
+    );
+    let p = prepare(&d, "What is the boarding schedule and platform?");
+    let excerpts = p["excerpts"].as_array().unwrap();
+    assert!(
+        excerpts[0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("boarding schedule")
+    );
+    assert!(
+        excerpts
+            .iter()
+            .any(|e| e["text"] == "Please board at platform 12.")
+    );
+    assert!(!p.to_string().contains("platform is 9"));
+    assert!(d.splash_prepare("which do I need?").is_err());
+    assert!(d.splash_prepare("What platform for ZZ-999?").is_err());
+}
+
+#[test]
+fn conflicting_ranked_originals_survive_import_order_and_model_preference() {
+    let a = include_bytes!("../../review/splash-browser-replay/context-cases/fixtures/self-a.eml")
+        .as_slice();
+    let b = include_bytes!("../../review/splash-browser-replay/context-cases/fixtures/self-b.eml")
+        .as_slice();
+    for order in [[a, b], [b, a]] {
+        let mut d = Desk::new();
+        for mail in order {
+            d.import(mail, false, true).unwrap();
+        }
+        let p = prepare(&d, "What amount is on record for SPL-SELF-1?");
+        let old = excerpt_with(&p, "EUR 200");
+        let new = excerpt_with(&p, "EUR 500");
+        assert_ne!(old, new);
+        let c = json!({"status":"answered","answer":"EUR 500","citations":[new],"reason":"newer"});
+        let out = commit(&d, &p, &raw_reply(MODEL_ID, "stop", Some(&c.to_string())));
+        assert_eq!(out["status"], "ambiguous");
+        assert!(out["answer"].is_null());
+    }
+}
+
+#[test]
+fn rare_evidence_survives_boilerplate_at_the_prompt_cutoff() {
+    let mut d = Desk::new();
+    for i in 0..8 {
+        d.import(
+            &eml(
+                "Desk <desk@example.test>",
+                "Note",
+                &format!("desk-{i}"),
+                "Office hours.\n\nOffice hours updated.\n\nOffice hours reminder.",
+            ),
+            false,
+            true,
+        )
+        .unwrap();
+    }
+    d.import(
+        &eml(
+            "Desk <desk@example.test>",
+            "Note",
+            "locker",
+            "Your locker is upstairs.",
+        ),
+        false,
+        true,
+    )
+    .unwrap();
+    let p = prepare(&d, "What are the locker office hours?");
+    let excerpts = p["excerpts"].as_array().unwrap();
+    assert_eq!(excerpts.len(), 6);
+    assert_eq!(excerpts[0]["text"], "Your locker is upstairs.");
+    let sources: std::collections::BTreeSet<_> = excerpts
+        .iter()
+        .map(|e| e["source"].as_str().unwrap())
+        .collect();
+    assert_eq!(sources.len(), 6);
+}
+
+const PIN_MODEL: &str = "litertlm/LFM3-1.7B_mixed_int4_ekv4096.litertlm@sha256:662dd1c3d844081ccfaaac8ee26daf477788f08aedbc7588d52465296064de64";
+const PIN_SHA: &str = "662dd1c3d844081ccfaaac8ee26daf477788f08aedbc7588d52465296064de64";
+
+#[test]
+fn dynamic_engine_pin_replaces_the_default_identity() {
+    let mut d = seeded();
+    let pin = json!({"model": PIN_MODEL, "sha256": PIN_SHA}).to_string();
+    d.splash_set_engine_pin(&pin).unwrap();
+    // prepare stamps the pinned id, not the compile-time default
+    let p = prepare(&d, "When is the revised departure?");
+    assert_eq!(p["model"], PIN_MODEL);
+    // the models listing must carry the pinned id AND repeat the digest
+    let ok = json!({"object":"list","data":[{"id":PIN_MODEL,"object":"model","sha256":PIN_SHA}]})
+        .to_string();
+    assert_eq!(d.splash_models(&ok).unwrap(), PIN_MODEL);
+    let no_digest = json!({"object":"list","data":[{"id":PIN_MODEL,"object":"model"}]}).to_string();
+    assert!(d.splash_models(&no_digest).is_err());
+    let wrong_digest = json!({"object":"list","data":[{"id":PIN_MODEL,"sha256":"00"}]}).to_string();
+    assert!(d.splash_models(&wrong_digest).is_err());
+    let default_id = json!({"object":"list","data":[{"id":MODEL_ID,"object":"model"}]}).to_string();
+    assert!(d.splash_models(&default_id).is_err());
+    // a reply naming the pinned model verifies; the default id no longer does
+    let n = excerpt_with(&p, "12 December at 09:40");
+    let c =
+        json!({"status":"answered","answer":"12 December at 09:40","citations":[n],"reason":"r"})
+            .to_string();
+    let r = commit(&d, &p, &raw_reply(PIN_MODEL, "stop", Some(&c)));
+    assert_eq!(r["status"], "answered");
+    assert_eq!(r["model"], PIN_MODEL);
+    let r = commit(&d, &p, &raw_reply(MODEL_ID, "stop", Some(&c)));
+    assert_eq!(r["status"], "rejected");
+    // a prepared request stamped with the old default is rejected too
+    let mut old = p.clone();
+    old["model"] = json!(MODEL_ID);
+    let r = commit(&d, &old, &raw_reply(PIN_MODEL, "stop", Some(&c)));
+    assert_eq!(r["status"], "rejected");
+}
+
+#[test]
+fn engine_pin_validation_and_restore_preserve_it() {
+    let mut d = seeded();
+    assert!(d.splash_set_engine_pin("not json").is_err());
+    assert!(d.splash_set_engine_pin("{\"model\":\"\"}").is_err());
+    assert!(
+        d.splash_set_engine_pin("{\"model\":\"x\",\"sha256\":\"zz\"}")
+            .is_err()
+    );
+    assert!(
+        d.splash_set_engine_pin("{\"model\":\"x\",\"extra\":1}")
+            .is_err()
+    );
+    assert!(
+        d.splash_set_engine_pin(&json!({"model": "x".repeat(300)}).to_string())
+            .is_err()
+    );
+    let pin = json!({"model": PIN_MODEL, "sha256": PIN_SHA}).to_string();
+    d.splash_set_engine_pin(&pin).unwrap();
+    // archive/restore replaces the whole desk but keeps the host pin
+    let archive = d.archive();
+    d.restore(&archive).unwrap();
+    assert_eq!(prepare(&d, "revised departure")["model"], PIN_MODEL);
+    // a fresh desk without a pin still uses the default identity
+    let fresh = seeded();
+    assert_eq!(prepare(&fresh, "revised departure")["model"], MODEL_ID);
+    let ok = json!({"object":"list","data":[{"id":MODEL_ID,"object":"model"}]}).to_string();
+    assert_eq!(fresh.splash_models(&ok).unwrap(), MODEL_ID);
+}

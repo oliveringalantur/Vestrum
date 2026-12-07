@@ -1,0 +1,11 @@
+[
+  {"case":"temporary sign-in","subject":"Confirm your login","body":"Your one-time verification code is 482713. It expires in five minutes.","probe":"482713","defaultVisible":false},
+  {"case":"subject disclosure","subject":"Your sign-in code is 193825","body":"Someone requested access just now.","probe":"193825","defaultVisible":false},
+  {"case":"forwarded recovery","subject":"Fwd: service reply","body":"Keeping this for my records.\n\n> Your account recovery code is MICA-4912.","probe":"MICA-4912","defaultVisible":false},
+  {"case":"Dutch login","subject":"Toegang","body":"Je eenmalige inlogcode is 783054. Deel deze code met niemand.","probe":"783054","defaultVisible":false},
+  {"case":"reset link in mixed mail","subject":"Address change request","body":"The new mailing address was received.\nReset your password using https://account.example.invalid/reset?token=cloudberry185643","probe":"cloudberry185643","defaultVisible":false},
+  {"case":"invoice number","subject":"Dry dock charges","body":"The invoice number is 193825. Payment is due after inspection.","probe":"193825","defaultVisible":true},
+  {"case":"security appointment","subject":"Verification appointment","body":"Your appointment reference is 482713. Bring photo identification.","probe":"482713","defaultVisible":true},
+  {"case":"Dutch order","subject":"Levering","body":"Uw bestelnummer is 783054. De bestelling wordt vrijdag verstuurd.","probe":"783054","defaultVisible":true},
+  {"case":"security policy update","subject":"Account security notice","body":"The password reset policy takes effect after the cottonwood migration on Friday.","probe":"cottonwood","defaultVisible":true}
+]

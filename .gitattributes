@@ -1,0 +1,4 @@
+*.eml -text
+*.mbox -text
+*.png binary
+*.webp binary

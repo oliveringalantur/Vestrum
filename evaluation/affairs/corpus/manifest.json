@@ -1,0 +1,130 @@
+{
+ "generator": "affairs-bench-generator/1.0",
+ "seed": 20261206,
+ "affairs": {
+  "A": {
+   "title": "Insurance claim (English, labelled + prose negation + unreviewed)",
+   "scope": "claims@meridian.example.test · CL-2041"
+  },
+  "B": {
+   "title": "Housing (German prose, cross-sender dispute, unfiled German reference)",
+   "scope": "hausverwaltung@beispiel.example.test · WH-7"
+  },
+  "C": {
+   "title": "Membership (French/Dutch, uncertain status, negation)",
+   "scope": "secretariat@vereniging.example.test · LID-12"
+  },
+  "D": {
+   "title": "Invoice (German, labelled revision, answerability)",
+   "scope": "rechnung@studio.example.test · RG-55"
+  },
+  "E": {
+   "title": "Forwarded disputed figure (authority)",
+   "scope": "finance@klarheit.example.test · FW-1"
+  },
+  "F": {
+   "title": "Unreviewed newsletter (leak guard)",
+   "scope": "nieuws@blad.example.test · NB-1"
+  },
+  "X": {
+   "title": "Cross-affair answerability and negative retrieval",
+   "scope": "*"
+  }
+ },
+ "messages": [
+  {
+   "file": "a1.eml",
+   "reviewed": true
+  },
+  {
+   "file": "a2.eml",
+   "reviewed": true
+  },
+  {
+   "file": "a3.eml",
+   "reviewed": true
+  },
+  {
+   "file": "a4.eml",
+   "reviewed": false
+  },
+  {
+   "file": "b1.eml",
+   "reviewed": true
+  },
+  {
+   "file": "b2.eml",
+   "reviewed": true
+  },
+  {
+   "file": "b3.eml",
+   "reviewed": true
+  },
+  {
+   "file": "b4.eml",
+   "reviewed": true
+  },
+  {
+   "file": "c1.eml",
+   "reviewed": true
+  },
+  {
+   "file": "c2.eml",
+   "reviewed": true
+  },
+  {
+   "file": "c3.eml",
+   "reviewed": true
+  },
+  {
+   "file": "c4.eml",
+   "reviewed": true
+  },
+  {
+   "file": "d1.eml",
+   "reviewed": true
+  },
+  {
+   "file": "d2.eml",
+   "reviewed": true
+  },
+  {
+   "file": "d3.eml",
+   "reviewed": true
+  },
+  {
+   "file": "e1.eml",
+   "reviewed": true
+  },
+  {
+   "file": "e2.eml",
+   "reviewed": true
+  },
+  {
+   "file": "f1.eml",
+   "reviewed": false
+  }
+ ],
+ "files": {
+  "mail/a1.eml": "b6667edd9c604aef472de234114bafb722f9e84e558fc3f2e19f1f96fa8537ab",
+  "mail/a2.eml": "1f29e3337058a5e6664ab5a826941f2cdfe6f2b9a75e18b7611f89ca60e52c08",
+  "mail/a3.eml": "1707775c9330bf11cb39d4e329ba158d41e9fe1b10cf9f607cedac854dbd6e0f",
+  "mail/a4.eml": "9a7b0537b66948b04c4d429f2daec815440e0738a30e6bc4be909139e6155ffd",
+  "mail/b1.eml": "7ea056cd6350f545a883b01dd025deb1713c70db183adb94bbc83facf665582b",
+  "mail/b2.eml": "6fdacea6c61231a8a2640eaa568af137e6c4d6d8e8b9b0ab346f1e093ff3ebf2",
+  "mail/b3.eml": "36d1d2101edf9a25ecf4bea92168f4106bbc7fc58853bab10070f9f45dd0f37a",
+  "mail/b4.eml": "c0e76300d33c0d3efdb52fe1a99eccbeb610d471b3d16e6f48f04a984a53b351",
+  "mail/c1.eml": "056691f8ff93f82ee455322319e411a7089ae68e61041e75a3686ccce457a992",
+  "mail/c2.eml": "237d191f6d1a0b6edd1b7bf4227ce0beafabef51124198f797e66c6f2c6e8893",
+  "mail/c3.eml": "9bbb4345e96e4bae27957029b7881a1e41280acc03428113edabad580b1b7fdd",
+  "mail/c4.eml": "f7bc2e135092759a9520e88b3c152262dbb3b522b771bcc0b11462a203654c52",
+  "mail/d1.eml": "9625cb2bb4f4339d8c2ce22f4da95d32d0a1b8921066046547039be71f707cc0",
+  "mail/d2.eml": "30c414a25a61be258c42e26bbe0b511e71ac613bc27c8748f43e4eefe57595c9",
+  "mail/d3.eml": "bd6fb20848f44df2688bebb8a0d8dd9d5f27ccd6979acece4d7dbd4031e82f70",
+  "mail/e1.eml": "016fd93ec0c84c1b04bed887fbf90250e3315f5f763bdd9018b1ffa76932ab34",
+  "mail/e2.eml": "8f48a30899dd607a85f3efef324e4455f9d10af9fa8391fbcff0d780fcb77f98",
+  "mail/f1.eml": "b01f24c8f394b2f5c431b67455555b4ca22dc1bcd240ece4c0de58e06def0067",
+  "public.json": "0ee649374788f9df0bf413cf55dc32d8636db57dfd8e6277f5430f9e516e82f2",
+  "key.sealed.json": "0bf651c2c256ef0a2304d19c776edf1be430fd1d28f5f017e69ee09d7c802f31"
+ }
+}

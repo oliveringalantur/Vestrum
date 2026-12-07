@@ -1,0 +1,16 @@
+From: Secrétariat <secretariat@vereniging.example.test>
+To: Robin <robin@example.test>
+Date: Wed, 09 Dec 2026 14:00:00 +0100
+Message-ID: <c2@vereniging.example.test>
+In-Reply-To: <c1@vereniging.example.test>
+Subject: Cotisation votée
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+Reference: LID-12
+Revision: Replaces prior details
+Amount: EUR 60
+Suite =C3=A0 l'assembl=C3=A9e g=C3=A9n=C3=A9rale, la cotisation passe =C3=
+=A0 60 EUR =C3=A0 partir de mars.
+

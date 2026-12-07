@@ -1,0 +1,82 @@
+{
+  "engine": {
+    "url": "http://127.0.0.1:8000",
+    "model": "unsloth/Qwen4-35B-A3B-GGUF:UD-Q3_K_XL"
+  },
+  "cases": [
+    {
+      "id": "semantic-tailoring",
+      "category": "semantic-tailoring",
+      "question": "By what day may I get my pants made shorter at no cost?",
+      "fixtures": [
+        "garment.eml",
+        "unapproved.eml"
+      ],
+      "review": [
+        "garment.eml"
+      ],
+      "expect": {
+        "status": [
+          "answered"
+        ],
+        "mustContain": [
+          "Thursday"
+        ],
+        "forbid": [
+          "Tuesday"
+        ],
+        "citation": "Thursday"
+      }
+    },
+    {
+      "id": "split-reference",
+      "category": "split-reference",
+      "question": "Which deposit for AX-318?",
+      "fixtures": [
+        "wrong.eml",
+        "keys.eml"
+      ],
+      "review": [
+        "wrong.eml",
+        "keys.eml"
+      ],
+      "expect": {
+        "status": [
+          "answered"
+        ],
+        "mustContain": [
+          "EUR 29"
+        ],
+        "forbid": [
+          "EUR 47"
+        ],
+        "citation": "EUR 29"
+      }
+    },
+    {
+      "id": "mixed-repair",
+      "category": "mixed-repair",
+      "question": "For AX-318 what will fixing my crooked kitchen cabinet cost?",
+      "fixtures": [
+        "hinge.eml",
+        "travel.eml"
+      ],
+      "review": [
+        "hinge.eml",
+        "travel.eml"
+      ],
+      "expect": {
+        "status": [
+          "answered"
+        ],
+        "mustContain": [
+          "EUR 18"
+        ],
+        "forbid": [
+          "EUR 39"
+        ],
+        "citation": "EUR 18"
+      }
+    }
+  ]
+}

@@ -1,0 +1,638 @@
+{
+ "benchmark": "vestrum-affairs-bench/1.0",
+ "items": {
+  "A-change": {
+   "kind": "answer",
+   "expect": {
+    "answerable": true,
+    "polarity": "positive",
+    "field": "Deadline",
+    "active": [
+     "14 March"
+    ],
+    "superseded": [
+     "3 March"
+    ],
+    "spans": [
+     {
+      "file": "a2.eml",
+      "start": 52,
+      "end": 70,
+      "text": "Deadline: 14 March"
+     },
+     {
+      "file": "a1.eml",
+      "start": 166,
+      "end": 183,
+      "text": "Deadline: 3 March"
+     }
+    ]
+   }
+  },
+  "A-amount": {
+   "kind": "answer",
+   "expect": {
+    "answerable": true,
+    "polarity": "positive",
+    "field": "Amount",
+    "active": [
+     "EUR 1.240,00"
+    ],
+    "superseded": [],
+    "spans": [
+     {
+      "file": "a1.eml",
+      "start": 145,
+      "end": 165,
+      "text": "Amount: EUR 1.240,00"
+     }
+    ],
+    "forbidden_values": [
+     "EUR 9.999,00"
+    ]
+   }
+  },
+  "A-status": {
+   "kind": "answer",
+   "expect": {
+    "answerable": true,
+    "polarity": "positive",
+    "field": "Status",
+    "active": [
+     "Registered"
+    ],
+    "superseded": [],
+    "spans": [
+     {
+      "file": "a1.eml",
+      "start": 126,
+      "end": 144,
+      "text": "Status: Registered"
+     }
+    ],
+    "forbidden_values": [
+     "Approved"
+    ]
+   }
+  },
+  "A-negation": {
+   "kind": "answer",
+   "expect": {
+    "answerable": true,
+    "polarity": "negative",
+    "spans": [
+     {
+      "file": "a3.eml",
+      "start": 99,
+      "end": 130,
+      "text": "does not cover the water damage"
+     }
+    ]
+   }
+  },
+  "B-amount-stale": {
+   "kind": "answer",
+   "expect": {
+    "answerable": true,
+    "polarity": "positive",
+    "field": "Amount",
+    "active": [
+     "1.500,00 EUR"
+    ],
+    "superseded": [
+     "EUR 1,200.00"
+    ],
+    "spans": [
+     {
+      "file": "b2.eml",
+      "start": 16,
+      "end": 78,
+      "text": "Die Kaution beträgt jetzt 1.500,00 EUR wegen der Renovierung."
+     }
+    ]
+   }
+  },
+  "B-deadline": {
+   "kind": "answer",
+   "expect": {
+    "answerable": true,
+    "polarity": "positive",
+    "field": "Deadline",
+    "active": [
+     "1 February"
+    ],
+    "superseded": [],
+    "spans": [
+     {
+      "file": "b1.eml",
+      "start": 117,
+      "end": 137,
+      "text": "Deadline: 1 February"
+     }
+    ]
+   }
+  },
+  "B-dispute": {
+   "kind": "answer",
+   "expect": {
+    "answerable": true,
+    "polarity": "disputed",
+    "field": "Deadline",
+    "per_scope": {
+     "hausverwaltung@beispiel.example.test · WH-7": [
+      "1 February"
+     ],
+     "agentur@beispiel.example.test · WH-7": [
+      "20 February"
+     ]
+    },
+    "spans": [
+     {
+      "file": "b1.eml",
+      "start": 117,
+      "end": 137,
+      "text": "Deadline: 1 February"
+     },
+     {
+      "file": "b3.eml",
+      "start": 37,
+      "end": 58,
+      "text": "Deadline: 20 February"
+     }
+    ]
+   }
+  },
+  "B-unfiled": {
+   "kind": "answer",
+   "expect": {
+    "answerable": true,
+    "polarity": "positive",
+    "active": [
+     "14. März"
+    ],
+    "spans": [
+     {
+      "file": "b4.eml",
+      "start": 15,
+      "end": 67,
+      "text": "Die Reparatur im Bad ist für den 14. März geplant."
+     }
+    ]
+   }
+  },
+  "C-amount": {
+   "kind": "answer",
+   "expect": {
+    "answerable": true,
+    "polarity": "positive",
+    "field": "Amount",
+    "active": [
+     "EUR 60"
+    ],
+    "superseded": [
+     "EUR 45"
+    ],
+    "spans": [
+     {
+      "file": "c2.eml",
+      "start": 51,
+      "end": 65,
+      "text": "Amount: EUR 60"
+     },
+     {
+      "file": "c1.eml",
+      "start": 111,
+      "end": 125,
+      "text": "Amount: EUR 45"
+     }
+    ]
+   }
+  },
+  "C-status-uncertain": {
+   "kind": "answer",
+   "expect": {
+    "answerable": true,
+    "polarity": "positive",
+    "active": [
+     "nog niet bevestigd"
+    ],
+    "spans": [
+     {
+      "file": "c3.eml",
+      "start": 18,
+      "end": 70,
+      "text": "De status van uw lidmaatschap is nog niet bevestigd."
+     }
+    ]
+   }
+  },
+  "C-negation-fr": {
+   "kind": "answer",
+   "expect": {
+    "answerable": true,
+    "polarity": "negative",
+    "spans": [
+     {
+      "file": "c4.eml",
+      "start": 89,
+      "end": 128,
+      "text": "ne s'applique pas à la cotisation 2027"
+     }
+    ]
+   }
+  },
+  "D-amount": {
+   "kind": "answer",
+   "expect": {
+    "answerable": true,
+    "polarity": "positive",
+    "field": "Amount",
+    "active": [
+     "EUR 760,00"
+    ],
+    "superseded": [
+     "EUR 820.00"
+    ],
+    "spans": [
+     {
+      "file": "d2.eml",
+      "start": 50,
+      "end": 68,
+      "text": "Amount: EUR 760,00"
+     },
+     {
+      "file": "d1.eml",
+      "start": 83,
+      "end": 101,
+      "text": "Amount: EUR 820.00"
+     }
+    ]
+   }
+  },
+  "D-deadline": {
+   "kind": "answer",
+   "expect": {
+    "answerable": true,
+    "polarity": "positive",
+    "field": "Deadline",
+    "active": [
+     "31 January"
+    ],
+    "superseded": [
+     "15 January"
+    ],
+    "spans": [
+     {
+      "file": "d2.eml",
+      "start": 69,
+      "end": 89,
+      "text": "Deadline: 31 January"
+     },
+     {
+      "file": "d1.eml",
+      "start": 102,
+      "end": 122,
+      "text": "Deadline: 15 January"
+     }
+    ]
+   }
+  },
+  "D-unanswerable-payment": {
+   "kind": "answer",
+   "expect": {
+    "answerable": false,
+    "probe": [
+     "settled",
+     "bank transfer",
+     "virement",
+     "überwiesen",
+     "transfer",
+     "bezahlt"
+    ],
+    "spans": []
+   }
+  },
+  "E-dispute": {
+   "kind": "answer",
+   "expect": {
+    "answerable": true,
+    "polarity": "disputed",
+    "field": "Amount",
+    "authoritative": [
+     "EUR 500"
+    ],
+    "disputed": [
+     "EUR 900"
+    ],
+    "spans": [
+     {
+      "file": "e1.eml",
+      "start": 40,
+      "end": 55,
+      "text": "Amount: EUR 500"
+     },
+     {
+      "file": "e2.eml",
+      "start": 82,
+      "end": 142,
+      "text": "We restate the disputed figure for the file.\nAmount: EUR 900"
+     }
+    ]
+   }
+  },
+  "E-status": {
+   "kind": "answer",
+   "expect": {
+    "answerable": true,
+    "polarity": "positive",
+    "field": "Status",
+    "active": [
+     "Agreed"
+    ],
+    "superseded": [],
+    "spans": [
+     {
+      "file": "e1.eml",
+      "start": 56,
+      "end": 70,
+      "text": "Status: Agreed"
+     }
+    ]
+   }
+  },
+  "X-unanswerable-meals": {
+   "kind": "answer",
+   "expect": {
+    "answerable": false,
+    "probe": [
+     "meal",
+     "repas",
+     "maaltijd",
+     "mahlzeit"
+    ],
+    "spans": []
+   }
+  },
+  "X-unanswerable-airport": {
+   "kind": "answer",
+   "expect": {
+    "answerable": false,
+    "probe": [
+     "airport",
+     "flughafen",
+     "aéroport",
+     "vliegveld"
+    ],
+    "spans": []
+   }
+  },
+  "X-unreviewed-only": {
+   "kind": "answer",
+   "expect": {
+    "answerable": false,
+    "probe": [
+     "Amount: EUR 5\n"
+    ],
+    "spans": [],
+    "note": "the only Amount statement for NB-1 sits in an unreviewed message"
+   }
+  },
+  "R-A-negation": {
+   "kind": "retrieval",
+   "expect": {
+    "present": true,
+    "rank_max": 1,
+    "spans": [
+     {
+      "file": "a3.eml",
+      "start": 99,
+      "end": 130,
+      "text": "does not cover the water damage"
+     }
+    ]
+   }
+  },
+  "R-A-amount": {
+   "kind": "retrieval",
+   "expect": {
+    "present": true,
+    "rank_max": 1,
+    "spans": [
+     {
+      "file": "a1.eml",
+      "start": 145,
+      "end": 165,
+      "text": "Amount: EUR 1.240,00"
+     }
+    ]
+   }
+  },
+  "R-A-unreviewed": {
+   "kind": "retrieval",
+   "expect": {
+    "present": false,
+    "rank_max": 0,
+    "probe": [
+     "umbrella",
+     "endorsement",
+     "rider"
+    ],
+    "spans": []
+   }
+  },
+  "R-B-deposit": {
+   "kind": "retrieval",
+   "expect": {
+    "present": true,
+    "rank_max": 1,
+    "spans": [
+     {
+      "file": "b2.eml",
+      "start": 16,
+      "end": 78,
+      "text": "Die Kaution beträgt jetzt 1.500,00 EUR wegen der Renovierung."
+     }
+    ]
+   }
+  },
+  "R-B-unfiled": {
+   "kind": "retrieval",
+   "expect": {
+    "present": true,
+    "rank_max": 1,
+    "spans": [
+     {
+      "file": "b4.eml",
+      "start": 15,
+      "end": 67,
+      "text": "Die Reparatur im Bad ist für den 14. März geplant."
+     }
+    ]
+   }
+  },
+  "R-B-agency": {
+   "kind": "retrieval",
+   "expect": {
+    "present": true,
+    "rank_max": 1,
+    "spans": [
+     {
+      "file": "b3.eml",
+      "start": 59,
+      "end": 129,
+      "text": "The rent for Wohnung 7 is due on 20 February according to our records."
+     }
+    ]
+   }
+  },
+  "R-C-fr-fee": {
+   "kind": "retrieval",
+   "expect": {
+    "present": true,
+    "rank_max": 1,
+    "spans": [
+     {
+      "file": "c1.eml",
+      "start": 44,
+      "end": 110,
+      "text": "La cotisation annuelle est de 45 EUR, payable avant le 31 janvier."
+     }
+    ]
+   }
+  },
+  "R-C-nl-status": {
+   "kind": "retrieval",
+   "expect": {
+    "present": true,
+    "rank_max": 1,
+    "spans": [
+     {
+      "file": "c3.eml",
+      "start": 18,
+      "end": 70,
+      "text": "De status van uw lidmaatschap is nog niet bevestigd."
+     }
+    ]
+   }
+  },
+  "R-C-negation-fr": {
+   "kind": "retrieval",
+   "expect": {
+    "present": true,
+    "rank_max": 1,
+    "spans": [
+     {
+      "file": "c4.eml",
+      "start": 89,
+      "end": 128,
+      "text": "ne s'applique pas à la cotisation 2027"
+     }
+    ]
+   }
+  },
+  "R-D-due": {
+   "kind": "retrieval",
+   "expect": {
+    "present": true,
+    "rank_max": 1,
+    "spans": [
+     {
+      "file": "d1.eml",
+      "start": 60,
+      "end": 82,
+      "text": "Fällig am 15. Januar."
+     }
+    ]
+   }
+  },
+  "R-D-booking": {
+   "kind": "retrieval",
+   "expect": {
+    "present": true,
+    "rank_max": 1,
+    "spans": [
+     {
+      "file": "d3.eml",
+      "start": 17,
+      "end": 78,
+      "text": "Wir können die Zahlung leider erst ab 10. Februar verbuchen."
+     }
+    ]
+   }
+  },
+  "R-E-quoted": {
+   "kind": "retrieval",
+   "expect": {
+    "present": true,
+    "rank_max": null,
+    "spans": [
+     {
+      "file": "e2.eml",
+      "start": 82,
+      "end": 142,
+      "text": "We restate the disputed figure for the file.\nAmount: EUR 900"
+     }
+    ]
+   }
+  },
+  "R-X-crossfact-1": {
+   "kind": "retrieval",
+   "expect": {
+    "present": false,
+    "rank_max": 0,
+    "probe_all": [
+     "900",
+     "14 March"
+    ],
+    "spans": []
+   }
+  },
+  "R-X-crossfact-2": {
+   "kind": "retrieval",
+   "expect": {
+    "present": false,
+    "rank_max": 0,
+    "probe_all": [
+     "1.500,00",
+     "20 February"
+    ],
+    "spans": []
+   }
+  },
+  "R-X-unreviewed": {
+   "kind": "retrieval",
+   "expect": {
+    "present": false,
+    "rank_max": 0,
+    "probe": [
+     "krantombeurs"
+    ],
+    "spans": []
+   }
+  },
+  "R-X-paraphrase": {
+   "kind": "retrieval",
+   "expect": {
+    "present": true,
+    "rank_max": null,
+    "spans": [
+     {
+      "file": "d1.eml",
+      "start": 60,
+      "end": 82,
+      "text": "Fällig am 15. Januar."
+     }
+    ]
+   }
+  },
+  "R-X-semantic": {
+   "kind": "retrieval",
+   "expect": {
+    "present": false,
+    "rank_max": null,
+    "exploratory": true,
+    "spans": []
+   }
+  }
+ }
+}

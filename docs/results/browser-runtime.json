@@ -1,0 +1,118 @@
+[
+  {
+    "view": "desktop",
+    "metrics": {
+      "viewport": 1280,
+      "scrollWidth": 1280,
+      "renderedFonts": true,
+      "citation": "Your revised departure is 12 December at 09:40.",
+      "wasmRequests": 1
+    },
+    "errors": [],
+    "consoleErrors": [],
+    "requests": [
+      {
+        "method": "GET",
+        "url": "http://127.0.0.1:4173/"
+      },
+      {
+        "method": "GET",
+        "url": "http://127.0.0.1:4173/assets/index-DxyzDpd6.js"
+      },
+      {
+        "method": "GET",
+        "url": "http://127.0.0.1:4173/assets/index-CnpxByuM.css"
+      },
+      {
+        "method": "GET",
+        "url": "http://127.0.0.1:4173/assets/desk.worker-DVzF4qRZ.js"
+      },
+      {
+        "method": "GET",
+        "url": "http://127.0.0.1:4173/assets/vestrum_core_bg-DVxHIwtV.wasm"
+      },
+      {
+        "method": "GET",
+        "url": "http://127.0.0.1:4173/assets/spectral-latin-600-normal-DE3OxvnQ.woff2"
+      },
+      {
+        "method": "GET",
+        "url": "http://127.0.0.1:4173/assets/spectral-latin-500-normal-nNjq7_Cd.woff2"
+      },
+      {
+        "method": "GET",
+        "url": "http://127.0.0.1:4173/assets/spectral-latin-400-normal-CTVgUekv.woff2"
+      },
+      {
+        "method": "GET",
+        "url": "http://127.0.0.1:4173/assets/spectral-latin-700-normal-Cd2m0ohD.woff2"
+      },
+      {
+        "method": "GET",
+        "url": "http://127.0.0.1:4173/art/alpine-rail.webp"
+      },
+      {
+        "method": "GET",
+        "url": "http://127.0.0.1:4173/assets/spectral-latin-400-italic-CDO25mTW.woff2"
+      }
+    ]
+  },
+  {
+    "view": "mobile",
+    "metrics": {
+      "viewport": 390,
+      "scrollWidth": 390,
+      "renderedFonts": true,
+      "citation": "Your revised departure is 12 December at 09:40.",
+      "wasmRequests": 1
+    },
+    "errors": [],
+    "consoleErrors": [],
+    "requests": [
+      {
+        "method": "GET",
+        "url": "http://127.0.0.1:4173/"
+      },
+      {
+        "method": "GET",
+        "url": "http://127.0.0.1:4173/assets/index-DxyzDpd6.js"
+      },
+      {
+        "method": "GET",
+        "url": "http://127.0.0.1:4173/assets/index-CnpxByuM.css"
+      },
+      {
+        "method": "GET",
+        "url": "http://127.0.0.1:4173/assets/desk.worker-DVzF4qRZ.js"
+      },
+      {
+        "method": "GET",
+        "url": "http://127.0.0.1:4173/assets/vestrum_core_bg-DVxHIwtV.wasm"
+      },
+      {
+        "method": "GET",
+        "url": "http://127.0.0.1:4173/assets/spectral-latin-600-normal-DE3OxvnQ.woff2"
+      },
+      {
+        "method": "GET",
+        "url": "http://127.0.0.1:4173/assets/spectral-latin-500-normal-nNjq7_Cd.woff2"
+      },
+      {
+        "method": "GET",
+        "url": "http://127.0.0.1:4173/assets/spectral-latin-400-normal-CTVgUekv.woff2"
+      },
+      {
+        "method": "GET",
+        "url": "http://127.0.0.1:4173/assets/spectral-latin-700-normal-Cd2m0ohD.woff2"
+      },
+      {
+        "method": "GET",
+        "url": "http://127.0.0.1:4173/art/alpine-rail.webp"
+      },
+      {
+        "method": "GET",
+        "url": "http://127.0.0.1:4173/assets/spectral-latin-400-italic-CDO25mTW.woff2"
+      }
+    ]
+  }
+]

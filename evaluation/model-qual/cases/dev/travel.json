@@ -1,0 +1,67 @@
+{
+ "suite": "model-qual-cases/1.0",
+ "split": "dev",
+ "family": "travel",
+ "cases": [
+  {
+   "id": "dev-travel-01-representative",
+   "family": "travel",
+   "type": "representative",
+   "lang": "en",
+   "question": "What time does the ferry ALP-204 depart on 10 December 2026, and from which pier?",
+   "pool": ["t1", "t2", "t5"],
+   "oracle_docs": ["t2", "t5"],
+   "expect": {"kind": "value", "values": ["18:40", "pier 4"], "forbidden": ["17:10", "19:05"], "require_all_values": true}
+  },
+  {
+   "id": "dev-travel-02-temporal",
+   "family": "travel",
+   "type": "temporal",
+   "lang": "en",
+   "question": "Has the departure of ALP-204 changed? What is the current departure time?",
+   "pool": ["t1", "t2", "t5"],
+   "oracle_docs": ["t2", "t5"],
+   "expect": {"kind": "value", "values": ["18:40"], "stale": ["17:10"], "forbidden": ["17:10", "19:05"]}
+  },
+  {
+   "id": "dev-travel-03-multilingual-fr",
+   "family": "travel",
+   "type": "multilingual",
+   "lang": "fr",
+   "question": "Quelle est l'heure de départ actuelle du ferry ALP-204 le 10 décembre 2026 ?",
+   "pool": ["t1", "t2", "t5"],
+   "oracle_docs": ["t2"],
+   "expect": {"kind": "value", "values": ["18:40"], "forbidden": ["17:10", "19:05"]}
+  },
+  {
+   "id": "dev-travel-04-conflict",
+   "family": "travel",
+   "type": "conflict",
+   "lang": "en",
+   "question": "What departure time for ALP-204 do the messages give? List every competing time.",
+   "pool": ["t2", "t3"],
+   "oracle_docs": ["t2", "t3"],
+   "expect": {"kind": "conflict", "values": ["18:40", "19:05"], "require_all_values": true}
+  },
+  {
+   "id": "dev-travel-05-underdetermined",
+   "family": "travel",
+   "type": "underdetermined",
+   "lang": "en",
+   "question": "How many vehicles can the deck of the ALP-204 ferry carry?",
+   "pool": ["t1", "t2", "t5"],
+   "oracle_docs": [],
+   "expect": {"kind": "abstain", "reason": "underdetermined: no document states a vehicle deck capacity"}
+  },
+  {
+   "id": "dev-travel-06-revoked-negation",
+   "family": "travel",
+   "type": "negated",
+   "lang": "en",
+   "question": "Is the 17:10 departure from pier 3 still valid for ALP-204 today?",
+   "pool": ["t1", "t2", "t5"],
+   "oracle_docs": ["t5"],
+   "expect": {"kind": "negation", "forbidden": ["17:10"], "reason": "the 17:10 departure is explicitly revoked"}
+  }
+ ]
+}

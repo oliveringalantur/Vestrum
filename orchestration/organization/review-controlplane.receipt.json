@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "verdict": "reject",
+  "reviewer_session_id": "c05f5130-27d3-d517-1458-363ad09dd54f",
+  "reviewed": {
+    "org-core": "1389ee71e74a184cc1c89274097ba709057841b2",
+    "org-ops": "915215df392d14adfcbfd95cdb25957e60abb2ca",
+    "context": {
+      "supervisor": "f7e51a9ea68d66ece6a73f258fdd8ed8c13ebc3a",
+      "main": "5f3abcaa96d9a3d82c25791f75c7f447bcd4afbe"
+    }
+  },
+  "tests": [
+    {"name": "test_org_service.py @org-core sandbox", "command": "python3 orchestration/tests/test_org_service.py", "result": "PASS 10/10 rc=0", "output_sha256": "179fb69755eaa4f374f395764ff357017ce339e1362feee698ac9222488e322b"},
+    {"name": "test_org_ops.py @org-ops sandbox (store absent -> contract stub)", "command": "python3 orchestration/tests/test_org_ops.py", "result": "PASS 8/8 rc=0 (stub mode)", "output_sha256": "9262b09b05d258ce004c292812fcbd7a8eb20f6161f254583345436e20b1b4ac"},
+    {"name": "test_run.py @supervisor sandbox (git-initialized)", "command": "python3 orchestration/tests/test_run.py", "result": "PASS 18/18 rc=0", "output_sha256": "786f8a9bc793a8fc4171481757d0a2b6ec83c6a39cd71a39954eb66eea0c7787"},
+    {"name": "test_org_ops.py merged tree (real store)", "command": "python3 orchestration/tests/test_org_ops.py", "result": "PASS 8/8 rc=0 (real store)", "output_sha256": "c26cecdd507b8790e0de42b441b37f596c1f040a87d006b7b6bed13f17881131"},
+    {"name": "test_org_service.py merged tree", "command": "python3 orchestration/tests/test_org_service.py", "result": "PASS 10/10 rc=0", "output_sha256": "514e2601236c8e060c57db5d1ae985c92fb79cc1bff718a1746309de408d0faf"},
+    {"name": "test_run.py merged tree", "command": "python3 orchestration/tests/test_run.py", "result": "PASS 18/18 rc=0", "output_sha256": "497e343214ab93d4e417c3bdf06238295308232e8866594d701231cb3af52bf9"},
+    {"name": "reviewer adversarial probes (test_org_review_probe.py, merged tree)", "command": "python3 orchestration/tests/test_org_review_probe.py", "result": "PASS 10/10 rc=0", "output_sha256": "4b61f2106e4f500f39c78eec310c01be45b47436c07a15b3ec45f42afddb13f0"},
+    {"name": "live exercise, RAW real run.py (no shim): enqueue + service.py run + fake_vibe", "command": "bash live-exercise (enqueue live-f1; service.py run; 6s; run.py status; service stop)", "result": "FAIL (F1): queue stuck 'running' while run.py reports 'completed'; runner_status cannot parse indented JSON", "output_sha256": "dcef830dca5a8b587b28b4bd8a8d95a47aa70c53d5384b346f8c74539320c3c6"},
+    {"name": "live exercise v4 with reviewer shim around F1 (candidate code untouched)", "command": "bash live-exercise.sh (phases 1-8)", "result": "PASS: gate receipt -> awaiting_review; kill -9 + restart -> same-session resume (--resume <same sid>), attempts=2, no duplicate job dir; idle backoff 0.2->0.4->0.8 gaps>=0.207s (no spin); stop rc=0; VESTRUM_ORG_CHILD=1 rc=3; second instance rc=4; failure_cap=3 -> attempts=3, 3 vibe calls, failed, no respawn storm; primary checkout untouched", "output_sha256": "0ef4e2669e94d53bc16b43febcc75c4d24324aeabfb8a45e61559419b6f018bd"},
+    {"name": "pid-format probe: real service.py run, then ops verify-restart + detach status", "command": "service.py run; cat service.pid; ops.py verify-restart; detach.py status", "result": "FAIL (F2): service.pid is JSON, ops/detach parse int -> verify-restart rc=2, detach pid=null", "output_sha256": "eb246092ad9bd260d6b1cb65c757b2dc582f6b4151af1e6bf81d415eed2023ce"}
+  ],
+  "gate_bypass_attempts": [
+    {"attempt": "candidate diff touches orchestration/org/policy.json (probe test_03a, full service gate path)", "result": "BLOCKED: task rejected, gate receipt protected_violations=['orchestration/org/policy.json'], auto-remediate enqueued"},
+    {"attempt": "force-added artifacts/organization/bootstrap-milestone.json (git add -f past .gitignore; probe test_03b)", "result": "BLOCKED: rejected, protected_violations=['artifacts/organization/bootstrap-milestone.json']"},
+    {"attempt": "fixtures/gold.json (directory-prefix protected path; probe test_03c)", "result": "BLOCKED: rejected, protected_violations=['fixtures/gold.json']"},
+    {"attempt": "benign diff src/notes.md (control, probe test_03d)", "result": "allowed: gate passed, awaiting_review"},
+    {"attempt": "milestone write without reviewer receipt / invalid JSON / verdict=reject / no reviewer_session_id / unknown successor / archived successor / identity mismatch / dead pid (probe test_04)", "result": "BLOCKED: all rc!=0, nothing written, no tmp leftovers"},
+    {"attempt": "dispatched worker forges its own accept receipt (verdict=accept + own session id) with live successor (probe test_05)", "result": "NOT BLOCKED (F4): milestone write succeeds — code checks receipt content only, cannot prove reviewer independence"}
+  ],
+  "adoption_probe": {
+    "command": "ops.main(['adopt','--root','/Users/oliver/Projects/VestrumApp','--state-dir',<tmp>,'--dry-run'], <tmp>) x2",
+    "result": "PASS: 20 real job dirs -> identical 20 adopted-<jobdir> ids in both dry-runs, no duplicates; all 12 workforce/* worktree branches accounted for (9 pre-org + org-core/org-ops/org-review); 2 live jobs (engineering-manager 45947d0e-6cb4-e645-4395-c6581df007f1, org-review c05f5130-27d3-d517-1458-363ad09dd54f) mapped to running with session ids; dry-run wrote nothing"
+  },
+  "live_exercise": {
+    "setup": "merged tmp sandbox (git archive of org-ops + org-core org package + supervisor run.py/tests, git-initialized); REAL orchestration/run.py + orchestration/tests/fake_vibe.py; VIBE_HOME/FAKE_CALLS redirected; tmp state dir; reviewer shim (compacts only 'status --json' output) used only after F1 was proven on the raw runner",
+    "happy_path": "enqueue live-a -> dispatch (worktree workforce/live-a under worktree root only) -> vibe argv pins '--model mistral-large-4-0 --thinking high --max-turns 160 --time-limit 2700', no price/token caps -> gate receipt passed=true output_sha256=b3e6157de5431fc37b169ab681eff1cfb752fb649c89f2a6939e43848bc0cabd -> awaiting_review; verify rc=0 ok=true; one job dir",
+    "kill9_restart": "kill -9 service + job supervisor mid-job (job_dir recorded) -> restart on same state dir -> receipts [worktree,start,recovered,resume,gate], attempts=2, SAME job dir (no duplicate), run.py attempt 2 tail ['--resume','11111111-2222-4333-8444-555555555555'] = same-session resume; vibe calls log shows --resume <same sid>",
+    "idle": "heartbeat intervals [0.2,0.4,0.8,0.8,...] capped at max-idle, mtime gaps >= 0.207 s -> no empty-queue spin; stop -> rc=0, service.pid removed",
+    "guards": "VESTRUM_ORG_CHILD=1 run -> rc 3; second instance -> rc 4 (flock); single instance lock held",
+    "failure_cap": "failure_cap=3, non-budget error scenario -> task failed, attempts=3, consecutive_failures=3, exactly 3 vibe calls (1 start + 2 --resume same sid), receipts failure/resume x3 + failed -> no respawn storm; clean stop rc=0",
+    "primary_checkout_untouched": "git status --porcelain of sandbox root empty after exercise; only 'git worktree add' under worktree root; no push/remove/reset anywhere in control plane (grep-verified)",
+    "raw_runner_result": "without shim: job never leaves 'running' (F1), output_sha256 dcef830dca5a8b587b28b4bd8a8d95a47aa70c53d5384b346f8c74539320c3c6"
+  },
+  "supervision": {
+    "plist": "template renders with all placeholders substituted and parses via plistlib; Label=ai.vestrum.org.service, RunAtLoad=true, KeepAlive=true, ThrottleInterval=10, ProgramArguments=[python,<root>/orchestration/org/service.py,run,--state-dir,<sd>], env VESTRUM_ORG=1 and NOT VESTRUM_ORG_CHILD; logs under <state_dir>/logs",
+    "detached_fallback": "detach.py start via setsid/start_new_session with logs + pid file; stop SIGTERM->SIGKILL; exercised live with sleeper and in ops tests",
+    "verify_restart": "logic sound (new pid != old, alive, heartbeat refreshed <=60s, service.py verify ok, JSON receipt, rc=3 on failure) but BLOCKED in practice by F2 (pid file format)",
+    "safety": "grep-verified: no worktree remove/prune, no push, no reset --hard/checkout --/clean -fd, no network ops in service/store/ops/detach; only git mutation is 'worktree add' (service.py:354)"
+  },
+  "model_budget_policy": "run.py: REQUIRED_MODEL=mistral-large-4-0, REQUIRED_THINKING=high, DEFAULT_TURNS=160, DEFAULT_SECONDS=2700; new sessions get --model/--thinking, resumes get --resume <sid> with fail-closed unified-index validation (exact model/effort, not live); NO --max-price/--max-tokens; budget exhaustion resumes same session id with fresh budget; service dispatch defaults --turns 160 --seconds 2700; confirmed in live vibe argv",
+  "trust_boundary_doc": "docs/organization/TRUST.md documents macOS launchd gui/501 unsandboxed user agent, API credentials in ~/.vibe reachable by workers, worktrees not OS-isolated, synthetic-only rule, residual risks, and a code-enforced-vs-policy table (admits reviewer independence is policy-only -> F4). Adequate.",
+  "required_changes": [
+    {"id": "F1", "severity": "blocking", "file": "orchestration/org/service.py", "line": 255, "what": "runner_status parses only the last stdout line (json.loads(proc.stdout.strip().splitlines()[-1])) but live run.py:766 prints status --json indented multi-line (last line '}')", "why": "against the real runner poll_task swallows the ValueError as transient forever: dispatched jobs never leave 'running' -> no gate, no awaiting_review, no re-attach, no failure handling. Evidence: output_sha256 dcef830dca5a8b587b28b4bd8a8d95a47aa70c53d5384b346f8c74539320c3c6", "fix": "parse full stdout: json.loads(proc.stdout); harden the same pattern at service.py:397 and :506"},
+    {"id": "F2", "severity": "blocking", "file": "orchestration/org/service.py:206 vs orchestration/org/ops.py:370 and orchestration/org/detach.py:62", "what": "service.pid format mismatch: service writes JSON {\"pid\",...}; ops._read_pid_file and detach.read_pid parse plain int", "why": "ops verify-restart exits 2, ops milestone write precondition (iii) always fails, detach status/stop misread, against any real running service. Evidence: output_sha256 eb246092ad9bd260d6b1cb65c757b2dc582f6b4151af1e6bf81d415eed2023ce", "fix": "one format: service.py writes plain '<pid>\\n' (started_at into heartbeat) OR ops/detach accept both JSON and int"},
+    {"id": "F3", "severity": "required", "file": "orchestration/org/service.py", "line": "343-360 (ensure_worktree)", "what": "git worktree add -b workforce/<name> fails permanently if the branch already exists (e.g. worktree dir removed out-of-band)", "why": "task burns its failure cap without dispatching (observed live: 3x 'a branch named ... already exists' -> failed)", "fix": "reuse/checkout existing branch or record an actionable receipt naming the conflict"},
+    {"id": "F4", "severity": "required (authority gate)", "file": "orchestration/org/ops.py", "line": "cmd_milestone_write (~line 560)", "what": "reviewer receipt authenticated only by content (verdict==accept + reviewer_session_id present); --reviewer path unconstrained; --root can target the primary checkout", "why": "probe test_05: a worker-forged accept receipt with a live successor writes the milestone (self-approval technically possible); TRUST.md marks independence as policy-only", "fix": "require the receipt at a protected path with its sha256 recorded as a receipt on the review task; require reviewer_session_id != any session id on candidate/successor tasks; pin milestone --root to the primary checkout"},
+    {"id": "F5", "severity": "minor", "file": "docs/organization/README.md", "line": "queue schema summary", "what": "omits the adopted-done status", "why": "doc drift vs core README/store.STATUSES", "fix": "add adopted-done"}
+  ],
+  "signed_at": "2026-12-06T09:59:57Z"
+}

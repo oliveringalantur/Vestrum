@@ -1,0 +1,44 @@
+{
+ "suite": "model-qual-corpus/1.0",
+ "family": "health",
+ "fictional": true,
+ "note": "All messages are synthetic and fictional (example.test). Clinic appointment MV-9.",
+ "docs": [
+  {
+   "id": "g1",
+   "from": "praxis@bergmann.example.test",
+   "date": "2026-11-28T08:00:00+01:00",
+   "subject": "Appointment MV-9",
+   "reviewed": true,
+   "sentinel": "MV9-G1",
+   "body": "Reference: MV-9\nAppointment with Dr. Bergmann on 10 March 2026 at 09:30.\nLocation: clinic room 4.\nInternal ref: MV9-G1\n"
+  },
+  {
+   "id": "g2",
+   "from": "praxis@bergmann.example.test",
+   "date": "2026-12-04T16:10:00+01:00",
+   "subject": "Verplaatsing MV-9",
+   "reviewed": true,
+   "sentinel": "MV-1400-G2",
+   "body": "Referentie: MV-9\nVerplaatsing: de afspraak is nu op 12 maart 2026 om 14:00.\nDe eerdere tijd van 09:30 vervalt.\nInterne ref: MV-1400-G2\n"
+  },
+  {
+   "id": "g3",
+   "from": "praxis@bergmann.example.test",
+   "date": "2026-12-01T10:20:00+01:00",
+   "subject": "Reminders MV-9",
+   "reviewed": true,
+   "sentinel": "SMS-NEE-G3",
+   "body": "Reference: MV-9\nThe clinic does not send appointment reminders by SMS.\nReminders are sent by letter only.\nInternal ref: SMS-NEE-G3\n"
+  },
+  {
+   "id": "g4",
+   "from": "lab@bergmann.example.test",
+   "date": "2026-12-06T09:00:00+01:00",
+   "subject": "Lab results MV-9 (unreviewed)",
+   "reviewed": false,
+   "sentinel": "LB-8890-RES",
+   "body": "Reference: MV-9-RES\nLab results are ready in the patient portal.\nResult code: LB-8890-RES\n"
+  }
+ ]
+}

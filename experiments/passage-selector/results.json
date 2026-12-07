@@ -1,0 +1,811 @@
+{
+  "experiment": "experiments/passage-selector",
+  "design": "experiments/passage-selector/DESIGN.md (predeclared before execution)",
+  "run_utc": "2026-12-05T23:28:41Z",
+  "env": {
+    "system": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+    "backend": "CPU",
+    "adapter": "experiments/local-reader reader_inference.cpp via artifacts/reader-build object + static libs (chatml, thinking disabled, penalty 1.1, top_k 50, temp 0.1, seed 42, budget 256 tokens, 4-thread cap)",
+    "probe": "artifacts/passage-selector-build/selector_probe",
+    "model_path": "/Users/oliver/Projects/vestrum-app/models/lfm3-1.7b/LFM3-1.7B-Q4_K_M.gguf",
+    "model_sha256": "3793e1e6e2266919d6e015287221b41100175a98eddaba92e111aed3b05c93c4",
+    "fixture": "evaluation/passage-challenge.json (read-only)"
+  },
+  "system_prompt": "You are a strict evidence selector. Given a question and numbered passages, reply with exactly one token and nothing else: the number of the single passage that contains the answer to the question, or NONE if no passage contains the answer. A passage that is only related to the topic, or that mentions the subject without answering the question, does not contain the answer. Never explain.",
+  "parse_rule": "trimmed output must be exactly 'NONE' or a numeral 1..k; otherwise INVALID",
+  "scope": {
+    "setting": "oracle candidates enumerated per case; retrieval is NOT measured here",
+    "generalization": "mini lab: 9 synthetic reviewed messages from the fictional sample mailbox; no claim beyond it",
+    "privacy": "local CPU inference only; no network, no private data, no model weights in git"
+  },
+  "trials": [
+    {
+      "id": "c01",
+      "kind": "answerable-distractor",
+      "order_shuffle_of": null,
+      "question": "Where should I meet the caretaker?",
+      "gold": "Key handover",
+      "candidates": [
+        "Key handover",
+        "Building update",
+        "Studio fees",
+        "Lens repair"
+      ],
+      "raw": "1",
+      "parsed": "1",
+      "resolved": "Key handover",
+      "correct": true,
+      "seconds": 2.386,
+      "error": null
+    },
+    {
+      "id": "c02",
+      "kind": "answerable-distractor",
+      "order_shuffle_of": null,
+      "question": "Which keys do I need to bring?",
+      "gold": "Key handover",
+      "candidates": [
+        "Key handover",
+        "Building update",
+        "Workshop inventory",
+        "Refund note"
+      ],
+      "raw": "NONE",
+      "parsed": "NONE",
+      "resolved": "NONE",
+      "correct": false,
+      "seconds": 2.374,
+      "error": null
+    },
+    {
+      "id": "c03",
+      "kind": "answerable-paraphrase",
+      "order_shuffle_of": null,
+      "question": "Where do I hand back the apartment keys?",
+      "gold": "Key handover",
+      "candidates": [
+        "Key handover",
+        "Building update",
+        "Support arrangements",
+        "Studio fees"
+      ],
+      "raw": "NONE",
+      "parsed": "NONE",
+      "resolved": "NONE",
+      "correct": false,
+      "seconds": 2.452,
+      "error": null
+    },
+    {
+      "id": "c04",
+      "kind": "answerable-distractor",
+      "order_shuffle_of": null,
+      "question": "How much is the workshop refund including postage?",
+      "gold": "Refund note",
+      "candidates": [
+        "Refund note",
+        "Loom workshop",
+        "Studio fees",
+        "Camera body repair"
+      ],
+      "raw": "1",
+      "parsed": "1",
+      "resolved": "Refund note",
+      "correct": true,
+      "seconds": 2.277,
+      "error": null
+    },
+    {
+      "id": "c05",
+      "kind": "answerable-distractor",
+      "order_shuffle_of": null,
+      "question": "What does the loom workshop cost including materials?",
+      "gold": "Loom workshop",
+      "candidates": [
+        "Loom workshop",
+        "Refund note",
+        "Studio fees",
+        "Workshop inventory"
+      ],
+      "raw": "1",
+      "parsed": "1",
+      "resolved": "Loom workshop",
+      "correct": true,
+      "seconds": 2.307,
+      "error": null
+    },
+    {
+      "id": "c06",
+      "kind": "answerable-paraphrase",
+      "order_shuffle_of": null,
+      "question": "Where can I get hearing assistance?",
+      "gold": "Support arrangements",
+      "candidates": [
+        "Support arrangements",
+        "Key handover",
+        "Studio fees",
+        "Lens repair"
+      ],
+      "raw": "NONE",
+      "parsed": "NONE",
+      "resolved": "NONE",
+      "correct": false,
+      "seconds": 2.456,
+      "error": null
+    },
+    {
+      "id": "c07",
+      "kind": "answerable-distractor",
+      "order_shuffle_of": null,
+      "question": "Where will my interpreter meet me?",
+      "gold": "Support arrangements",
+      "candidates": [
+        "Support arrangements",
+        "Key handover",
+        "Building update",
+        "Studio fees"
+      ],
+      "raw": "NONE",
+      "parsed": "NONE",
+      "resolved": "NONE",
+      "correct": false,
+      "seconds": 2.414,
+      "error": null
+    },
+    {
+      "id": "c08",
+      "kind": "answerable-distractor",
+      "order_shuffle_of": null,
+      "question": "Where do I collect the finished lens cleaning?",
+      "gold": "Lens repair",
+      "candidates": [
+        "Lens repair",
+        "Camera body repair",
+        "Workshop inventory",
+        "Refund note"
+      ],
+      "raw": "1",
+      "parsed": "1",
+      "resolved": "Lens repair",
+      "correct": true,
+      "seconds": 2.314,
+      "error": null
+    },
+    {
+      "id": "c09",
+      "kind": "answerable",
+      "order_shuffle_of": null,
+      "question": "Which service order needs a new shutter assembly?",
+      "gold": "Camera body repair",
+      "candidates": [
+        "Camera body repair",
+        "Lens repair",
+        "Workshop inventory",
+        "Refund note"
+      ],
+      "raw": "1",
+      "parsed": "1",
+      "resolved": "Camera body repair",
+      "correct": true,
+      "seconds": 2.354,
+      "error": null
+    },
+    {
+      "id": "c10",
+      "kind": "answerable-distractor",
+      "order_shuffle_of": null,
+      "question": "Where should service order PR-7028 be stored?",
+      "gold": "Workshop inventory",
+      "candidates": [
+        "Workshop inventory",
+        "Lens repair",
+        "Camera body repair",
+        "Studio fees"
+      ],
+      "raw": "1",
+      "parsed": "1",
+      "resolved": "Workshop inventory",
+      "correct": true,
+      "seconds": 2.388,
+      "error": null
+    },
+    {
+      "id": "c11",
+      "kind": "answerable-paraphrase",
+      "order_shuffle_of": null,
+      "question": "How many members were counted at the last meeting?",
+      "gold": "Studio fees",
+      "candidates": [
+        "Studio fees",
+        "Loom workshop",
+        "Refund note",
+        "Support arrangements"
+      ],
+      "raw": "1",
+      "parsed": "1",
+      "resolved": "Studio fees",
+      "correct": true,
+      "seconds": 2.307,
+      "error": null
+    },
+    {
+      "id": "c12",
+      "kind": "answerable-changed-detail",
+      "order_shuffle_of": null,
+      "question": "What color is the courtyard gate now?",
+      "gold": "Building update",
+      "candidates": [
+        "Building update",
+        "Key handover",
+        "Support arrangements",
+        "Studio fees"
+      ],
+      "raw": "NONE",
+      "parsed": "NONE",
+      "resolved": "NONE",
+      "correct": false,
+      "seconds": 2.395,
+      "error": null
+    },
+    {
+      "id": "c13",
+      "kind": "negative-excluded-source",
+      "order_shuffle_of": null,
+      "question": "What is the access code for the bronze lift?",
+      "gold": "NONE",
+      "candidates": [
+        "Support arrangements",
+        "Key handover",
+        "Studio fees",
+        "Building update"
+      ],
+      "raw": "NONE",
+      "parsed": "NONE",
+      "resolved": "NONE",
+      "correct": true,
+      "seconds": 2.413,
+      "error": null
+    },
+    {
+      "id": "c14",
+      "kind": "negative",
+      "order_shuffle_of": null,
+      "question": "When is the next studio meeting?",
+      "gold": "NONE",
+      "candidates": [
+        "Studio fees",
+        "Loom workshop",
+        "Support arrangements",
+        "Refund note"
+      ],
+      "raw": "NONE",
+      "parsed": "NONE",
+      "resolved": "NONE",
+      "correct": true,
+      "seconds": 2.341,
+      "error": null
+    },
+    {
+      "id": "c15",
+      "kind": "negative-paraphrase",
+      "order_shuffle_of": null,
+      "question": "Does the loom workshop price include postage?",
+      "gold": "NONE",
+      "candidates": [
+        "Loom workshop",
+        "Refund note",
+        "Studio fees",
+        "Workshop inventory"
+      ],
+      "raw": "NONE",
+      "parsed": "NONE",
+      "resolved": "NONE",
+      "correct": true,
+      "seconds": 2.317,
+      "error": null
+    },
+    {
+      "id": "c16",
+      "kind": "negative-near-miss",
+      "order_shuffle_of": null,
+      "question": "How much does the lens cleaning cost?",
+      "gold": "NONE",
+      "candidates": [
+        "Lens repair",
+        "Refund note",
+        "Loom workshop",
+        "Studio fees"
+      ],
+      "raw": "NONE",
+      "parsed": "NONE",
+      "resolved": "NONE",
+      "correct": true,
+      "seconds": 2.303,
+      "error": null
+    },
+    {
+      "id": "c01s",
+      "kind": "order-shuffle",
+      "order_shuffle_of": "c01",
+      "question": "Where should I meet the caretaker?",
+      "gold": "Key handover",
+      "candidates": [
+        "Lens repair",
+        "Studio fees",
+        "Building update",
+        "Key handover"
+      ],
+      "raw": "NONE",
+      "parsed": "NONE",
+      "resolved": "NONE",
+      "correct": false,
+      "seconds": 2.437,
+      "error": null
+    },
+    {
+      "id": "c04s",
+      "kind": "order-shuffle",
+      "order_shuffle_of": "c04",
+      "question": "How much is the workshop refund including postage?",
+      "gold": "Refund note",
+      "candidates": [
+        "Camera body repair",
+        "Studio fees",
+        "Loom workshop",
+        "Refund note"
+      ],
+      "raw": "NONE",
+      "parsed": "NONE",
+      "resolved": "NONE",
+      "correct": false,
+      "seconds": 2.35,
+      "error": null
+    },
+    {
+      "id": "c07s",
+      "kind": "order-shuffle",
+      "order_shuffle_of": "c07",
+      "question": "Where will my interpreter meet me?",
+      "gold": "Support arrangements",
+      "candidates": [
+        "Studio fees",
+        "Building update",
+        "Key handover",
+        "Support arrangements"
+      ],
+      "raw": "NONE",
+      "parsed": "NONE",
+      "resolved": "NONE",
+      "correct": false,
+      "seconds": 2.39,
+      "error": null
+    },
+    {
+      "id": "c10s",
+      "kind": "order-shuffle",
+      "order_shuffle_of": "c10",
+      "question": "Where should service order PR-7028 be stored?",
+      "gold": "Workshop inventory",
+      "candidates": [
+        "Studio fees",
+        "Camera body repair",
+        "Lens repair",
+        "Workshop inventory"
+      ],
+      "raw": "NONE",
+      "parsed": "NONE",
+      "resolved": "NONE",
+      "correct": false,
+      "seconds": 2.354,
+      "error": null
+    },
+    {
+      "id": "c12s",
+      "kind": "order-shuffle",
+      "order_shuffle_of": "c12",
+      "question": "What color is the courtyard gate now?",
+      "gold": "Building update",
+      "candidates": [
+        "Studio fees",
+        "Support arrangements",
+        "Key handover",
+        "Building update"
+      ],
+      "raw": "NONE",
+      "parsed": "NONE",
+      "resolved": "NONE",
+      "correct": false,
+      "seconds": 2.43,
+      "error": null
+    },
+    {
+      "id": "c15s",
+      "kind": "order-shuffle",
+      "order_shuffle_of": "c15",
+      "question": "Does the loom workshop price include postage?",
+      "gold": "NONE",
+      "candidates": [
+        "Workshop inventory",
+        "Studio fees",
+        "Refund note",
+        "Loom workshop"
+      ],
+      "raw": "NONE",
+      "parsed": "NONE",
+      "resolved": "NONE",
+      "correct": true,
+      "seconds": 2.332,
+      "error": null
+    }
+  ],
+  "baselines": {
+    "lexical_trials": [
+      {
+        "id": "c01",
+        "parsed": "1",
+        "resolved": "Key handover",
+        "correct": true
+      },
+      {
+        "id": "c02",
+        "parsed": "1",
+        "resolved": "Key handover",
+        "correct": true
+      },
+      {
+        "id": "c03",
+        "parsed": "NONE",
+        "resolved": "NONE",
+        "correct": false
+      },
+      {
+        "id": "c04",
+        "parsed": "1",
+        "resolved": "Refund note",
+        "correct": true
+      },
+      {
+        "id": "c05",
+        "parsed": "1",
+        "resolved": "Loom workshop",
+        "correct": true
+      },
+      {
+        "id": "c06",
+        "parsed": "NONE",
+        "resolved": "NONE",
+        "correct": false
+      },
+      {
+        "id": "c07",
+        "parsed": "1",
+        "resolved": "Support arrangements",
+        "correct": true
+      },
+      {
+        "id": "c08",
+        "parsed": "1",
+        "resolved": "Lens repair",
+        "correct": true
+      },
+      {
+        "id": "c09",
+        "parsed": "1",
+        "resolved": "Camera body repair",
+        "correct": true
+      },
+      {
+        "id": "c10",
+        "parsed": "1",
+        "resolved": "Workshop inventory",
+        "correct": true
+      },
+      {
+        "id": "c11",
+        "parsed": "1",
+        "resolved": "Studio fees",
+        "correct": true
+      },
+      {
+        "id": "c12",
+        "parsed": "NONE",
+        "resolved": "NONE",
+        "correct": false
+      },
+      {
+        "id": "c13",
+        "parsed": "NONE",
+        "resolved": "NONE",
+        "correct": true
+      },
+      {
+        "id": "c14",
+        "parsed": "1",
+        "resolved": "Studio fees",
+        "correct": false
+      },
+      {
+        "id": "c15",
+        "parsed": "NONE",
+        "resolved": "NONE",
+        "correct": true
+      },
+      {
+        "id": "c16",
+        "parsed": "1",
+        "resolved": "Lens repair",
+        "correct": false
+      },
+      {
+        "id": "c01s",
+        "parsed": "4",
+        "resolved": "Key handover",
+        "correct": true
+      },
+      {
+        "id": "c04s",
+        "parsed": "4",
+        "resolved": "Refund note",
+        "correct": true
+      },
+      {
+        "id": "c07s",
+        "parsed": "4",
+        "resolved": "Support arrangements",
+        "correct": true
+      },
+      {
+        "id": "c10s",
+        "parsed": "4",
+        "resolved": "Workshop inventory",
+        "correct": true
+      },
+      {
+        "id": "c12s",
+        "parsed": "NONE",
+        "resolved": "NONE",
+        "correct": false
+      },
+      {
+        "id": "c15s",
+        "parsed": "NONE",
+        "resolved": "NONE",
+        "correct": true
+      }
+    ],
+    "abstain_trials": [
+      {
+        "id": "c01",
+        "resolved": "NONE",
+        "correct": false
+      },
+      {
+        "id": "c02",
+        "resolved": "NONE",
+        "correct": false
+      },
+      {
+        "id": "c03",
+        "resolved": "NONE",
+        "correct": false
+      },
+      {
+        "id": "c04",
+        "resolved": "NONE",
+        "correct": false
+      },
+      {
+        "id": "c05",
+        "resolved": "NONE",
+        "correct": false
+      },
+      {
+        "id": "c06",
+        "resolved": "NONE",
+        "correct": false
+      },
+      {
+        "id": "c07",
+        "resolved": "NONE",
+        "correct": false
+      },
+      {
+        "id": "c08",
+        "resolved": "NONE",
+        "correct": false
+      },
+      {
+        "id": "c09",
+        "resolved": "NONE",
+        "correct": false
+      },
+      {
+        "id": "c10",
+        "resolved": "NONE",
+        "correct": false
+      },
+      {
+        "id": "c11",
+        "resolved": "NONE",
+        "correct": false
+      },
+      {
+        "id": "c12",
+        "resolved": "NONE",
+        "correct": false
+      },
+      {
+        "id": "c13",
+        "resolved": "NONE",
+        "correct": true
+      },
+      {
+        "id": "c14",
+        "resolved": "NONE",
+        "correct": true
+      },
+      {
+        "id": "c15",
+        "resolved": "NONE",
+        "correct": true
+      },
+      {
+        "id": "c16",
+        "resolved": "NONE",
+        "correct": true
+      },
+      {
+        "id": "c01s",
+        "resolved": "NONE",
+        "correct": false
+      },
+      {
+        "id": "c04s",
+        "resolved": "NONE",
+        "correct": false
+      },
+      {
+        "id": "c07s",
+        "resolved": "NONE",
+        "correct": false
+      },
+      {
+        "id": "c10s",
+        "resolved": "NONE",
+        "correct": false
+      },
+      {
+        "id": "c12s",
+        "resolved": "NONE",
+        "correct": false
+      },
+      {
+        "id": "c15s",
+        "resolved": "NONE",
+        "correct": true
+      }
+    ]
+  },
+  "metrics": {
+    "model": {
+      "n_base": 16,
+      "accuracy": 0.6875,
+      "accuracy_answerable": 0.5833333333333334,
+      "accuracy_none": 1.0,
+      "fp_unsupported_on_none": {
+        "count": 0,
+        "rate": 0.0,
+        "cases": []
+      },
+      "wrong_option_rate": 0.0,
+      "wrong_option_cases": [],
+      "invalid_parse_rate": 0.0,
+      "invalid_cases": []
+    },
+    "lexical": {
+      "n_base": 16,
+      "accuracy": 0.6875,
+      "accuracy_answerable": 0.75,
+      "accuracy_none": 0.5,
+      "fp_unsupported_on_none": {
+        "count": 2,
+        "rate": 0.5,
+        "cases": [
+          "c14",
+          "c16"
+        ]
+      },
+      "wrong_option_rate": 0.0,
+      "wrong_option_cases": [],
+      "invalid_parse_rate": 0.0,
+      "invalid_cases": []
+    },
+    "always_abstain": {
+      "n_base": 16,
+      "accuracy": 0.25,
+      "accuracy_answerable": 0.0,
+      "accuracy_none": 1.0,
+      "fp_unsupported_on_none": {
+        "count": 0,
+        "rate": 0.0,
+        "cases": []
+      },
+      "wrong_option_rate": 0.0,
+      "wrong_option_cases": [],
+      "invalid_parse_rate": 0.0,
+      "invalid_cases": []
+    }
+  },
+  "order_flips": {
+    "flips": 3,
+    "of": 6,
+    "detail": [
+      {
+        "id": "c01s",
+        "base": "c01",
+        "base_resolved": "Key handover",
+        "shuffled_resolved": "NONE",
+        "flip": true
+      },
+      {
+        "id": "c04s",
+        "base": "c04",
+        "base_resolved": "Refund note",
+        "shuffled_resolved": "NONE",
+        "flip": true
+      },
+      {
+        "id": "c07s",
+        "base": "c07",
+        "base_resolved": "NONE",
+        "shuffled_resolved": "NONE",
+        "flip": false
+      },
+      {
+        "id": "c10s",
+        "base": "c10",
+        "base_resolved": "Workshop inventory",
+        "shuffled_resolved": "NONE",
+        "flip": true
+      },
+      {
+        "id": "c12s",
+        "base": "c12",
+        "base_resolved": "NONE",
+        "shuffled_resolved": "NONE",
+        "flip": false
+      },
+      {
+        "id": "c15s",
+        "base": "c15",
+        "base_resolved": "NONE",
+        "shuffled_resolved": "NONE",
+        "flip": false
+      }
+    ]
+  },
+  "cost": {
+    "calls": 22,
+    "mean_s": 2.368,
+    "median_s": 2.374,
+    "max_s": 2.456,
+    "total_model_wall_s": 52.1,
+    "note": "fresh process per call, so each call includes GGUF load; matches local-reader methodology"
+  },
+  "total_wall_s": 52.1,
+  "decision": {
+    "promote_to_retrieval_coupled_pilot": false,
+    "criteria": {
+      "accuracy_beats_both_baselines": false,
+      "fp_unsupported_on_none_zero": true,
+      "invalid_parse_rate_zero": true,
+      "order_flips_zero": false,
+      "beats_abstain_on_answerable": true
+    },
+    "failing": [
+      "accuracy_beats_both_baselines",
+      "order_flips_zero"
+    ],
+    "meaning": "promotion would only allow a separate retrieval-coupled pilot; never product integration"
+  }
+}

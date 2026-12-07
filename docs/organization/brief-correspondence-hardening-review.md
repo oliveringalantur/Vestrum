@@ -1,0 +1,22 @@
+# Task: Independent review of the correspondence-audit hardening candidate (C1/C2 + held-out) against current main
+
+You are a fresh Large 4 reviewer session with INDEPENDENT ACCEPTANCE AUTHORITY over one candidate branch. Launcher pins `mistral-large-4-0` `--thinking high`; 45 min / 160 turns; on budget exhaustion the SAME session resumes. Synthetic data only. No remote pushes. Commit only on your own branch; do not modify the candidate branch or the primary checkout.
+
+## Read first (inside your worktree)
+- `AGENTS.md`, `README.md`, `docs/HANDOFF.md`, `docs/ORCHESTRATION.md`, `docs/WORKFORCE.md`
+- `docs/organization/principal-decisions/product-audit.md` (main @ `454a013`): product priority is to resolve overlaps between correspondence-delivery and correspondence-audit-hardening against ONE release candidate.
+- Candidate branch `workforce/correspondence-audit-hardening`, tip `c4d6ccb` (unique hardening commit on top of a merge of `review/followup-correspondence`). Current main already contains the Requests vertical slice (`f0b230a`, `experiments/correspondence-delivery/`). Prior review of the unhardened audit: `docs/organization/review-correspondence-audit.md` on main (verdict accept-with-conditions; F1 = disconnected digits as date/number anchors, C1/C2 conditions).
+- The candidate's own gate passed: `npm run check` + `cargo run --release -p vestrum-core --example audit_eval` (output_sha256 fe0fac7becf94d29...).
+
+## Your checks (run everything; record commands, outputs, sha256)
+1. **Overlap resolution (principal requirement)**: diff the candidate vs current main for `core/src/audit.rs`, `core/src/lib.rs`, `src/types.ts`, `src/desk.worker.ts`, `experiments/**`. Main's Requests slice (`f0b230a`) uses `experiments/correspondence-delivery/`; the branch uses `experiments/correspondence-audit/`. Determine exactly what the hardening commit `c4d6ccb` adds beyond main (C1 anchor hardening, C2 conflict marker, held-out gold) and state whether merging this branch is the right single release candidate, or whether the delta should be rebased onto main's naming/layout — recommend the ONE release candidate and what conflicts/duplications a merge would create.
+2. **C1 verification (blocking F1 fix)**: in `core/src/audit.rs`, confirm ALL answer paths (incl. typed when/amount/number) now require content overlap > 0; date anchors restricted to explicit forms (month+day, weekday+time, HH:MM, dd.mm.yyyy, ISO — no bare 20xx year / bare weekday / bare month); numbers pair with unit/currency/category noun. Run the held-out corpus (`experiments/correspondence-audit/heldout.json` + fixtures-heldout): the digits class (year-only, bare counts) must now REFUSE, not answer. Run `cargo run -q --release -p vestrum-core --example audit_eval` fresh and compare to committed results.
+3. **C2 verification**: conflicting later message → explicit `conflict` marker, both answers with own spans, never a designated "current" value.
+4. **Independent gate rerun**: `npm ci`, `npx playwright install chromium` if needed, `npm run check` — all pass; plus the audit_eval command. If anything pre-existing fails, prove it on clean main.
+5. **Adversarial probes (scratch only)**: construct NEW held-out cases not in the branch's held-out set (e.g. negated amount "no deductible", digit+unit vs digit-only, weekday-only date) and record refuse/answer + grounding for each. Unreviewed/excluded sources must never be cited. Tampered fixture byte must break evidence handles (fail closed).
+6. **Scope**: stays experimental — no answer authority, no UI panel promotion, no tier changes, no protected paths (`git diff --name-only <merge-base>..tip` must not intersect policy protected_paths), frozen `evaluation/affairs` untouched.
+
+## Deliverables (commit on your branch `workforce/correspondence-hardening-review`)
+- `docs/organization/review-correspondence-hardening.md` — signed packet: reviewed commit sha, overlap-resolution recommendation (the ONE release candidate), C1/C2 verification with commands+sha256, held-out + adversarial probe table, verdict `accept` | `accept-with-conditions` | `reject`, required changes, residual risks. State explicitly whether answerability judgments now PASS including held-out.
+- `orchestration/organization/review-correspondence-hardening.receipt.json` — {schema_version:1, verdict, reviewer_session_id, reviewed:{branch, sha}, tests:[...], probes:[...], signed_at}.
+- Do not merge to main; the manager adjudicates. Final message: verdict, reviewed sha, receipt path, session id, test summary.

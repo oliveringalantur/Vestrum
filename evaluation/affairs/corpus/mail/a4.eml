@@ -1,0 +1,14 @@
+From: Meridian Claims <claims@meridian.example.test>
+To: Robin <robin@example.test>
+Date: Wed, 09 Dec 2026 08:00:00 +0100
+Message-ID: <a4@meridian.example.test>
+Subject: Decision pending
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+Reference: CL-2041
+Status: Approved
+Amount: EUR 9.999,00
+This decision also mentions the umbrella endorsement rider.
+

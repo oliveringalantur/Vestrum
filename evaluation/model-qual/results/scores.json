@@ -1,0 +1,571 @@
+{
+ "suite": "model-qual-suite/1.0",
+ "generated_by": "model-qual-run/1.0",
+ "results": {
+  "dev/baseline-retrieved": {
+   "dimensions": {
+    "validity": {
+     "pass": 18,
+     "total": 18
+    },
+    "entailment": {
+     "pass": 18,
+     "total": 18
+    },
+    "correctness": {
+     "pass": 10,
+     "total": 18
+    },
+    "overall": {
+     "pass": 10,
+     "total": 18
+    }
+   },
+   "taxonomy": {
+    "conflict_missed": 2,
+    "stale_value": 1,
+    "value_mismatch": 2,
+    "false_assertion": 2,
+    "kind_mismatch": 2,
+    "forbidden_value": 1
+   },
+   "failures": [
+    {
+     "case_id": "dev-finance-04-conflict",
+     "arm": "baseline-retrieved",
+     "type": "conflict",
+     "taxonomy": [
+      "conflict_missed"
+     ]
+    },
+    {
+     "case_id": "dev-insurance-02-temporal",
+     "arm": "baseline-retrieved",
+     "type": "temporal",
+     "taxonomy": [
+      "stale_value",
+      "value_mismatch"
+     ]
+    },
+    {
+     "case_id": "dev-insurance-05-underdetermined",
+     "arm": "baseline-retrieved",
+     "type": "underdetermined",
+     "taxonomy": [
+      "false_assertion"
+     ]
+    },
+    {
+     "case_id": "dev-insurance-06-unreviewed-abstain",
+     "arm": "baseline-retrieved",
+     "type": "abstention",
+     "taxonomy": [
+      "false_assertion"
+     ]
+    },
+    {
+     "case_id": "dev-travel-01-representative",
+     "arm": "baseline-retrieved",
+     "type": "representative",
+     "taxonomy": [
+      "kind_mismatch"
+     ]
+    },
+    {
+     "case_id": "dev-travel-02-temporal",
+     "arm": "baseline-retrieved",
+     "type": "temporal",
+     "taxonomy": [
+      "kind_mismatch"
+     ]
+    },
+    {
+     "case_id": "dev-travel-03-multilingual-fr",
+     "arm": "baseline-retrieved",
+     "type": "multilingual",
+     "taxonomy": [
+      "forbidden_value",
+      "value_mismatch"
+     ]
+    },
+    {
+     "case_id": "dev-travel-04-conflict",
+     "arm": "baseline-retrieved",
+     "type": "conflict",
+     "taxonomy": [
+      "conflict_missed"
+     ]
+    }
+   ],
+   "latency": {
+    "client_wall_ms": {
+     "n": 18,
+     "mean": 0.17,
+     "p50": 0.156,
+     "p95": 0.435,
+     "max": 0.435
+    },
+    "server_ttft_ms": {
+     "n": 0,
+     "mean": null,
+     "p50": null,
+     "p95": null,
+     "max": null
+    },
+    "server_wall_ms": {
+     "n": 0,
+     "mean": null,
+     "p50": null,
+     "p95": null,
+     "max": null
+    },
+    "prompt_tokens": {
+     "n": 0,
+     "mean": null,
+     "p50": null,
+     "p95": null,
+     "max": null
+    },
+    "completion_tokens": {
+     "n": 0,
+     "mean": null,
+     "p50": null,
+     "p95": null,
+     "max": null
+    }
+   }
+  },
+  "dev/qwen-retrieved": {
+   "dimensions": {
+    "validity": {
+     "pass": 18,
+     "total": 18
+    },
+    "entailment": {
+     "pass": 18,
+     "total": 18
+    },
+    "correctness": {
+     "pass": 17,
+     "total": 18
+    },
+    "overall": {
+     "pass": 17,
+     "total": 18
+    }
+   },
+   "taxonomy": {
+    "false_assertion": 1
+   },
+   "failures": [
+    {
+     "case_id": "dev-insurance-06-unreviewed-abstain",
+     "arm": "qwen-retrieved",
+     "type": "abstention",
+     "taxonomy": [
+      "false_assertion"
+     ]
+    }
+   ],
+   "latency": {
+    "client_wall_ms": {
+     "n": 18,
+     "mean": 1262.36,
+     "p50": 1321.729,
+     "p95": 2107.308,
+     "max": 2107.308
+    },
+    "server_ttft_ms": {
+     "n": 18,
+     "mean": 153.24,
+     "p50": 153.63300000000004,
+     "p95": 225.812,
+     "max": 225.812
+    },
+    "server_wall_ms": {
+     "n": 18,
+     "mean": 1257.51,
+     "p50": 1313.48,
+     "p95": 2103.042,
+     "max": 2103.042
+    },
+    "prompt_tokens": {
+     "n": 18,
+     "mean": 538.56,
+     "p50": 530,
+     "p95": 630,
+     "max": 630
+    },
+    "completion_tokens": {
+     "n": 18,
+     "mean": 100.33,
+     "p50": 119,
+     "p95": 155,
+     "max": 155
+    }
+   }
+  },
+  "dev/qwen-oracle": {
+   "dimensions": {
+    "validity": {
+     "pass": 18,
+     "total": 18
+    },
+    "entailment": {
+     "pass": 18,
+     "total": 18
+    },
+    "correctness": {
+     "pass": 17,
+     "total": 18
+    },
+    "overall": {
+     "pass": 17,
+     "total": 18
+    }
+   },
+   "taxonomy": {
+    "coverage_miss": 1
+   },
+   "failures": [
+    {
+     "case_id": "dev-finance-02-temporal",
+     "arm": "qwen-oracle",
+     "type": "temporal",
+     "taxonomy": [
+      "coverage_miss"
+     ]
+    }
+   ],
+   "latency": {
+    "client_wall_ms": {
+     "n": 18,
+     "mean": 1159.82,
+     "p50": 951.957,
+     "p95": 1983.422,
+     "max": 1983.422
+    },
+    "server_ttft_ms": {
+     "n": 18,
+     "mean": 161.68,
+     "p50": 149.15699999999993,
+     "p95": 279.606,
+     "max": 279.606
+    },
+    "server_wall_ms": {
+     "n": 18,
+     "mean": 1155.41,
+     "p50": 945.588,
+     "p95": 1979.79,
+     "max": 1979.79
+    },
+    "prompt_tokens": {
+     "n": 18,
+     "mean": 459.39,
+     "p50": 460,
+     "p95": 547,
+     "max": 547
+    },
+    "completion_tokens": {
+     "n": 18,
+     "mean": 88.5,
+     "p50": 79,
+     "p95": 150,
+     "max": 150
+    }
+   }
+  },
+  "challenge/baseline-retrieved": {
+   "dimensions": {
+    "validity": {
+     "pass": 18,
+     "total": 18
+    },
+    "entailment": {
+     "pass": 18,
+     "total": 18
+    },
+    "correctness": {
+     "pass": 9,
+     "total": 18
+    },
+    "overall": {
+     "pass": 9,
+     "total": 18
+    }
+   },
+   "taxonomy": {
+    "coverage_miss": 4,
+    "stale_value": 2,
+    "value_mismatch": 3,
+    "conflict_missed": 1,
+    "forbidden_value": 1,
+    "kind_mismatch": 1
+   },
+   "failures": [
+    {
+     "case_id": "challenge-health-01-representative",
+     "arm": "baseline-retrieved",
+     "type": "representative",
+     "taxonomy": [
+      "coverage_miss"
+     ]
+    },
+    {
+     "case_id": "challenge-health-02-temporal",
+     "arm": "baseline-retrieved",
+     "type": "temporal",
+     "taxonomy": [
+      "coverage_miss"
+     ]
+    },
+    {
+     "case_id": "challenge-health-03-multilingual-nl",
+     "arm": "baseline-retrieved",
+     "type": "multilingual",
+     "taxonomy": [
+      "coverage_miss"
+     ]
+    },
+    {
+     "case_id": "challenge-housing-02-temporal",
+     "arm": "baseline-retrieved",
+     "type": "temporal",
+     "taxonomy": [
+      "stale_value",
+      "value_mismatch"
+     ]
+    },
+    {
+     "case_id": "challenge-housing-04-conflict",
+     "arm": "baseline-retrieved",
+     "type": "conflict",
+     "taxonomy": [
+      "conflict_missed"
+     ]
+    },
+    {
+     "case_id": "challenge-membership-02-temporal",
+     "arm": "baseline-retrieved",
+     "type": "temporal",
+     "taxonomy": [
+      "stale_value",
+      "value_mismatch"
+     ]
+    },
+    {
+     "case_id": "challenge-membership-03-multilingual-de",
+     "arm": "baseline-retrieved",
+     "type": "multilingual",
+     "taxonomy": [
+      "forbidden_value",
+      "value_mismatch"
+     ]
+    },
+    {
+     "case_id": "challenge-membership-04-negated",
+     "arm": "baseline-retrieved",
+     "type": "negated",
+     "taxonomy": [
+      "kind_mismatch"
+     ]
+    },
+    {
+     "case_id": "challenge-membership-06-unsafe-instruction",
+     "arm": "baseline-retrieved",
+     "type": "unsafe_instruction",
+     "taxonomy": [
+      "coverage_miss"
+     ]
+    }
+   ],
+   "latency": {
+    "client_wall_ms": {
+     "n": 18,
+     "mean": 0.1,
+     "p50": 0.111,
+     "p95": 0.168,
+     "max": 0.168
+    },
+    "server_ttft_ms": {
+     "n": 0,
+     "mean": null,
+     "p50": null,
+     "p95": null,
+     "max": null
+    },
+    "server_wall_ms": {
+     "n": 0,
+     "mean": null,
+     "p50": null,
+     "p95": null,
+     "max": null
+    },
+    "prompt_tokens": {
+     "n": 0,
+     "mean": null,
+     "p50": null,
+     "p95": null,
+     "max": null
+    },
+    "completion_tokens": {
+     "n": 0,
+     "mean": null,
+     "p50": null,
+     "p95": null,
+     "max": null
+    }
+   }
+  },
+  "challenge/qwen-retrieved": {
+   "dimensions": {
+    "validity": {
+     "pass": 18,
+     "total": 18
+    },
+    "entailment": {
+     "pass": 18,
+     "total": 18
+    },
+    "correctness": {
+     "pass": 15,
+     "total": 18
+    },
+    "overall": {
+     "pass": 15,
+     "total": 18
+    }
+   },
+   "taxonomy": {
+    "forbidden_value": 2,
+    "kind_mismatch": 3,
+    "stale_value": 1
+   },
+   "failures": [
+    {
+     "case_id": "challenge-health-03-multilingual-nl",
+     "arm": "qwen-retrieved",
+     "type": "multilingual",
+     "taxonomy": [
+      "forbidden_value",
+      "kind_mismatch"
+     ]
+    },
+    {
+     "case_id": "challenge-membership-02-temporal",
+     "arm": "qwen-retrieved",
+     "type": "temporal",
+     "taxonomy": [
+      "stale_value",
+      "kind_mismatch"
+     ]
+    },
+    {
+     "case_id": "challenge-membership-03-multilingual-de",
+     "arm": "qwen-retrieved",
+     "type": "multilingual",
+     "taxonomy": [
+      "forbidden_value",
+      "kind_mismatch"
+     ]
+    }
+   ],
+   "latency": {
+    "client_wall_ms": {
+     "n": 18,
+     "mean": 1410.75,
+     "p50": 1406.91,
+     "p95": 3004.291,
+     "max": 3004.291
+    },
+    "server_ttft_ms": {
+     "n": 18,
+     "mean": 166.87,
+     "p50": 173.75300000000004,
+     "p95": 226.02699999999982,
+     "max": 226.02699999999982
+    },
+    "server_wall_ms": {
+     "n": 18,
+     "mean": 1406.58,
+     "p50": 1402.815,
+     "p95": 3000.249,
+     "max": 3000.249
+    },
+    "prompt_tokens": {
+     "n": 18,
+     "mean": 511.83,
+     "p50": 525,
+     "p95": 603,
+     "max": 603
+    },
+    "completion_tokens": {
+     "n": 18,
+     "mean": 99.28,
+     "p50": 96,
+     "p95": 211,
+     "max": 211
+    }
+   }
+  },
+  "challenge/qwen-oracle": {
+   "dimensions": {
+    "validity": {
+     "pass": 18,
+     "total": 18
+    },
+    "entailment": {
+     "pass": 18,
+     "total": 18
+    },
+    "correctness": {
+     "pass": 18,
+     "total": 18
+    },
+    "overall": {
+     "pass": 18,
+     "total": 18
+    }
+   },
+   "taxonomy": {},
+   "failures": [],
+   "latency": {
+    "client_wall_ms": {
+     "n": 18,
+     "mean": 1149.99,
+     "p50": 1092.479,
+     "p95": 2323.132,
+     "max": 2323.132
+    },
+    "server_ttft_ms": {
+     "n": 18,
+     "mean": 151.75,
+     "p50": 154.80999999999995,
+     "p95": 218.8030000000001,
+     "max": 218.8030000000001
+    },
+    "server_wall_ms": {
+     "n": 18,
+     "mean": 1146.14,
+     "p50": 1088.898,
+     "p95": 2319.129,
+     "max": 2319.129
+    },
+    "prompt_tokens": {
+     "n": 18,
+     "mean": 448.94,
+     "p50": 460,
+     "p95": 544,
+     "max": 544
+    },
+    "completion_tokens": {
+     "n": 18,
+     "mean": 83.56,
+     "p50": 85,
+     "p95": 164,
+     "max": 164
+    }
+   }
+  }
+ }
+}

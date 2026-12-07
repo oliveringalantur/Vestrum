@@ -1,0 +1,15 @@
+=== SUMMARY ===
+01-html-only-qp.eml | quote identifies raw bytes: false
+01-html-only-qp.eml | visible in source_parse: false | visible in body_text(0): true | contamination in body_text(0): ["PREHEADER_MARKER_90e2"] | stable: true/true
+02-alternative-text-html.eml | quote identifies raw bytes: false
+02-alternative-text-html.eml | visible in source_parse: true | visible in body_text(0): true | contamination in body_text(0): [] | stable: true/true
+03-alternative-html-only.eml | quote identifies raw bytes: false
+03-alternative-html-only.eml | visible in source_parse: false | visible in body_text(0): true | contamination in body_text(0): [] | stable: true/true
+04-alternative-duplicate-text.eml | quote identifies raw bytes: false
+04-alternative-duplicate-text.eml | visible in source_parse: true | visible in body_text(0): true | contamination in body_text(0): [] | stable: true/true
+05-mixed-with-attachment.eml | quote identifies raw bytes: false
+05-mixed-with-attachment.eml | visible in source_parse: true | visible in body_text(0): true | contamination in body_text(0): [] | stable: true/true
+06-base64-text.eml | quote identifies raw bytes: false
+06-base64-text.eml | visible in source_parse: true | visible in body_text(0): true | contamination in body_text(0): [] | stable: true/true
+07-related-inline-image.eml | quote identifies raw bytes: false
+07-related-inline-image.eml | visible in source_parse: false | visible in body_text(0): true | contamination in body_text(0): [] | stable: true/true

@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "protected_paths": [
+    "orchestration/org/policy.json",
+    "artifacts/organization/bootstrap-milestone.json",
+    "artifacts/organization/standing-manager-milestone.json",
+    "artifacts/organization/manager-memory.json",
+    "scripts/review-gate.mjs",
+    "fixtures/",
+    "evaluation/visibility/",
+    "core/tests/",
+    "fixtures/gold.json"
+  ],
+  "max_concurrency_default": 3,
+  "lease_seconds_default": 3600,
+  "failure_cap_default": 5,
+  "retention": {
+    "keep_terminal_receipts": true,
+    "prune_nonterminal_older_days": 7
+  }
+}

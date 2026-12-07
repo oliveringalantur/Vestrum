@@ -1,0 +1,163 @@
+package org.vestrum.desk.engine
+
+import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
+import android.util.Log
+import org.json.JSONObject
+import java.io.File
+import java.security.MessageDigest
+
+data class StagedModel(val name: String, val size: Long, val pinned: Boolean, val active: Boolean)
+
+/**
+ * Staging folder access for the model picker. Zero storage permissions: the
+ * owner grants the staging folder once through the system folder picker (SAF
+ * ACTION_OPEN_DOCUMENT_TREE, persisted), e.g. the phone's Download/Vestrum.
+ * A direct-path probe of that well-known directory is also attempted (some
+ * builds still allow it); scoped storage normally refuses it and SAF is used.
+ *
+ * Every import copies into app-private storage and hashes while copying; the
+ * digest is checked against [PinnedManifest] before anything loads.
+ */
+class ModelStore(private val context: Context) {
+    private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    val modelsDir = File(context.filesDir, "models").apply { mkdirs() }
+    val cacheDir = File(context.cacheDir, "litertlm").apply { mkdirs() }
+
+    var treeUri: Uri?
+        get() = prefs.getString("tree_uri", null)?.let { Uri.parse(it) }
+        set(value) = prefs.edit().putString("tree_uri", value?.toString()).apply()
+
+    fun activeName(): String? = prefs.getString("active_name", null)
+    fun activeSha256(): String? = prefs.getString("active_sha256", null)
+
+    fun setActive(name: String, bytes: Long, sha256: String) {
+        prefs.edit()
+            .putString("active_name", name)
+            .putString("active_bytes", bytes.toString())
+            .putString("active_sha256", sha256)
+            .apply()
+        JSONObject()
+            .put("name", name)
+            .put("bytes", bytes)
+            .put("sha256", sha256)
+            .put("model", PinnedManifest.modelId(name, sha256))
+            .put("imported_at", System.currentTimeMillis())
+            .let { File(modelsDir, "active.json").writeText(it.toString()) }
+    }
+
+    fun clearActive() {
+        prefs.edit()
+            .remove("active_name")
+            .remove("active_bytes")
+            .remove("active_sha256")
+            .apply()
+    }
+
+    fun listStaged(): List<StagedModel> {
+        val out = LinkedHashMap<String, StagedModel>()
+        treeUri?.let { tree ->
+            try {
+                val children = DocumentsContract.buildChildDocumentsUriUsingTree(
+                    tree,
+                    DocumentsContract.getTreeDocumentId(tree),
+                )
+                context.contentResolver.query(
+                    children,
+                    arrayOf(
+                        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                        DocumentsContract.Document.COLUMN_SIZE,
+                    ),
+                    null, null, null,
+                )?.use { c ->
+                    while (c.moveToNext()) {
+                        val name = c.getString(1) ?: continue
+                        if (!name.endsWith(".litertlm")) continue
+                        val size = c.getLong(2)
+                        val pinned = PinnedManifest.find(name)?.let { it.bytes == size } == true
+                        out[name] = StagedModel(name, size, pinned, name == activeName())
+                    }
+                }
+            } catch (t: Throwable) {
+                Log.w(TAG, "SAF listing failed: ${t.message}")
+            }
+        }
+        try {
+            File(STAGING_DIR).listFiles()
+                ?.filter { it.isFile && it.name.endsWith(".litertlm") }
+                ?.forEach { f ->
+                    if (!out.containsKey(f.name)) {
+                        val pinned = PinnedManifest.find(f.name)?.let { it.bytes == f.length() } == true
+                        out[f.name] = StagedModel(f.name, f.length(), pinned, f.name == activeName())
+                    }
+                }
+        } catch (t: Throwable) {
+            Log.i(TAG, "direct staging path refused (scoped storage, expected): ${t.message}")
+        }
+        return out.values.toList()
+    }
+
+    private fun documentUriFor(name: String): Uri? {
+        treeUri?.let { tree ->
+            val children = DocumentsContract.buildChildDocumentsUriUsingTree(
+                tree,
+                DocumentsContract.getTreeDocumentId(tree),
+            )
+            context.contentResolver.query(
+                children,
+                arrayOf(
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                ),
+                null, null, null,
+            )?.use { c ->
+                while (c.moveToNext()) {
+                    if (c.getString(1) == name) {
+                        return DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(0))
+                    }
+                }
+            }
+        }
+        val direct = File("$STAGING_DIR/$name")
+        if (direct.isFile) return Uri.fromFile(direct)
+        return null
+    }
+
+    /**
+     * Copy a staged file into app-private storage, hashing while copying, then
+     * atomically promote it. Returns the promoted file and its SHA-256.
+     */
+    fun importToPrivate(name: String): Pair<File, String> {
+        val src = documentUriFor(name)
+            ?: throw IllegalStateException("model file is not in the granted folder")
+        val part = File(modelsDir, "$name.part")
+        val digest = MessageDigest.getInstance("SHA-256")
+        context.contentResolver.openInputStream(src).use { input ->
+            checkNotNull(input) { "cannot open $name" }
+            part.outputStream().use { output ->
+                val buf = ByteArray(1024 * 1024)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    digest.update(buf, 0, n)
+                    output.write(buf, 0, n)
+                }
+            }
+        }
+        val final = File(modelsDir, name)
+        if (final.exists()) final.delete()
+        if (!part.renameTo(final)) throw IllegalStateException("could not promote $name")
+        val sha = digest.digest().joinToString("") { "%02x".format(it) }
+        Log.i(TAG, "imported $name (${final.length()} bytes) sha256=$sha")
+        return final to sha
+    }
+
+    companion object {
+        private const val TAG = "vestrum-modelstore"
+        private const val PREFS = "vestrum_engine"
+        /** Principal staging location on the phone. */
+        const val STAGING_DIR = "/storage/emulated/0/Download/Vestrum"
+    }
+}

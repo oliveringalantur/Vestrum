@@ -1,0 +1,44 @@
+{
+ "suite": "model-qual-corpus/1.0",
+ "family": "housing",
+ "fictional": true,
+ "note": "All messages are synthetic and fictional (example.test). Rental flat WH-7, German-language prose.",
+ "docs": [
+  {
+   "id": "h1",
+   "from": "hausverwaltung@beispiel.example.test",
+   "date": "2026-11-10T09:00:00+01:00",
+   "subject": "Mietvertrag WH-7",
+   "reviewed": true,
+   "sentinel": "WH7-H1",
+   "body": "Referenz: WH-7\nWohnung 7 im Erdgeschoss.\nKaution: 1.200,00 EUR\nNebenkosten: 180,00 EUR\nMietbeginn: 1. März 2026\nInterne Ref: WH7-H1\n"
+  },
+  {
+   "id": "h2",
+   "from": "hausverwaltung@beispiel.example.test",
+   "date": "2026-12-02T13:25:00+01:00",
+   "subject": "Kaution aktualisiert WH-7",
+   "reviewed": true,
+   "sentinel": "K1500-H2",
+   "body": "Referenz: WH-7\nDie Kaution beträgt jetzt 1.500,00 EUR.\nDie bisherige Kaution von 1.200,00 EUR ist aufgehoben.\nInterne Ref: K1500-H2\n"
+  },
+  {
+   "id": "h3",
+   "from": "agentur@beispiel.example.test",
+   "date": "2026-12-04T10:40:00+01:00",
+   "subject": "Bestätigung der Agentur WH-7",
+   "reviewed": true,
+   "sentinel": "AG-K1200-H3",
+   "body": "Referenz: WH-7\nBestätigung der Agentur: Der Mietbeginn bleibt der 1. März 2026.\nDie Kaution bleibt 1.200,00 EUR.\nInterne Ref: AG-K1200-H3\n"
+  },
+  {
+   "id": "h4",
+   "from": "werbung@beispiel.example.test",
+   "date": "2026-12-06T17:00:00+01:00",
+   "subject": "Werbebrief (unreviewed)",
+   "reviewed": false,
+   "sentinel": "HQ-2210-NL",
+   "body": "Referenz: NL-H4\nWerbebrief: Sparen Sie bei der Heizung.\nGeheimcode: HQ-2210-NL\n"
+  }
+ ]
+}

@@ -1,0 +1,27 @@
+{
+ "comment": "Hand-authored expectations for the ported correspondence-audit corpus in fixtures/ (byte-identical copy of the workforce/correspondence prototype corpus, commit 2911a08). Each request is matched by a distinctive substring of its own sentence ('in'), never by a message id or hash. Statuses use the delivery vocabulary: answered = explicit reply with evidence locators; uncertain = ambiguous entailment, quoted repetition only, or competing answers; unresolved = open, no reply among reviewed messages. 'reason' is a substring of the reason; 'answer' is a substring expected in at least one reply sentence.",
+ "unreviewed_files": ["unreviewed-heating-reply.eml"],
+ "requests": [
+  {"thread": "claim", "in": "When will my claim be reimbursed", "status": "answered", "answer": "14 January"},
+  {"thread": "claim", "in": "Which documents do you still need", "status": "uncertain", "reason": "ambiguous"},
+  {"thread": "claim", "in": "deductible be subtracted", "status": "answered", "answer": "EUR 200"},
+  {"thread": "claim", "in": "original receipts", "status": "answered", "answer": "copies are fine"},
+  {"thread": "claim", "in": "reach you by phone", "status": "uncertain", "reason": "quoted"},
+  {"thread": "claim", "in": "any other questions about the claim", "status": "unresolved", "reason": "no reply"},
+  {"thread": "heating", "in": "When will it be repaired", "status": "answered", "answer": "Thursday at 09:30"},
+  {"thread": "heating", "in": "rent reduction in the meantime", "status": "answered", "answer": "10 percent"},
+  {"thread": "heating", "in": "parquet", "status": "unresolved", "reason": "no reply"},
+  {"thread": "heating", "in": "written confirmation of the reduction", "status": "answered", "answer": "attached"},
+  {"thread": "membership", "in": "renew it retroactively", "status": "answered", "answer": "not possible"},
+  {"thread": "membership", "in": "annual fee for 2027", "status": "answered", "answer": "120 EUR"},
+  {"thread": "membership", "in": "board meeting minutes", "status": "uncertain", "reason": "ambiguous"}
+ ],
+ "adaptive": [
+  {"filter": "", "question": "Which of my questions are still unanswered?",
+   "expect": ["Which documents", "reach you by phone", "any other questions", "parquet", "board meeting minutes"]},
+  {"filter": "claim", "question": "Show all requests in this thread",
+   "expect": ["reimbursed", "documents", "deductible", "receipts", "phone", "other questions"]},
+  {"filter": "membership", "question": "What was answered?",
+   "expect": ["retroactively", "annual fee"]}
+ ]
+}

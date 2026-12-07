@@ -1,0 +1,16 @@
+From: Studio Rechnung <rechnung@studio.example.test>
+To: Robin <robin@example.test>
+Date: Thu, 03 Dec 2026 08:00:00 +0100
+Message-ID: <d1@studio.example.test>
+Subject: Rechnung RG-55 Dezember
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+Reference: RG-55
+File: Rechnung Dezember
+Betrag: EUR 820,00
+F=C3=A4llig am 15. Januar.
+Amount: EUR 820.00
+Deadline: 15 January
+

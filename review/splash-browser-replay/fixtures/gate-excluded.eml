@@ -1,0 +1,10 @@
+From: Station Desk <desk@rail.example.test>
+To: Robin <robin@example.test>
+Date: Thu, 03 Dec 2026 09:00:00 +0100
+Message-ID: <gate-b@rail.example.test>
+Subject: Boarding details (later note)
+Content-Type: text/plain; charset="utf-8"
+MIME-Version: 1.0
+
+Your booking reference is SPL-GATE-1.
+Please board at platform 9.

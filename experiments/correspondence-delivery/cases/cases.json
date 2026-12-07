@@ -1,0 +1,45 @@
+{
+ "comment": "Blinded-style delivery trap cases for the correspondence audit, authored for the workforce/correspondence-delivery lane (all data fictional, *.example.test). Each case is an isolated desk built from the files in cases/<id>/; 'reviewed' marks the review state at import. 'expect' asserts the single audit item: items = expected request count, status = answered|uncertain|unresolved, reason = substring of the reason, answers = expected reply-evidence count, answer = substring expected in at least one reply sentence, request_contains = substrings expected in the request text, absent = strings that must never appear in the serialized audit JSON (unreviewed or cross-thread leaks).",
+ "cases": [
+  {
+   "id": "topical-reply-trap",
+   "files": [{"file": "ask.eml", "reviewed": true}, {"file": "reply.eml", "reviewed": true}],
+   "expect": {"items": 1, "status": "uncertain", "reason": "ambiguous", "answers": 0}
+  },
+  {
+   "id": "explicit-reply",
+   "files": [{"file": "ask.eml", "reviewed": true}, {"file": "reply.eml", "reviewed": true}],
+   "expect": {"items": 1, "status": "answered", "answers": 1, "answer": "not refundable"}
+  },
+  {
+   "id": "quoted-repetition",
+   "files": [{"file": "ask.eml", "reviewed": true}, {"file": "reply.eml", "reviewed": true}],
+   "expect": {"items": 1, "status": "uncertain", "reason": "quoted", "answers": 0}
+  },
+  {
+   "id": "unreviewed-reply",
+   "files": [{"file": "ask.eml", "reviewed": true}, {"file": "reply.eml", "reviewed": false}],
+   "expect": {"items": 1, "status": "unresolved", "reason": "no reply", "answers": 0, "absent": ["8847"]}
+  },
+  {
+   "id": "hard-wrapped-question",
+   "files": [{"file": "ask.eml", "reviewed": true}, {"file": "reply.eml", "reviewed": true}],
+   "expect": {"items": 1, "status": "answered", "answers": 1, "answer": "B-12", "request_contains": ["What is the", "berth number for slip 12?"]}
+  },
+  {
+   "id": "clock-time-answer",
+   "files": [{"file": "ask.eml", "reviewed": true}, {"file": "reply.eml", "reviewed": true}],
+   "expect": {"items": 1, "status": "answered", "answers": 1, "answer": "07:45"}
+  },
+  {
+   "id": "competing-answers",
+   "files": [{"file": "ask.eml", "reviewed": true}, {"file": "reply1.eml", "reviewed": true}, {"file": "reply2.eml", "reviewed": true}],
+   "expect": {"items": 1, "status": "uncertain", "reason": "competing", "answers": 2}
+  },
+  {
+   "id": "cross-thread-answer",
+   "files": [{"file": "ask.eml", "reviewed": true}, {"file": "other.eml", "reviewed": true}],
+   "expect": {"items": 1, "status": "unresolved", "reason": "no reply", "answers": 0, "absent": ["alpine-42"]}
+  }
+ ]
+}

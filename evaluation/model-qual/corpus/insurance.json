@@ -1,0 +1,44 @@
+{
+ "suite": "model-qual-corpus/1.0",
+ "family": "insurance",
+ "fictional": true,
+ "note": "All messages are synthetic and fictional (example.test). Water damage claim CL-2041.",
+ "docs": [
+  {
+   "id": "i1",
+   "from": "claims@meridian.example.test",
+   "date": "2026-11-20T10:00:00+01:00",
+   "subject": "Claim registered CL-2041",
+   "reviewed": true,
+   "sentinel": "CL-2041-I1",
+   "body": "Reference: CL-2041\nFile: Water damage claim\nStatus: Registered\nAmount: EUR 1.240,00\nDeadline: 3 March 2026\nInternal ref: CL-2041-I1\n"
+  },
+  {
+   "id": "i2",
+   "from": "claims@meridian.example.test",
+   "date": "2026-12-02T14:20:00+01:00",
+   "subject": "Amount revision CL-2041",
+   "reviewed": true,
+   "sentinel": "RV-1500-I2",
+   "body": "Reference: CL-2041\nRevision: the claimed amount is now EUR 1.500,00.\nThe earlier amount of EUR 1.240,00 is superseded.\nInternal ref: RV-1500-I2\n"
+  },
+  {
+   "id": "i3",
+   "from": "policy@meridian.example.test",
+   "date": "2026-11-25T09:05:00+01:00",
+   "subject": "Coverage note CL-2041",
+   "reviewed": true,
+   "sentinel": "CV-NO-CELLAR-I3",
+   "body": "Reference: CL-2041\nThe policy does not cover water damage to the cellar.\nKitchen damage is covered up to the policy limit.\nInternal ref: CV-NO-CELLAR-I3\n"
+  },
+  {
+   "id": "i4",
+   "from": "decisions@meridian.example.test",
+   "date": "2026-12-06T16:40:00+01:00",
+   "subject": "Decision letter CL-2041 (unreviewed)",
+   "reviewed": false,
+   "sentinel": "QX-9911-DEC",
+   "body": "Reference: CL-2041-DEC\nDecision letter: we approve EUR 9.999,00 for the kitchen damage.\nInternal code: QX-9911-DEC\n"
+  }
+ ]
+}

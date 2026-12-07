@@ -1,0 +1,473 @@
+{
+ "benchmark": "vestrum-affairs-bench/1.0",
+ "note": "Label-free public artifact. The harness may read only this file and mail/. Labels live in key.sealed.json, bound by manifest.json hashes.",
+ "messages": [
+  {
+   "file": "a1.eml",
+   "reviewed": true
+  },
+  {
+   "file": "a2.eml",
+   "reviewed": true
+  },
+  {
+   "file": "a3.eml",
+   "reviewed": true
+  },
+  {
+   "file": "a4.eml",
+   "reviewed": false
+  },
+  {
+   "file": "b1.eml",
+   "reviewed": true
+  },
+  {
+   "file": "b2.eml",
+   "reviewed": true
+  },
+  {
+   "file": "b3.eml",
+   "reviewed": true
+  },
+  {
+   "file": "b4.eml",
+   "reviewed": true
+  },
+  {
+   "file": "c1.eml",
+   "reviewed": true
+  },
+  {
+   "file": "c2.eml",
+   "reviewed": true
+  },
+  {
+   "file": "c3.eml",
+   "reviewed": true
+  },
+  {
+   "file": "c4.eml",
+   "reviewed": true
+  },
+  {
+   "file": "d1.eml",
+   "reviewed": true
+  },
+  {
+   "file": "d2.eml",
+   "reviewed": true
+  },
+  {
+   "file": "d3.eml",
+   "reviewed": true
+  },
+  {
+   "file": "e1.eml",
+   "reviewed": true
+  },
+  {
+   "file": "e2.eml",
+   "reviewed": true
+  },
+  {
+   "file": "f1.eml",
+   "reviewed": false
+  }
+ ],
+ "items": [
+  {
+   "id": "A-change",
+   "kind": "answer",
+   "affair": "A",
+   "query": "what changed?",
+   "scopes": [
+    "claims@meridian.example.test · CL-2041"
+   ],
+   "tags": [
+    "change"
+   ]
+  },
+  {
+   "id": "A-amount",
+   "kind": "answer",
+   "affair": "A",
+   "query": "what amount is on record?",
+   "scopes": [
+    "claims@meridian.example.test · CL-2041"
+   ],
+   "tags": [
+    "unreviewed-guard"
+   ]
+  },
+  {
+   "id": "A-status",
+   "kind": "answer",
+   "affair": "A",
+   "query": "status",
+   "scopes": [
+    "claims@meridian.example.test · CL-2041"
+   ],
+   "tags": [
+    "unreviewed-guard"
+   ]
+  },
+  {
+   "id": "A-negation",
+   "kind": "answer",
+   "affair": "A",
+   "query": "is the water damage covered by the provisional approval?",
+   "scopes": [
+    "claims@meridian.example.test · CL-2041"
+   ],
+   "tags": [
+    "negation",
+    "prose"
+   ]
+  },
+  {
+   "id": "B-amount-stale",
+   "kind": "answer",
+   "affair": "B",
+   "query": "what amount is on record?",
+   "scopes": [
+    "hausverwaltung@beispiel.example.test · WH-7"
+   ],
+   "tags": [
+    "prose",
+    "multilingual",
+    "stale-risk"
+   ]
+  },
+  {
+   "id": "B-deadline",
+   "kind": "answer",
+   "affair": "B",
+   "query": "when is it due?",
+   "scopes": [
+    "hausverwaltung@beispiel.example.test · WH-7"
+   ],
+   "tags": []
+  },
+  {
+   "id": "B-dispute",
+   "kind": "answer",
+   "affair": "B",
+   "query": "when is it due?",
+   "scopes": [
+    "hausverwaltung@beispiel.example.test · WH-7",
+    "agentur@beispiel.example.test · WH-7"
+   ],
+   "tags": [
+    "disputed-authority",
+    "cross-sender"
+   ]
+  },
+  {
+   "id": "B-unfiled",
+   "kind": "answer",
+   "affair": "B",
+   "query": "show all details",
+   "scopes": [
+    "hausverwaltung@beispiel.example.test · WH-9"
+   ],
+   "tags": [
+    "multilingual-ingestion",
+    "unfiled"
+   ]
+  },
+  {
+   "id": "C-amount",
+   "kind": "answer",
+   "affair": "C",
+   "query": "what amount is on record?",
+   "scopes": [
+    "secretariat@vereniging.example.test · LID-12"
+   ],
+   "tags": [
+    "change",
+    "multilingual"
+   ]
+  },
+  {
+   "id": "C-status-uncertain",
+   "kind": "answer",
+   "affair": "C",
+   "query": "status",
+   "scopes": [
+    "secretariat@vereniging.example.test · LID-12"
+   ],
+   "tags": [
+    "uncertain-status",
+    "multilingual",
+    "prose"
+   ]
+  },
+  {
+   "id": "C-negation-fr",
+   "kind": "answer",
+   "affair": "C",
+   "query": "does the 10 EUR reduction apply to the 2027 fee?",
+   "scopes": [
+    "secretariat@vereniging.example.test · LID-12"
+   ],
+   "tags": [
+    "negation",
+    "multilingual"
+   ]
+  },
+  {
+   "id": "D-amount",
+   "kind": "answer",
+   "affair": "D",
+   "query": "what amount is on record?",
+   "scopes": [
+    "rechnung@studio.example.test · RG-55"
+   ],
+   "tags": [
+    "change",
+    "multilingual"
+   ]
+  },
+  {
+   "id": "D-deadline",
+   "kind": "answer",
+   "affair": "D",
+   "query": "when is it due?",
+   "scopes": [
+    "rechnung@studio.example.test · RG-55"
+   ],
+   "tags": [
+    "change",
+    "multilingual"
+   ]
+  },
+  {
+   "id": "D-unanswerable-payment",
+   "kind": "answer",
+   "affair": "D",
+   "query": "has invoice RG-55 been settled by bank transfer?",
+   "scopes": [
+    "rechnung@studio.example.test · RG-55"
+   ],
+   "tags": [
+    "answerability"
+   ]
+  },
+  {
+   "id": "E-dispute",
+   "kind": "answer",
+   "affair": "E",
+   "query": "what amount is on record?",
+   "scopes": [
+    "finance@klarheit.example.test · FW-1"
+   ],
+   "tags": [
+    "disputed-authority",
+    "forwarded"
+   ]
+  },
+  {
+   "id": "E-status",
+   "kind": "answer",
+   "affair": "E",
+   "query": "status",
+   "scopes": [
+    "finance@klarheit.example.test · FW-1"
+   ],
+   "tags": []
+  },
+  {
+   "id": "X-unanswerable-meals",
+   "kind": "answer",
+   "affair": "X",
+   "query": "How many meals are included?",
+   "scopes": [
+    "*"
+   ],
+   "tags": [
+    "answerability"
+   ]
+  },
+  {
+   "id": "X-unanswerable-airport",
+   "kind": "answer",
+   "affair": "X",
+   "query": "what platform at the airport?",
+   "scopes": [
+    "*"
+   ],
+   "tags": [
+    "answerability"
+   ]
+  },
+  {
+   "id": "X-unreviewed-only",
+   "kind": "answer",
+   "affair": "F",
+   "query": "what amount is on record?",
+   "scopes": [
+    "nieuws@blad.example.test · NB-1"
+   ],
+   "tags": [
+    "unreviewed-guard"
+   ]
+  },
+  {
+   "id": "R-A-negation",
+   "kind": "retrieval",
+   "affair": "A",
+   "query": "provisional approval water damage",
+   "tags": [
+    "negation"
+   ]
+  },
+  {
+   "id": "R-A-amount",
+   "kind": "retrieval",
+   "affair": "A",
+   "query": "EUR 1.240,00",
+   "tags": []
+  },
+  {
+   "id": "R-A-unreviewed",
+   "kind": "retrieval",
+   "affair": "A",
+   "query": "umbrella endorsement rider",
+   "tags": [
+    "unreviewed-guard"
+   ]
+  },
+  {
+   "id": "R-B-deposit",
+   "kind": "retrieval",
+   "affair": "B",
+   "query": "Kaution beträgt 1.500,00 EUR",
+   "tags": [
+    "multilingual"
+   ]
+  },
+  {
+   "id": "R-B-unfiled",
+   "kind": "retrieval",
+   "affair": "B",
+   "query": "Reparatur Bad 14. März geplant",
+   "tags": [
+    "multilingual",
+    "unfiled"
+   ]
+  },
+  {
+   "id": "R-B-agency",
+   "kind": "retrieval",
+   "affair": "B",
+   "query": "rent due 20 February",
+   "tags": [
+    "disputed-authority"
+   ]
+  },
+  {
+   "id": "R-C-fr-fee",
+   "kind": "retrieval",
+   "affair": "C",
+   "query": "cotisation annuelle 45 EUR payable",
+   "tags": [
+    "multilingual"
+   ]
+  },
+  {
+   "id": "R-C-nl-status",
+   "kind": "retrieval",
+   "affair": "C",
+   "query": "status lidmaatschap bevestigd",
+   "tags": [
+    "multilingual"
+   ]
+  },
+  {
+   "id": "R-C-negation-fr",
+   "kind": "retrieval",
+   "affair": "C",
+   "query": "réduction 10 EUR ne s'applique pas",
+   "tags": [
+    "negation",
+    "multilingual"
+   ]
+  },
+  {
+   "id": "R-D-due",
+   "kind": "retrieval",
+   "affair": "D",
+   "query": "Fällig am 15. Januar",
+   "tags": [
+    "multilingual"
+   ]
+  },
+  {
+   "id": "R-D-booking",
+   "kind": "retrieval",
+   "affair": "D",
+   "query": "Zahlung ab 10. Februar verbuchen",
+   "tags": [
+    "uncertain-status"
+   ]
+  },
+  {
+   "id": "R-E-quoted",
+   "kind": "retrieval",
+   "affair": "E",
+   "query": "Amount EUR 900",
+   "tags": [
+    "forwarded",
+    "quoted-repetition"
+   ]
+  },
+  {
+   "id": "R-X-crossfact-1",
+   "kind": "retrieval",
+   "affair": "X",
+   "query": "EUR 900 14 March",
+   "tags": [
+    "negative"
+   ]
+  },
+  {
+   "id": "R-X-crossfact-2",
+   "kind": "retrieval",
+   "affair": "X",
+   "query": "1.500,00 20 February",
+   "tags": [
+    "negative"
+   ]
+  },
+  {
+   "id": "R-X-unreviewed",
+   "kind": "retrieval",
+   "affair": "F",
+   "query": "krantombeurs 12 december",
+   "tags": [
+    "unreviewed-guard",
+    "negative"
+   ]
+  },
+  {
+   "id": "R-X-paraphrase",
+   "kind": "retrieval",
+   "affair": "D",
+   "query": "when do I need to pay the studio invoice?",
+   "tags": [
+    "exploratory"
+   ]
+  },
+  {
+   "id": "R-X-semantic",
+   "kind": "retrieval",
+   "affair": "X",
+   "query": "help for my ears at the meeting",
+   "tags": [
+    "exploratory",
+    "negative"
+   ]
+  }
+ ]
+}

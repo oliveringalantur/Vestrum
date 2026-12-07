@@ -1,0 +1,14 @@
+From: Dana <dana@insurer.example.test>
+To: Claims <claims@insurer.example.test>
+Date: Mon, 01 Dec 2026 11:00:00 +0100
+Message-ID: <t3-ask@delivery.example.test>
+Subject: Insurance question
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+MIME-Version: 1.0
+
+Hi,
+
+Do you cover storm damage to boats?
+
+Dana

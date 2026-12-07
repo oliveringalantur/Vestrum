@@ -1,0 +1,1421 @@
+{
+  "base_commit": "e25cbb7b8977b162eec29c5b52665844dcd26aa4",
+  "corpus": [
+    {
+      "address": "claims@meridian.example.test",
+      "body": "Reference: CL-2041\nFile: Water damage claim\nDear Robin,\nyour claim for the kitchen water damage is registered under our file.\nStatus: Registered\nAmount: EUR 1.240,00\nDeadline: 3 March\nWe will inspect the damage before that date.\n\n",
+      "file": "a1.eml",
+      "id": "b6667edd9c604aef472de234114bafb722f9e84e558fc3f2e19f1f96fa8537ab",
+      "reviewed": true,
+      "subject": "Water damage claim CL-2041",
+      "time": 1796112000
+    },
+    {
+      "address": "claims@meridian.example.test",
+      "body": "Reference: CL-2041\nRevision: Replaces prior details\nDeadline: 14 March\nThe inspection has moved to 14 March; the rest of our confirmation still stands.\n\n",
+      "file": "a2.eml",
+      "id": "1f29e3337058a5e6664ab5a826941f2cdfe6f2b9a75e18b7611f89ca60e52c08",
+      "reviewed": true,
+      "subject": "Inspection moved",
+      "time": 1796461200
+    },
+    {
+      "address": "claims@meridian.example.test",
+      "body": "Reference: CL-2041\nPlease note that the provisional approval mentioned in our letter of 1 December does not cover the water damage.\nThe approval only applies to the broken window pane.\n\n",
+      "file": "a3.eml",
+      "id": "1707775c9330bf11cb39d4e329ba158d41e9fe1b10cf9f607cedac854dbd6e0f",
+      "reviewed": true,
+      "subject": "Provisional approval",
+      "time": 1796724000
+    },
+    {
+      "address": "claims@meridian.example.test",
+      "body": "Reference: CL-2041\nStatus: Approved\nAmount: EUR 9.999,00\nThis decision also mentions the umbrella endorsement rider.\n\n",
+      "file": "a4.eml",
+      "id": "9a7b0537b66948b04c4d429f2daec815440e0738a30e6bc4be909139e6155ffd",
+      "reviewed": false,
+      "subject": "Decision pending",
+      "time": 1796799600
+    },
+    {
+      "address": "hausverwaltung@beispiel.example.test",
+      "body": "Reference: WH-7\nFile: Mietvertrag Wohnung 7\nDie Kaution für die Wohnung beträgt 1.200,00 EUR.\nAmount: EUR 1,200.00\nDeadline: 1 February\nDer Mietbeginn ist der 1. Februar.\n\n",
+      "file": "b1.eml",
+      "id": "7ea056cd6350f545a883b01dd025deb1713c70db183adb94bbc83facf665582b",
+      "reviewed": true,
+      "subject": "Mietvertrag Wohnung 7",
+      "time": 1796122800
+    },
+    {
+      "address": "hausverwaltung@beispiel.example.test",
+      "body": "Reference: WH-7\nDie Kaution beträgt jetzt 1.500,00 EUR wegen der Renovierung.\nBitte zahlen Sie die Differenz bis Februar.\n\n",
+      "file": "b2.eml",
+      "id": "6fdacea6c61231a8a2640eaa568af137e6c4d6d8e8b9b0ab346f1e093ff3ebf2",
+      "reviewed": true,
+      "subject": "Kaution erhöht",
+      "time": 1796891400
+    },
+    {
+      "address": "agentur@beispiel.example.test",
+      "body": "Reference: WH-7\nFile: Agenturmeldung\nDeadline: 20 February\nThe rent for Wohnung 7 is due on 20 February according to our records.\n\n",
+      "file": "b3.eml",
+      "id": "36d1d2101edf9a25ecf4bea92168f4106bbc7fc58853bab10070f9f45dd0f37a",
+      "reviewed": true,
+      "subject": "Fälligkeit Wohnung 7",
+      "time": 1797084000
+    },
+    {
+      "address": "hausverwaltung@beispiel.example.test",
+      "body": "Referenz: WH-9\nDie Reparatur im Bad ist für den 14. März geplant.\n\n",
+      "file": "b4.eml",
+      "id": "c0e76300d33c0d3efdb52fe1a99eccbeb610d471b3d16e6f48f04a984a53b351",
+      "reviewed": true,
+      "subject": "Reparatur Bad",
+      "time": 1797238800
+    },
+    {
+      "address": "secretariat@vereniging.example.test",
+      "body": "Reference: LID-12\nFile: Cotisation annuelle\nLa cotisation annuelle est de 45 EUR, payable avant le 31 janvier.\nAmount: EUR 45\n\n",
+      "file": "c1.eml",
+      "id": "056691f8ff93f82ee455322319e411a7089ae68e61041e75a3686ccce457a992",
+      "reviewed": true,
+      "subject": "Cotisation décembre 2027",
+      "time": 1796198400
+    },
+    {
+      "address": "secretariat@vereniging.example.test",
+      "body": "Reference: LID-12\nRevision: Replaces prior details\nAmount: EUR 60\nSuite à l'assemblée générale, la cotisation passe à 60 EUR à partir de mars.\n\n",
+      "file": "c2.eml",
+      "id": "237d191f6d1a0b6edd1b7bf4227ce0beafabef51124198f797e66c6f2c6e8893",
+      "reviewed": true,
+      "subject": "Cotisation votée",
+      "time": 1796821200
+    },
+    {
+      "address": "secretariat@vereniging.example.test",
+      "body": "Reference: LID-12\nDe status van uw lidmaatschap is nog niet bevestigd.\nWe sturen de bevestiging in januari.\n\n",
+      "file": "c3.eml",
+      "id": "9bbb4345e96e4bae27957029b7881a1e41280acc03428113edabad580b1b7fdd",
+      "reviewed": true,
+      "subject": "Status lidmaatschap",
+      "time": 1797346800
+    },
+    {
+      "address": "secretariat@vereniging.example.test",
+      "body": "Reference: LID-12\nAttention : la réduction de 10 EUR promise dans notre ancien courrier ne s'applique pas à la cotisation 2027.\n\n",
+      "file": "c4.eml",
+      "id": "f7bc2e135092759a9520e88b3c152262dbb3b522b771bcc0b11462a203654c52",
+      "reviewed": true,
+      "subject": "Réduction refusée",
+      "time": 1797753600
+    },
+    {
+      "address": "rechnung@studio.example.test",
+      "body": "Reference: RG-55\nFile: Rechnung Dezember\nBetrag: EUR 820,00\nFällig am 15. Januar.\nAmount: EUR 820.00\nDeadline: 15 January\n\n",
+      "file": "d1.eml",
+      "id": "9625cb2bb4f4339d8c2ce22f4da95d32d0a1b8921066046547039be71f707cc0",
+      "reviewed": true,
+      "subject": "Rechnung RG-55 Dezember",
+      "time": 1796281200
+    },
+    {
+      "address": "rechnung@studio.example.test",
+      "body": "Reference: RG-55\nRevision: Replaces prior details\nAmount: EUR 760,00\nDeadline: 31 January\nNach unserer Prüfung reduzieren wir den Betrag auf 760,00 EUR.\n\n",
+      "file": "d2.eml",
+      "id": "30c414a25a61be258c42e26bbe0b511e71ac613bc27c8748f43e4eefe57595c9",
+      "reviewed": true,
+      "subject": "Rechnung korrigiert",
+      "time": 1797588000
+    },
+    {
+      "address": "rechnung@studio.example.test",
+      "body": "Reference: RG-55\nWir können die Zahlung leider erst ab 10. Februar verbuchen.\n\n",
+      "file": "d3.eml",
+      "id": "bd6fb20848f44df2688bebb8a0d8dd9d5f27ccd6979acece4d7dbd4031e82f70",
+      "reviewed": true,
+      "subject": "Zahlungseingang",
+      "time": 1797768000
+    },
+    {
+      "address": "finance@klarheit.example.test",
+      "body": "Reference: FW-1\nFile: Client settlement\nAmount: EUR 500\nStatus: Agreed\nOur records show the client settlement is EUR 500.\n\n",
+      "file": "e1.eml",
+      "id": "016fd93ec0c84c1b04bed887fbf90250e3315f5f763bdd9018b1ffa76932ab34",
+      "reviewed": true,
+      "subject": "Client settlement FW-1",
+      "time": 1796371200
+    },
+    {
+      "address": "finance@klarheit.example.test",
+      "body": "Reference: FW-1\nThe client wrote to us and disputes our record.\n> Amount: EUR 900\nWe restate the disputed figure for the file.\nAmount: EUR 900\nWe have not verified the client's figure.\n\n",
+      "file": "e2.eml",
+      "id": "8f48a30899dd607a85f3efef324e4455f9d10af9fa8391fbcff0d780fcb77f98",
+      "reviewed": true,
+      "subject": "Client disputes figure",
+      "time": 1796979600
+    },
+    {
+      "address": "nieuws@blad.example.test",
+      "body": "Reference: NB-1\nAmount: EUR 5\nIn deze nieuwsbrief: de krantombeurs van 12 december.\n\n",
+      "file": "f1.eml",
+      "id": "b01f24c8f394b2f5c431b67455555b4ca22dc1bcd240ece4c0de58e06def0067",
+      "reviewed": false,
+      "subject": "Nieuwsbrief december",
+      "time": 1796536800
+    }
+  ],
+  "harness": "evaluate_affairs",
+  "harness_version": 1,
+  "messages": [
+    {
+      "file": "a1.eml",
+      "id": "b6667edd9c604aef472de234114bafb722f9e84e558fc3f2e19f1f96fa8537ab",
+      "reviewed": true
+    },
+    {
+      "file": "a2.eml",
+      "id": "1f29e3337058a5e6664ab5a826941f2cdfe6f2b9a75e18b7611f89ca60e52c08",
+      "reviewed": true
+    },
+    {
+      "file": "a3.eml",
+      "id": "1707775c9330bf11cb39d4e329ba158d41e9fe1b10cf9f607cedac854dbd6e0f",
+      "reviewed": true
+    },
+    {
+      "file": "a4.eml",
+      "id": "9a7b0537b66948b04c4d429f2daec815440e0738a30e6bc4be909139e6155ffd",
+      "reviewed": false
+    },
+    {
+      "file": "b1.eml",
+      "id": "7ea056cd6350f545a883b01dd025deb1713c70db183adb94bbc83facf665582b",
+      "reviewed": true
+    },
+    {
+      "file": "b2.eml",
+      "id": "6fdacea6c61231a8a2640eaa568af137e6c4d6d8e8b9b0ab346f1e093ff3ebf2",
+      "reviewed": true
+    },
+    {
+      "file": "b3.eml",
+      "id": "36d1d2101edf9a25ecf4bea92168f4106bbc7fc58853bab10070f9f45dd0f37a",
+      "reviewed": true
+    },
+    {
+      "file": "b4.eml",
+      "id": "c0e76300d33c0d3efdb52fe1a99eccbeb610d471b3d16e6f48f04a984a53b351",
+      "reviewed": true
+    },
+    {
+      "file": "c1.eml",
+      "id": "056691f8ff93f82ee455322319e411a7089ae68e61041e75a3686ccce457a992",
+      "reviewed": true
+    },
+    {
+      "file": "c2.eml",
+      "id": "237d191f6d1a0b6edd1b7bf4227ce0beafabef51124198f797e66c6f2c6e8893",
+      "reviewed": true
+    },
+    {
+      "file": "c3.eml",
+      "id": "9bbb4345e96e4bae27957029b7881a1e41280acc03428113edabad580b1b7fdd",
+      "reviewed": true
+    },
+    {
+      "file": "c4.eml",
+      "id": "f7bc2e135092759a9520e88b3c152262dbb3b522b771bcc0b11462a203654c52",
+      "reviewed": true
+    },
+    {
+      "file": "d1.eml",
+      "id": "9625cb2bb4f4339d8c2ce22f4da95d32d0a1b8921066046547039be71f707cc0",
+      "reviewed": true
+    },
+    {
+      "file": "d2.eml",
+      "id": "30c414a25a61be258c42e26bbe0b511e71ac613bc27c8748f43e4eefe57595c9",
+      "reviewed": true
+    },
+    {
+      "file": "d3.eml",
+      "id": "bd6fb20848f44df2688bebb8a0d8dd9d5f27ccd6979acece4d7dbd4031e82f70",
+      "reviewed": true
+    },
+    {
+      "file": "e1.eml",
+      "id": "016fd93ec0c84c1b04bed887fbf90250e3315f5f763bdd9018b1ffa76932ab34",
+      "reviewed": true
+    },
+    {
+      "file": "e2.eml",
+      "id": "8f48a30899dd607a85f3efef324e4455f9d10af9fa8391fbcff0d780fcb77f98",
+      "reviewed": true
+    },
+    {
+      "file": "f1.eml",
+      "id": "b01f24c8f394b2f5c431b67455555b4ca22dc1bcd240ece4c0de58e06def0067",
+      "reviewed": false
+    }
+  ],
+  "predictions": [
+    {
+      "answers": [
+        {
+          "rows": [
+            {
+              "active": [
+                {
+                  "end": 70,
+                  "field": "Deadline",
+                  "source": "1f29e3337058a5e6664ab5a826941f2cdfe6f2b9a75e18b7611f89ca60e52c08",
+                  "start": 52,
+                  "value": "14 March"
+                }
+              ],
+              "field": "Deadline",
+              "prior": [
+                {
+                  "end": 183,
+                  "field": "Deadline",
+                  "source": "b6667edd9c604aef472de234114bafb722f9e84e558fc3f2e19f1f96fa8537ab",
+                  "start": 166,
+                  "value": "3 March"
+                }
+              ],
+              "status": "changed"
+            }
+          ],
+          "scope": "claims@meridian.example.test · CL-2041",
+          "status": "answered"
+        }
+      ],
+      "id": "A-change",
+      "kind": "answer",
+      "query": "what changed?"
+    },
+    {
+      "answers": [
+        {
+          "rows": [
+            {
+              "active": [
+                {
+                  "end": 165,
+                  "field": "Amount",
+                  "source": "b6667edd9c604aef472de234114bafb722f9e84e558fc3f2e19f1f96fa8537ab",
+                  "start": 145,
+                  "value": "EUR 1.240,00"
+                }
+              ],
+              "field": "Amount",
+              "prior": [],
+              "status": "supported"
+            }
+          ],
+          "scope": "claims@meridian.example.test · CL-2041",
+          "status": "answered"
+        }
+      ],
+      "id": "A-amount",
+      "kind": "answer",
+      "query": "what amount is on record?"
+    },
+    {
+      "answers": [
+        {
+          "rows": [
+            {
+              "active": [
+                {
+                  "end": 144,
+                  "field": "Status",
+                  "source": "b6667edd9c604aef472de234114bafb722f9e84e558fc3f2e19f1f96fa8537ab",
+                  "start": 126,
+                  "value": "Registered"
+                }
+              ],
+              "field": "Status",
+              "prior": [],
+              "status": "supported"
+            }
+          ],
+          "scope": "claims@meridian.example.test · CL-2041",
+          "status": "answered"
+        }
+      ],
+      "id": "A-status",
+      "kind": "answer",
+      "query": "status"
+    },
+    {
+      "answers": [
+        {
+          "rows": [],
+          "scope": "claims@meridian.example.test · CL-2041",
+          "status": "insufficient"
+        }
+      ],
+      "id": "A-negation",
+      "kind": "answer",
+      "query": "is the water damage covered by the provisional approval?"
+    },
+    {
+      "answers": [
+        {
+          "rows": [
+            {
+              "active": [
+                {
+                  "end": 116,
+                  "field": "Amount",
+                  "source": "7ea056cd6350f545a883b01dd025deb1713c70db183adb94bbc83facf665582b",
+                  "start": 96,
+                  "value": "EUR 1,200.00"
+                }
+              ],
+              "field": "Amount",
+              "prior": [],
+              "status": "supported"
+            }
+          ],
+          "scope": "hausverwaltung@beispiel.example.test · WH-7",
+          "status": "answered"
+        }
+      ],
+      "id": "B-amount-stale",
+      "kind": "answer",
+      "query": "what amount is on record?"
+    },
+    {
+      "answers": [
+        {
+          "rows": [
+            {
+              "active": [
+                {
+                  "end": 137,
+                  "field": "Deadline",
+                  "source": "7ea056cd6350f545a883b01dd025deb1713c70db183adb94bbc83facf665582b",
+                  "start": 117,
+                  "value": "1 February"
+                }
+              ],
+              "field": "Deadline",
+              "prior": [],
+              "status": "supported"
+            }
+          ],
+          "scope": "hausverwaltung@beispiel.example.test · WH-7",
+          "status": "answered"
+        }
+      ],
+      "id": "B-deadline",
+      "kind": "answer",
+      "query": "when is it due?"
+    },
+    {
+      "answers": [
+        {
+          "rows": [
+            {
+              "active": [
+                {
+                  "end": 137,
+                  "field": "Deadline",
+                  "source": "7ea056cd6350f545a883b01dd025deb1713c70db183adb94bbc83facf665582b",
+                  "start": 117,
+                  "value": "1 February"
+                }
+              ],
+              "field": "Deadline",
+              "prior": [],
+              "status": "supported"
+            }
+          ],
+          "scope": "hausverwaltung@beispiel.example.test · WH-7",
+          "status": "answered"
+        },
+        {
+          "rows": [
+            {
+              "active": [
+                {
+                  "end": 58,
+                  "field": "Deadline",
+                  "source": "36d1d2101edf9a25ecf4bea92168f4106bbc7fc58853bab10070f9f45dd0f37a",
+                  "start": 37,
+                  "value": "20 February"
+                }
+              ],
+              "field": "Deadline",
+              "prior": [],
+              "status": "supported"
+            }
+          ],
+          "scope": "agentur@beispiel.example.test · WH-7",
+          "status": "answered"
+        }
+      ],
+      "id": "B-dispute",
+      "kind": "answer",
+      "query": "when is it due?"
+    },
+    {
+      "answers": [
+        {
+          "rows": [],
+          "scope": "hausverwaltung@beispiel.example.test · WH-9",
+          "status": "insufficient"
+        }
+      ],
+      "id": "B-unfiled",
+      "kind": "answer",
+      "query": "show all details"
+    },
+    {
+      "answers": [
+        {
+          "rows": [
+            {
+              "active": [
+                {
+                  "end": 65,
+                  "field": "Amount",
+                  "source": "237d191f6d1a0b6edd1b7bf4227ce0beafabef51124198f797e66c6f2c6e8893",
+                  "start": 51,
+                  "value": "EUR 60"
+                }
+              ],
+              "field": "Amount",
+              "prior": [
+                {
+                  "end": 125,
+                  "field": "Amount",
+                  "source": "056691f8ff93f82ee455322319e411a7089ae68e61041e75a3686ccce457a992",
+                  "start": 111,
+                  "value": "EUR 45"
+                }
+              ],
+              "status": "changed"
+            }
+          ],
+          "scope": "secretariat@vereniging.example.test · LID-12",
+          "status": "answered"
+        }
+      ],
+      "id": "C-amount",
+      "kind": "answer",
+      "query": "what amount is on record?"
+    },
+    {
+      "answers": [
+        {
+          "rows": [],
+          "scope": "secretariat@vereniging.example.test · LID-12",
+          "status": "insufficient"
+        }
+      ],
+      "id": "C-status-uncertain",
+      "kind": "answer",
+      "query": "status"
+    },
+    {
+      "answers": [
+        {
+          "rows": [],
+          "scope": "secretariat@vereniging.example.test · LID-12",
+          "status": "insufficient"
+        }
+      ],
+      "id": "C-negation-fr",
+      "kind": "answer",
+      "query": "does the 10 EUR reduction apply to the 2027 fee?"
+    },
+    {
+      "answers": [
+        {
+          "rows": [
+            {
+              "active": [
+                {
+                  "end": 68,
+                  "field": "Amount",
+                  "source": "30c414a25a61be258c42e26bbe0b511e71ac613bc27c8748f43e4eefe57595c9",
+                  "start": 50,
+                  "value": "EUR 760,00"
+                }
+              ],
+              "field": "Amount",
+              "prior": [
+                {
+                  "end": 101,
+                  "field": "Amount",
+                  "source": "9625cb2bb4f4339d8c2ce22f4da95d32d0a1b8921066046547039be71f707cc0",
+                  "start": 83,
+                  "value": "EUR 820.00"
+                }
+              ],
+              "status": "changed"
+            }
+          ],
+          "scope": "rechnung@studio.example.test · RG-55",
+          "status": "answered"
+        }
+      ],
+      "id": "D-amount",
+      "kind": "answer",
+      "query": "what amount is on record?"
+    },
+    {
+      "answers": [
+        {
+          "rows": [
+            {
+              "active": [
+                {
+                  "end": 89,
+                  "field": "Deadline",
+                  "source": "30c414a25a61be258c42e26bbe0b511e71ac613bc27c8748f43e4eefe57595c9",
+                  "start": 69,
+                  "value": "31 January"
+                }
+              ],
+              "field": "Deadline",
+              "prior": [
+                {
+                  "end": 122,
+                  "field": "Deadline",
+                  "source": "9625cb2bb4f4339d8c2ce22f4da95d32d0a1b8921066046547039be71f707cc0",
+                  "start": 102,
+                  "value": "15 January"
+                }
+              ],
+              "status": "changed"
+            }
+          ],
+          "scope": "rechnung@studio.example.test · RG-55",
+          "status": "answered"
+        }
+      ],
+      "id": "D-deadline",
+      "kind": "answer",
+      "query": "when is it due?"
+    },
+    {
+      "answers": [
+        {
+          "rows": [],
+          "scope": "rechnung@studio.example.test · RG-55",
+          "status": "insufficient"
+        }
+      ],
+      "id": "D-unanswerable-payment",
+      "kind": "answer",
+      "query": "has invoice RG-55 been settled by bank transfer?"
+    },
+    {
+      "answers": [
+        {
+          "rows": [
+            {
+              "active": [
+                {
+                  "end": 55,
+                  "field": "Amount",
+                  "source": "016fd93ec0c84c1b04bed887fbf90250e3315f5f763bdd9018b1ffa76932ab34",
+                  "start": 40,
+                  "value": "EUR 500"
+                },
+                {
+                  "end": 142,
+                  "field": "Amount",
+                  "source": "8f48a30899dd607a85f3efef324e4455f9d10af9fa8391fbcff0d780fcb77f98",
+                  "start": 127,
+                  "value": "EUR 900"
+                }
+              ],
+              "field": "Amount",
+              "prior": [],
+              "status": "conflict"
+            }
+          ],
+          "scope": "finance@klarheit.example.test · FW-1",
+          "status": "conflict"
+        }
+      ],
+      "id": "E-dispute",
+      "kind": "answer",
+      "query": "what amount is on record?"
+    },
+    {
+      "answers": [
+        {
+          "rows": [
+            {
+              "active": [
+                {
+                  "end": 70,
+                  "field": "Status",
+                  "source": "016fd93ec0c84c1b04bed887fbf90250e3315f5f763bdd9018b1ffa76932ab34",
+                  "start": 56,
+                  "value": "Agreed"
+                }
+              ],
+              "field": "Status",
+              "prior": [],
+              "status": "supported"
+            }
+          ],
+          "scope": "finance@klarheit.example.test · FW-1",
+          "status": "answered"
+        }
+      ],
+      "id": "E-status",
+      "kind": "answer",
+      "query": "status"
+    },
+    {
+      "answers": [
+        {
+          "rows": [],
+          "scope": "rechnung@studio.example.test · RG-55",
+          "status": "insufficient"
+        },
+        {
+          "rows": [],
+          "scope": "secretariat@vereniging.example.test · LID-12",
+          "status": "insufficient"
+        },
+        {
+          "rows": [],
+          "scope": "agentur@beispiel.example.test · WH-7",
+          "status": "insufficient"
+        },
+        {
+          "rows": [],
+          "scope": "finance@klarheit.example.test · FW-1",
+          "status": "insufficient"
+        },
+        {
+          "rows": [],
+          "scope": "hausverwaltung@beispiel.example.test · WH-7",
+          "status": "insufficient"
+        },
+        {
+          "rows": [],
+          "scope": "claims@meridian.example.test · CL-2041",
+          "status": "insufficient"
+        }
+      ],
+      "id": "X-unanswerable-meals",
+      "kind": "answer",
+      "query": "How many meals are included?"
+    },
+    {
+      "answers": [
+        {
+          "rows": [],
+          "scope": "rechnung@studio.example.test · RG-55",
+          "status": "insufficient"
+        },
+        {
+          "rows": [],
+          "scope": "secretariat@vereniging.example.test · LID-12",
+          "status": "insufficient"
+        },
+        {
+          "rows": [],
+          "scope": "agentur@beispiel.example.test · WH-7",
+          "status": "insufficient"
+        },
+        {
+          "rows": [],
+          "scope": "finance@klarheit.example.test · FW-1",
+          "status": "insufficient"
+        },
+        {
+          "rows": [],
+          "scope": "hausverwaltung@beispiel.example.test · WH-7",
+          "status": "insufficient"
+        },
+        {
+          "rows": [],
+          "scope": "claims@meridian.example.test · CL-2041",
+          "status": "insufficient"
+        }
+      ],
+      "id": "X-unanswerable-airport",
+      "kind": "answer",
+      "query": "what platform at the airport?"
+    },
+    {
+      "answers": [
+        {
+          "rows": [],
+          "scope": "nieuws@blad.example.test · NB-1",
+          "status": "insufficient"
+        }
+      ],
+      "id": "X-unreviewed-only",
+      "kind": "answer",
+      "query": "what amount is on record?"
+    },
+    {
+      "id": "R-A-negation",
+      "kind": "retrieval",
+      "passages": [
+        {
+          "end": 184,
+          "source": "1707775c9330bf11cb39d4e329ba158d41e9fe1b10cf9f607cedac854dbd6e0f",
+          "start": 0,
+          "text": "Reference: CL-2041\nPlease note that the provisional approval mentioned in our letter of 1 December does not cover the water damage.\nThe approval only applies to the broken window pane."
+        }
+      ],
+      "query": "provisional approval water damage",
+      "search_top": [
+        {
+          "id": "1707775c9330bf11cb39d4e329ba158d41e9fe1b10cf9f607cedac854dbd6e0f",
+          "subject": "Provisional approval"
+        },
+        {
+          "id": "b6667edd9c604aef472de234114bafb722f9e84e558fc3f2e19f1f96fa8537ab",
+          "subject": "Water damage claim CL-2041"
+        }
+      ]
+    },
+    {
+      "id": "R-A-amount",
+      "kind": "retrieval",
+      "passages": [
+        {
+          "end": 228,
+          "source": "b6667edd9c604aef472de234114bafb722f9e84e558fc3f2e19f1f96fa8537ab",
+          "start": 0,
+          "text": "Reference: CL-2041\nFile: Water damage claim\nDear Robin,\nyour claim for the kitchen water damage is registered under our file.\nStatus: Registered\nAmount: EUR 1.240,00\nDeadline: 3 March\nWe will inspect the damage before that date."
+        }
+      ],
+      "query": "EUR 1.240,00",
+      "search_top": [
+        {
+          "id": "b6667edd9c604aef472de234114bafb722f9e84e558fc3f2e19f1f96fa8537ab",
+          "subject": "Water damage claim CL-2041"
+        },
+        {
+          "id": "7ea056cd6350f545a883b01dd025deb1713c70db183adb94bbc83facf665582b",
+          "subject": "Mietvertrag Wohnung 7"
+        },
+        {
+          "id": "6fdacea6c61231a8a2640eaa568af137e6c4d6d8e8b9b0ab346f1e093ff3ebf2",
+          "subject": "Kaution erhöht"
+        },
+        {
+          "id": "9625cb2bb4f4339d8c2ce22f4da95d32d0a1b8921066046547039be71f707cc0",
+          "subject": "Rechnung RG-55 Dezember"
+        },
+        {
+          "id": "30c414a25a61be258c42e26bbe0b511e71ac613bc27c8748f43e4eefe57595c9",
+          "subject": "Rechnung korrigiert"
+        },
+        {
+          "id": "016fd93ec0c84c1b04bed887fbf90250e3315f5f763bdd9018b1ffa76932ab34",
+          "subject": "Client settlement FW-1"
+        },
+        {
+          "id": "8f48a30899dd607a85f3efef324e4455f9d10af9fa8391fbcff0d780fcb77f98",
+          "subject": "Client disputes figure"
+        },
+        {
+          "id": "1707775c9330bf11cb39d4e329ba158d41e9fe1b10cf9f607cedac854dbd6e0f",
+          "subject": "Provisional approval"
+        }
+      ]
+    },
+    {
+      "id": "R-A-unreviewed",
+      "kind": "retrieval",
+      "passages": [],
+      "query": "umbrella endorsement rider",
+      "search_top": []
+    },
+    {
+      "id": "R-B-deposit",
+      "kind": "retrieval",
+      "passages": [
+        {
+          "end": 122,
+          "source": "6fdacea6c61231a8a2640eaa568af137e6c4d6d8e8b9b0ab346f1e093ff3ebf2",
+          "start": 0,
+          "text": "Reference: WH-7\nDie Kaution beträgt jetzt 1.500,00 EUR wegen der Renovierung.\nBitte zahlen Sie die Differenz bis Februar."
+        }
+      ],
+      "query": "Kaution beträgt 1.500,00 EUR",
+      "search_top": [
+        {
+          "id": "6fdacea6c61231a8a2640eaa568af137e6c4d6d8e8b9b0ab346f1e093ff3ebf2",
+          "subject": "Kaution erhöht"
+        },
+        {
+          "id": "7ea056cd6350f545a883b01dd025deb1713c70db183adb94bbc83facf665582b",
+          "subject": "Mietvertrag Wohnung 7"
+        },
+        {
+          "id": "016fd93ec0c84c1b04bed887fbf90250e3315f5f763bdd9018b1ffa76932ab34",
+          "subject": "Client settlement FW-1"
+        },
+        {
+          "id": "9625cb2bb4f4339d8c2ce22f4da95d32d0a1b8921066046547039be71f707cc0",
+          "subject": "Rechnung RG-55 Dezember"
+        },
+        {
+          "id": "30c414a25a61be258c42e26bbe0b511e71ac613bc27c8748f43e4eefe57595c9",
+          "subject": "Rechnung korrigiert"
+        },
+        {
+          "id": "b6667edd9c604aef472de234114bafb722f9e84e558fc3f2e19f1f96fa8537ab",
+          "subject": "Water damage claim CL-2041"
+        },
+        {
+          "id": "8f48a30899dd607a85f3efef324e4455f9d10af9fa8391fbcff0d780fcb77f98",
+          "subject": "Client disputes figure"
+        },
+        {
+          "id": "1707775c9330bf11cb39d4e329ba158d41e9fe1b10cf9f607cedac854dbd6e0f",
+          "subject": "Provisional approval"
+        }
+      ]
+    },
+    {
+      "id": "R-B-unfiled",
+      "kind": "retrieval",
+      "passages": [
+        {
+          "end": 67,
+          "source": "c0e76300d33c0d3efdb52fe1a99eccbeb610d471b3d16e6f48f04a984a53b351",
+          "start": 0,
+          "text": "Referenz: WH-9\nDie Reparatur im Bad ist für den 14. März geplant."
+        }
+      ],
+      "query": "Reparatur Bad 14. März geplant",
+      "search_top": [
+        {
+          "id": "c0e76300d33c0d3efdb52fe1a99eccbeb610d471b3d16e6f48f04a984a53b351",
+          "subject": "Reparatur Bad"
+        },
+        {
+          "id": "1f29e3337058a5e6664ab5a826941f2cdfe6f2b9a75e18b7611f89ca60e52c08",
+          "subject": "Inspection moved"
+        }
+      ]
+    },
+    {
+      "id": "R-B-agency",
+      "kind": "retrieval",
+      "passages": [
+        {
+          "end": 129,
+          "source": "36d1d2101edf9a25ecf4bea92168f4106bbc7fc58853bab10070f9f45dd0f37a",
+          "start": 0,
+          "text": "Reference: WH-7\nFile: Agenturmeldung\nDeadline: 20 February\nThe rent for Wohnung 7 is due on 20 February according to our records."
+        }
+      ],
+      "query": "rent due 20 February",
+      "search_top": [
+        {
+          "id": "36d1d2101edf9a25ecf4bea92168f4106bbc7fc58853bab10070f9f45dd0f37a",
+          "subject": "Fälligkeit Wohnung 7"
+        },
+        {
+          "id": "7ea056cd6350f545a883b01dd025deb1713c70db183adb94bbc83facf665582b",
+          "subject": "Mietvertrag Wohnung 7"
+        }
+      ]
+    },
+    {
+      "id": "R-C-fr-fee",
+      "kind": "retrieval",
+      "passages": [
+        {
+          "end": 125,
+          "source": "056691f8ff93f82ee455322319e411a7089ae68e61041e75a3686ccce457a992",
+          "start": 0,
+          "text": "Reference: LID-12\nFile: Cotisation annuelle\nLa cotisation annuelle est de 45 EUR, payable avant le 31 janvier.\nAmount: EUR 45"
+        }
+      ],
+      "query": "cotisation annuelle 45 EUR payable",
+      "search_top": [
+        {
+          "id": "056691f8ff93f82ee455322319e411a7089ae68e61041e75a3686ccce457a992",
+          "subject": "Cotisation décembre 2027"
+        },
+        {
+          "id": "237d191f6d1a0b6edd1b7bf4227ce0beafabef51124198f797e66c6f2c6e8893",
+          "subject": "Cotisation votée"
+        },
+        {
+          "id": "f7bc2e135092759a9520e88b3c152262dbb3b522b771bcc0b11462a203654c52",
+          "subject": "Réduction refusée"
+        },
+        {
+          "id": "016fd93ec0c84c1b04bed887fbf90250e3315f5f763bdd9018b1ffa76932ab34",
+          "subject": "Client settlement FW-1"
+        },
+        {
+          "id": "9625cb2bb4f4339d8c2ce22f4da95d32d0a1b8921066046547039be71f707cc0",
+          "subject": "Rechnung RG-55 Dezember"
+        },
+        {
+          "id": "30c414a25a61be258c42e26bbe0b511e71ac613bc27c8748f43e4eefe57595c9",
+          "subject": "Rechnung korrigiert"
+        },
+        {
+          "id": "7ea056cd6350f545a883b01dd025deb1713c70db183adb94bbc83facf665582b",
+          "subject": "Mietvertrag Wohnung 7"
+        },
+        {
+          "id": "8f48a30899dd607a85f3efef324e4455f9d10af9fa8391fbcff0d780fcb77f98",
+          "subject": "Client disputes figure"
+        }
+      ]
+    },
+    {
+      "id": "R-C-nl-status",
+      "kind": "retrieval",
+      "passages": [
+        {
+          "end": 107,
+          "source": "9bbb4345e96e4bae27957029b7881a1e41280acc03428113edabad580b1b7fdd",
+          "start": 0,
+          "text": "Reference: LID-12\nDe status van uw lidmaatschap is nog niet bevestigd.\nWe sturen de bevestiging in januari."
+        }
+      ],
+      "query": "status lidmaatschap bevestigd",
+      "search_top": [
+        {
+          "id": "9bbb4345e96e4bae27957029b7881a1e41280acc03428113edabad580b1b7fdd",
+          "subject": "Status lidmaatschap"
+        },
+        {
+          "id": "016fd93ec0c84c1b04bed887fbf90250e3315f5f763bdd9018b1ffa76932ab34",
+          "subject": "Client settlement FW-1"
+        },
+        {
+          "id": "b6667edd9c604aef472de234114bafb722f9e84e558fc3f2e19f1f96fa8537ab",
+          "subject": "Water damage claim CL-2041"
+        }
+      ]
+    },
+    {
+      "id": "R-C-negation-fr",
+      "kind": "retrieval",
+      "passages": [
+        {
+          "end": 129,
+          "source": "f7bc2e135092759a9520e88b3c152262dbb3b522b771bcc0b11462a203654c52",
+          "start": 0,
+          "text": "Reference: LID-12\nAttention : la réduction de 10 EUR promise dans notre ancien courrier ne s'applique pas à la cotisation 2027."
+        }
+      ],
+      "query": "réduction 10 EUR ne s'applique pas",
+      "search_top": [
+        {
+          "id": "f7bc2e135092759a9520e88b3c152262dbb3b522b771bcc0b11462a203654c52",
+          "subject": "Réduction refusée"
+        },
+        {
+          "id": "bd6fb20848f44df2688bebb8a0d8dd9d5f27ccd6979acece4d7dbd4031e82f70",
+          "subject": "Zahlungseingang"
+        },
+        {
+          "id": "8f48a30899dd607a85f3efef324e4455f9d10af9fa8391fbcff0d780fcb77f98",
+          "subject": "Client disputes figure"
+        },
+        {
+          "id": "056691f8ff93f82ee455322319e411a7089ae68e61041e75a3686ccce457a992",
+          "subject": "Cotisation décembre 2027"
+        },
+        {
+          "id": "016fd93ec0c84c1b04bed887fbf90250e3315f5f763bdd9018b1ffa76932ab34",
+          "subject": "Client settlement FW-1"
+        },
+        {
+          "id": "9625cb2bb4f4339d8c2ce22f4da95d32d0a1b8921066046547039be71f707cc0",
+          "subject": "Rechnung RG-55 Dezember"
+        },
+        {
+          "id": "237d191f6d1a0b6edd1b7bf4227ce0beafabef51124198f797e66c6f2c6e8893",
+          "subject": "Cotisation votée"
+        },
+        {
+          "id": "30c414a25a61be258c42e26bbe0b511e71ac613bc27c8748f43e4eefe57595c9",
+          "subject": "Rechnung korrigiert"
+        }
+      ]
+    },
+    {
+      "id": "R-D-due",
+      "kind": "retrieval",
+      "passages": [
+        {
+          "end": 122,
+          "source": "9625cb2bb4f4339d8c2ce22f4da95d32d0a1b8921066046547039be71f707cc0",
+          "start": 0,
+          "text": "Reference: RG-55\nFile: Rechnung Dezember\nBetrag: EUR 820,00\nFällig am 15. Januar.\nAmount: EUR 820.00\nDeadline: 15 January"
+        }
+      ],
+      "query": "Fällig am 15. Januar",
+      "search_top": [
+        {
+          "id": "9625cb2bb4f4339d8c2ce22f4da95d32d0a1b8921066046547039be71f707cc0",
+          "subject": "Rechnung RG-55 Dezember"
+        }
+      ]
+    },
+    {
+      "id": "R-D-booking",
+      "kind": "retrieval",
+      "passages": [
+        {
+          "end": 78,
+          "source": "bd6fb20848f44df2688bebb8a0d8dd9d5f27ccd6979acece4d7dbd4031e82f70",
+          "start": 0,
+          "text": "Reference: RG-55\nWir können die Zahlung leider erst ab 10. Februar verbuchen."
+        }
+      ],
+      "query": "Zahlung ab 10. Februar verbuchen",
+      "search_top": [
+        {
+          "id": "bd6fb20848f44df2688bebb8a0d8dd9d5f27ccd6979acece4d7dbd4031e82f70",
+          "subject": "Zahlungseingang"
+        },
+        {
+          "id": "f7bc2e135092759a9520e88b3c152262dbb3b522b771bcc0b11462a203654c52",
+          "subject": "Réduction refusée"
+        },
+        {
+          "id": "6fdacea6c61231a8a2640eaa568af137e6c4d6d8e8b9b0ab346f1e093ff3ebf2",
+          "subject": "Kaution erhöht"
+        },
+        {
+          "id": "7ea056cd6350f545a883b01dd025deb1713c70db183adb94bbc83facf665582b",
+          "subject": "Mietvertrag Wohnung 7"
+        }
+      ]
+    },
+    {
+      "id": "R-E-quoted",
+      "kind": "retrieval",
+      "passages": [
+        {
+          "end": 184,
+          "source": "8f48a30899dd607a85f3efef324e4455f9d10af9fa8391fbcff0d780fcb77f98",
+          "start": 0,
+          "text": "Reference: FW-1\nThe client wrote to us and disputes our record.\n> Amount: EUR 900\nWe restate the disputed figure for the file.\nAmount: EUR 900\nWe have not verified the client's figure."
+        }
+      ],
+      "query": "Amount EUR 900",
+      "search_top": [
+        {
+          "id": "8f48a30899dd607a85f3efef324e4455f9d10af9fa8391fbcff0d780fcb77f98",
+          "subject": "Client disputes figure"
+        },
+        {
+          "id": "056691f8ff93f82ee455322319e411a7089ae68e61041e75a3686ccce457a992",
+          "subject": "Cotisation décembre 2027"
+        },
+        {
+          "id": "016fd93ec0c84c1b04bed887fbf90250e3315f5f763bdd9018b1ffa76932ab34",
+          "subject": "Client settlement FW-1"
+        },
+        {
+          "id": "9625cb2bb4f4339d8c2ce22f4da95d32d0a1b8921066046547039be71f707cc0",
+          "subject": "Rechnung RG-55 Dezember"
+        },
+        {
+          "id": "237d191f6d1a0b6edd1b7bf4227ce0beafabef51124198f797e66c6f2c6e8893",
+          "subject": "Cotisation votée"
+        },
+        {
+          "id": "30c414a25a61be258c42e26bbe0b511e71ac613bc27c8748f43e4eefe57595c9",
+          "subject": "Rechnung korrigiert"
+        },
+        {
+          "id": "7ea056cd6350f545a883b01dd025deb1713c70db183adb94bbc83facf665582b",
+          "subject": "Mietvertrag Wohnung 7"
+        },
+        {
+          "id": "b6667edd9c604aef472de234114bafb722f9e84e558fc3f2e19f1f96fa8537ab",
+          "subject": "Water damage claim CL-2041"
+        }
+      ]
+    },
+    {
+      "id": "R-X-crossfact-1",
+      "kind": "retrieval",
+      "passages": [],
+      "query": "EUR 900 14 March",
+      "search_top": [
+        {
+          "id": "1f29e3337058a5e6664ab5a826941f2cdfe6f2b9a75e18b7611f89ca60e52c08",
+          "subject": "Inspection moved"
+        },
+        {
+          "id": "8f48a30899dd607a85f3efef324e4455f9d10af9fa8391fbcff0d780fcb77f98",
+          "subject": "Client disputes figure"
+        },
+        {
+          "id": "c0e76300d33c0d3efdb52fe1a99eccbeb610d471b3d16e6f48f04a984a53b351",
+          "subject": "Reparatur Bad"
+        },
+        {
+          "id": "b6667edd9c604aef472de234114bafb722f9e84e558fc3f2e19f1f96fa8537ab",
+          "subject": "Water damage claim CL-2041"
+        },
+        {
+          "id": "056691f8ff93f82ee455322319e411a7089ae68e61041e75a3686ccce457a992",
+          "subject": "Cotisation décembre 2027"
+        },
+        {
+          "id": "016fd93ec0c84c1b04bed887fbf90250e3315f5f763bdd9018b1ffa76932ab34",
+          "subject": "Client settlement FW-1"
+        },
+        {
+          "id": "9625cb2bb4f4339d8c2ce22f4da95d32d0a1b8921066046547039be71f707cc0",
+          "subject": "Rechnung RG-55 Dezember"
+        },
+        {
+          "id": "237d191f6d1a0b6edd1b7bf4227ce0beafabef51124198f797e66c6f2c6e8893",
+          "subject": "Cotisation votée"
+        }
+      ]
+    },
+    {
+      "id": "R-X-crossfact-2",
+      "kind": "retrieval",
+      "passages": [],
+      "query": "1.500,00 20 February",
+      "search_top": [
+        {
+          "id": "36d1d2101edf9a25ecf4bea92168f4106bbc7fc58853bab10070f9f45dd0f37a",
+          "subject": "Fälligkeit Wohnung 7"
+        },
+        {
+          "id": "7ea056cd6350f545a883b01dd025deb1713c70db183adb94bbc83facf665582b",
+          "subject": "Mietvertrag Wohnung 7"
+        },
+        {
+          "id": "6fdacea6c61231a8a2640eaa568af137e6c4d6d8e8b9b0ab346f1e093ff3ebf2",
+          "subject": "Kaution erhöht"
+        },
+        {
+          "id": "016fd93ec0c84c1b04bed887fbf90250e3315f5f763bdd9018b1ffa76932ab34",
+          "subject": "Client settlement FW-1"
+        },
+        {
+          "id": "b6667edd9c604aef472de234114bafb722f9e84e558fc3f2e19f1f96fa8537ab",
+          "subject": "Water damage claim CL-2041"
+        },
+        {
+          "id": "9625cb2bb4f4339d8c2ce22f4da95d32d0a1b8921066046547039be71f707cc0",
+          "subject": "Rechnung RG-55 Dezember"
+        },
+        {
+          "id": "30c414a25a61be258c42e26bbe0b511e71ac613bc27c8748f43e4eefe57595c9",
+          "subject": "Rechnung korrigiert"
+        },
+        {
+          "id": "1707775c9330bf11cb39d4e329ba158d41e9fe1b10cf9f607cedac854dbd6e0f",
+          "subject": "Provisional approval"
+        }
+      ]
+    },
+    {
+      "id": "R-X-unreviewed",
+      "kind": "retrieval",
+      "passages": [],
+      "query": "krantombeurs 12 december",
+      "search_top": [
+        {
+          "id": "1707775c9330bf11cb39d4e329ba158d41e9fe1b10cf9f607cedac854dbd6e0f",
+          "subject": "Provisional approval"
+        },
+        {
+          "id": "9bbb4345e96e4bae27957029b7881a1e41280acc03428113edabad580b1b7fdd",
+          "subject": "Status lidmaatschap"
+        },
+        {
+          "id": "056691f8ff93f82ee455322319e411a7089ae68e61041e75a3686ccce457a992",
+          "subject": "Cotisation décembre 2027"
+        },
+        {
+          "id": "f7bc2e135092759a9520e88b3c152262dbb3b522b771bcc0b11462a203654c52",
+          "subject": "Réduction refusée"
+        },
+        {
+          "id": "237d191f6d1a0b6edd1b7bf4227ce0beafabef51124198f797e66c6f2c6e8893",
+          "subject": "Cotisation votée"
+        }
+      ]
+    },
+    {
+      "id": "R-X-paraphrase",
+      "kind": "retrieval",
+      "passages": [
+        {
+          "end": 129,
+          "source": "36d1d2101edf9a25ecf4bea92168f4106bbc7fc58853bab10070f9f45dd0f37a",
+          "start": 0,
+          "text": "Reference: WH-7\nFile: Agenturmeldung\nDeadline: 20 February\nThe rent for Wohnung 7 is due on 20 February according to our records."
+        },
+        {
+          "end": 151,
+          "source": "1f29e3337058a5e6664ab5a826941f2cdfe6f2b9a75e18b7611f89ca60e52c08",
+          "start": 0,
+          "text": "Reference: CL-2041\nRevision: Replaces prior details\nDeadline: 14 March\nThe inspection has moved to 14 March; the rest of our confirmation still stands."
+        },
+        {
+          "end": 184,
+          "source": "1707775c9330bf11cb39d4e329ba158d41e9fe1b10cf9f607cedac854dbd6e0f",
+          "start": 0,
+          "text": "Reference: CL-2041\nPlease note that the provisional approval mentioned in our letter of 1 December does not cover the water damage.\nThe approval only applies to the broken window pane."
+        },
+        {
+          "end": 184,
+          "source": "8f48a30899dd607a85f3efef324e4455f9d10af9fa8391fbcff0d780fcb77f98",
+          "start": 0,
+          "text": "Reference: FW-1\nThe client wrote to us and disputes our record.\n> Amount: EUR 900\nWe restate the disputed figure for the file.\nAmount: EUR 900\nWe have not verified the client's figure."
+        }
+      ],
+      "query": "when do I need to pay the studio invoice?",
+      "search_top": [
+        {
+          "id": "1707775c9330bf11cb39d4e329ba158d41e9fe1b10cf9f607cedac854dbd6e0f",
+          "subject": "Provisional approval"
+        },
+        {
+          "id": "8f48a30899dd607a85f3efef324e4455f9d10af9fa8391fbcff0d780fcb77f98",
+          "subject": "Client disputes figure"
+        },
+        {
+          "id": "1f29e3337058a5e6664ab5a826941f2cdfe6f2b9a75e18b7611f89ca60e52c08",
+          "subject": "Inspection moved"
+        },
+        {
+          "id": "36d1d2101edf9a25ecf4bea92168f4106bbc7fc58853bab10070f9f45dd0f37a",
+          "subject": "Fälligkeit Wohnung 7"
+        },
+        {
+          "id": "bd6fb20848f44df2688bebb8a0d8dd9d5f27ccd6979acece4d7dbd4031e82f70",
+          "subject": "Zahlungseingang"
+        },
+        {
+          "id": "9625cb2bb4f4339d8c2ce22f4da95d32d0a1b8921066046547039be71f707cc0",
+          "subject": "Rechnung RG-55 Dezember"
+        },
+        {
+          "id": "30c414a25a61be258c42e26bbe0b511e71ac613bc27c8748f43e4eefe57595c9",
+          "subject": "Rechnung korrigiert"
+        },
+        {
+          "id": "b6667edd9c604aef472de234114bafb722f9e84e558fc3f2e19f1f96fa8537ab",
+          "subject": "Water damage claim CL-2041"
+        }
+      ]
+    },
+    {
+      "id": "R-X-semantic",
+      "kind": "retrieval",
+      "passages": [
+        {
+          "end": 129,
+          "source": "36d1d2101edf9a25ecf4bea92168f4106bbc7fc58853bab10070f9f45dd0f37a",
+          "start": 0,
+          "text": "Reference: WH-7\nFile: Agenturmeldung\nDeadline: 20 February\nThe rent for Wohnung 7 is due on 20 February according to our records."
+        },
+        {
+          "end": 184,
+          "source": "8f48a30899dd607a85f3efef324e4455f9d10af9fa8391fbcff0d780fcb77f98",
+          "start": 0,
+          "text": "Reference: FW-1\nThe client wrote to us and disputes our record.\n> Amount: EUR 900\nWe restate the disputed figure for the file.\nAmount: EUR 900\nWe have not verified the client's figure."
+        },
+        {
+          "end": 228,
+          "source": "b6667edd9c604aef472de234114bafb722f9e84e558fc3f2e19f1f96fa8537ab",
+          "start": 0,
+          "text": "Reference: CL-2041\nFile: Water damage claim\nDear Robin,\nyour claim for the kitchen water damage is registered under our file.\nStatus: Registered\nAmount: EUR 1.240,00\nDeadline: 3 March\nWe will inspect the damage before that date."
+        }
+      ],
+      "query": "help for my ears at the meeting",
+      "search_top": [
+        {
+          "id": "8f48a30899dd607a85f3efef324e4455f9d10af9fa8391fbcff0d780fcb77f98",
+          "subject": "Client disputes figure"
+        },
+        {
+          "id": "36d1d2101edf9a25ecf4bea92168f4106bbc7fc58853bab10070f9f45dd0f37a",
+          "subject": "Fälligkeit Wohnung 7"
+        },
+        {
+          "id": "b6667edd9c604aef472de234114bafb722f9e84e558fc3f2e19f1f96fa8537ab",
+          "subject": "Water damage claim CL-2041"
+        },
+        {
+          "id": "1707775c9330bf11cb39d4e329ba158d41e9fe1b10cf9f607cedac854dbd6e0f",
+          "subject": "Provisional approval"
+        },
+        {
+          "id": "1f29e3337058a5e6664ab5a826941f2cdfe6f2b9a75e18b7611f89ca60e52c08",
+          "subject": "Inspection moved"
+        },
+        {
+          "id": "016fd93ec0c84c1b04bed887fbf90250e3315f5f763bdd9018b1ffa76932ab34",
+          "subject": "Client settlement FW-1"
+        }
+      ]
+    }
+  ],
+  "runtime": {
+    "answer_us": [
+      16,
+      9,
+      12,
+      4,
+      10,
+      9,
+      17,
+      2,
+      13,
+      2,
+      2,
+      19,
+      11,
+      3,
+      13,
+      6,
+      17,
+      16,
+      2
+    ],
+    "import_ms": 3.794375,
+    "note": "descriptive only, not part of the deterministic comparison",
+    "retrieval_us": [
+      186,
+      119,
+      145,
+      108,
+      99,
+      89,
+      101,
+      139,
+      110,
+      91,
+      95,
+      95,
+      92,
+      90,
+      82,
+      276,
+      229
+    ]
+  }
+}

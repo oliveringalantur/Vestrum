@@ -1,0 +1,5 @@
+# Product inference stays on the app device
+
+The product owner requires private data processing and every product model call to run on the device hosting the app. This includes model-based embeddings, reranking, extraction and generation. On the Mac the approved engine is the installed Splash runtime with unsloth/Qwen4-35B-A3B-GGUF:UD-Q3_K_XL over loopback. A missing runtime or rejected result leaves deterministic local search and source inspection available. There is no remote fallback. Previous research into remote or home-hosted inference is outside the product boundary. Mobile runtime selection remains open and must preserve the same-device requirement.
+
+Large 4 high is the engineering workforce and may use synthetic development inputs. Its credentials, endpoint and SDK do not belong in the product. Rust owns evidence selection, bounded context, current eligibility and citation validation. A passing live acceptance result must identify the installed Qwen, complete a real browser workflow and verify the cited original. Tests with a simulated engine are reported separately.

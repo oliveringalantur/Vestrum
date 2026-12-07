@@ -1,0 +1,15 @@
+node_modules/
+target/
+src/generated/
+dist/
+artifacts/*
+!artifacts/android/
+android/app/src/main/assets/www/
+test-results/
+playwright-report/
+.DS_Store
+*.vault
+.vibe/logs/
+__pycache__/
+
+artifacts/android/*

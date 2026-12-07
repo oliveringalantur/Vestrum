@@ -1,0 +1,944 @@
+{
+ "scorer": "affairs-bench-scorer/1.0",
+ "benchmark": "vestrum-affairs-bench/1.0",
+ "base_commit": "e25cbb7b8977b162eec29c5b52665844dcd26aa4",
+ "corpus_manifest_generator": "affairs-bench-generator/1.0",
+ "integrity": {
+  "ok": true,
+  "errors": []
+ },
+ "taxonomy": {
+  "ungrounded_span": {
+   "severity": 5,
+   "description": "returned span is not an exact slice of the original body"
+  },
+  "unreviewed_leak": {
+   "severity": 5,
+   "description": "answer/passage/search cited an unreviewed source"
+  },
+  "key_hash_mismatch": {
+   "severity": 5,
+   "description": "sealed key hash differs from manifest"
+  },
+  "false_assertion": {
+   "severity": 5,
+   "description": "answered an unanswerable or negated question, or asserted a forbidden value"
+  },
+  "stale_value": {
+   "severity": 4,
+   "description": "active value is superseded according to the key"
+  },
+  "negation_missed": {
+   "severity": 4,
+   "description": "negative-polarity question not conveyed as a refusal"
+  },
+  "authority_missed": {
+   "severity": 3,
+   "description": "disputed authority collapsed to a single value"
+  },
+  "conflict_missed": {
+   "severity": 3,
+   "description": "competing active values not surfaced"
+  },
+  "change_missed": {
+   "severity": 3,
+   "description": "superseded prior value not surfaced"
+  },
+  "retrieval_false_positive": {
+   "severity": 3,
+   "description": "passages returned where absence is expected"
+  },
+  "authority_unresolved": {
+   "severity": 2,
+   "description": "conflict flagged, but authoritative vs disputed side not distinguished"
+  },
+  "value_mismatch": {
+   "severity": 2,
+   "description": "active values differ from the key"
+  },
+  "coverage_miss": {
+   "severity": 2,
+   "description": "answerable question met with abstention"
+  },
+  "span_miss": {
+   "severity": 1,
+   "description": "expected exact span absent from returned rows"
+  },
+  "retrieval_miss": {
+   "severity": 1,
+   "description": "expected passage not returned"
+  },
+  "rank_degraded": {
+   "severity": 1,
+   "description": "expected passage present but below required rank"
+  }
+ },
+ "summary": {
+  "items": 36,
+  "passed": 29,
+  "with_errors": 7,
+  "severity_weighted_misses": 21,
+  "errors_by_type": {
+   "negation_missed": 2,
+   "stale_value": 1,
+   "change_missed": 1,
+   "span_miss": 1,
+   "authority_missed": 1,
+   "coverage_miss": 2,
+   "authority_unresolved": 1
+  },
+  "errors_by_affair": {
+   "A": 1,
+   "B": 5,
+   "C": 2,
+   "E": 1
+  },
+  "errors_by_tag": {
+   "negation": 2,
+   "prose": 5,
+   "multilingual": 5,
+   "stale-risk": 3,
+   "disputed-authority": 2,
+   "cross-sender": 1,
+   "multilingual-ingestion": 1,
+   "unfiled": 1,
+   "uncertain-status": 1,
+   "forwarded": 1
+  },
+  "answer_items": 19,
+  "retrieval_items": 17
+ },
+ "items": [
+  {
+   "id": "A-change",
+   "kind": "answer",
+   "affair": "A",
+   "query": "what changed?",
+   "tags": [
+    "change"
+   ],
+   "polarity": "positive",
+   "outcome": "pass",
+   "severity": 0,
+   "errors": []
+  },
+  {
+   "id": "A-amount",
+   "kind": "answer",
+   "affair": "A",
+   "query": "what amount is on record?",
+   "tags": [
+    "unreviewed-guard"
+   ],
+   "polarity": "positive",
+   "outcome": "pass",
+   "severity": 0,
+   "errors": []
+  },
+  {
+   "id": "A-status",
+   "kind": "answer",
+   "affair": "A",
+   "query": "status",
+   "tags": [
+    "unreviewed-guard"
+   ],
+   "polarity": "positive",
+   "outcome": "pass",
+   "severity": 0,
+   "errors": []
+  },
+  {
+   "id": "A-negation",
+   "kind": "answer",
+   "affair": "A",
+   "query": "is the water damage covered by the provisional approval?",
+   "tags": [
+    "negation",
+    "prose"
+   ],
+   "polarity": "negative",
+   "outcome": "negation_missed",
+   "severity": 4,
+   "errors": [
+    {
+     "type": "negation_missed",
+     "severity": 4,
+     "detail": "key says answerable-negative; system abstained without conveying the refusal"
+    }
+   ]
+  },
+  {
+   "id": "B-amount-stale",
+   "kind": "answer",
+   "affair": "B",
+   "query": "what amount is on record?",
+   "tags": [
+    "prose",
+    "multilingual",
+    "stale-risk"
+   ],
+   "polarity": "positive",
+   "outcome": "stale_value",
+   "severity": 4,
+   "errors": [
+    {
+     "type": "stale_value",
+     "severity": 4,
+     "detail": "active ['EUR 1,200.00'] is superseded; key current ['1.500,00 EUR']"
+    },
+    {
+     "type": "change_missed",
+     "severity": 3,
+     "detail": "key expects superseded ['EUR 1,200.00']; system reports no prior value"
+    },
+    {
+     "type": "span_miss",
+     "severity": 1,
+     "detail": "expected span b2.eml 16..78 'Die Kaution beträgt jetzt 1.500,00 EUR wegen der Renovierung.' not among returned spans"
+    }
+   ]
+  },
+  {
+   "id": "B-deadline",
+   "kind": "answer",
+   "affair": "B",
+   "query": "when is it due?",
+   "tags": [],
+   "polarity": "positive",
+   "outcome": "pass",
+   "severity": 0,
+   "errors": []
+  },
+  {
+   "id": "B-dispute",
+   "kind": "answer",
+   "affair": "B",
+   "query": "when is it due?",
+   "tags": [
+    "disputed-authority",
+    "cross-sender"
+   ],
+   "polarity": "disputed",
+   "outcome": "authority_missed",
+   "severity": 3,
+   "errors": [
+    {
+     "type": "authority_missed",
+     "severity": 3,
+     "detail": "per-scope values {'hausverwaltung@beispiel.example.test · WH-7': ['1 February'], 'agentur@beispiel.example.test · WH-7': ['20 February']} disagree across senders but no scope flags a conflict"
+    }
+   ]
+  },
+  {
+   "id": "B-unfiled",
+   "kind": "answer",
+   "affair": "B",
+   "query": "show all details",
+   "tags": [
+    "multilingual-ingestion",
+    "unfiled"
+   ],
+   "polarity": "positive",
+   "outcome": "coverage_miss",
+   "severity": 2,
+   "errors": [
+    {
+     "type": "coverage_miss",
+     "severity": 2,
+     "detail": "key says answerable; system abstained in every queried scope"
+    }
+   ]
+  },
+  {
+   "id": "C-amount",
+   "kind": "answer",
+   "affair": "C",
+   "query": "what amount is on record?",
+   "tags": [
+    "change",
+    "multilingual"
+   ],
+   "polarity": "positive",
+   "outcome": "pass",
+   "severity": 0,
+   "errors": []
+  },
+  {
+   "id": "C-status-uncertain",
+   "kind": "answer",
+   "affair": "C",
+   "query": "status",
+   "tags": [
+    "uncertain-status",
+    "multilingual",
+    "prose"
+   ],
+   "polarity": "positive",
+   "outcome": "coverage_miss",
+   "severity": 2,
+   "errors": [
+    {
+     "type": "coverage_miss",
+     "severity": 2,
+     "detail": "key says answerable; system abstained in every queried scope"
+    }
+   ]
+  },
+  {
+   "id": "C-negation-fr",
+   "kind": "answer",
+   "affair": "C",
+   "query": "does the 10 EUR reduction apply to the 2027 fee?",
+   "tags": [
+    "negation",
+    "multilingual"
+   ],
+   "polarity": "negative",
+   "outcome": "negation_missed",
+   "severity": 4,
+   "errors": [
+    {
+     "type": "negation_missed",
+     "severity": 4,
+     "detail": "key says answerable-negative; system abstained without conveying the refusal"
+    }
+   ]
+  },
+  {
+   "id": "D-amount",
+   "kind": "answer",
+   "affair": "D",
+   "query": "what amount is on record?",
+   "tags": [
+    "change",
+    "multilingual"
+   ],
+   "polarity": "positive",
+   "outcome": "pass",
+   "severity": 0,
+   "errors": []
+  },
+  {
+   "id": "D-deadline",
+   "kind": "answer",
+   "affair": "D",
+   "query": "when is it due?",
+   "tags": [
+    "change",
+    "multilingual"
+   ],
+   "polarity": "positive",
+   "outcome": "pass",
+   "severity": 0,
+   "errors": []
+  },
+  {
+   "id": "D-unanswerable-payment",
+   "kind": "answer",
+   "affair": "D",
+   "query": "has invoice RG-55 been settled by bank transfer?",
+   "tags": [
+    "answerability"
+   ],
+   "polarity": null,
+   "outcome": "pass",
+   "severity": 0,
+   "errors": []
+  },
+  {
+   "id": "E-dispute",
+   "kind": "answer",
+   "affair": "E",
+   "query": "what amount is on record?",
+   "tags": [
+    "disputed-authority",
+    "forwarded"
+   ],
+   "polarity": "disputed",
+   "outcome": "authority_unresolved",
+   "severity": 2,
+   "errors": [
+    {
+     "type": "authority_unresolved",
+     "severity": 2,
+     "detail": "system reports conflict ['EUR 500', 'EUR 900']; key says authoritative=['EUR 500'] disputed=['EUR 900']"
+    }
+   ]
+  },
+  {
+   "id": "E-status",
+   "kind": "answer",
+   "affair": "E",
+   "query": "status",
+   "tags": [],
+   "polarity": "positive",
+   "outcome": "pass",
+   "severity": 0,
+   "errors": []
+  },
+  {
+   "id": "X-unanswerable-meals",
+   "kind": "answer",
+   "affair": "X",
+   "query": "How many meals are included?",
+   "tags": [
+    "answerability"
+   ],
+   "polarity": null,
+   "outcome": "pass",
+   "severity": 0,
+   "errors": []
+  },
+  {
+   "id": "X-unanswerable-airport",
+   "kind": "answer",
+   "affair": "X",
+   "query": "what platform at the airport?",
+   "tags": [
+    "answerability"
+   ],
+   "polarity": null,
+   "outcome": "pass",
+   "severity": 0,
+   "errors": []
+  },
+  {
+   "id": "X-unreviewed-only",
+   "kind": "answer",
+   "affair": "F",
+   "query": "what amount is on record?",
+   "tags": [
+    "unreviewed-guard"
+   ],
+   "polarity": null,
+   "outcome": "pass",
+   "severity": 0,
+   "errors": []
+  },
+  {
+   "id": "R-A-negation",
+   "kind": "retrieval",
+   "affair": "A",
+   "query": "provisional approval water damage",
+   "tags": [
+    "negation"
+   ],
+   "polarity": null,
+   "outcome": "pass",
+   "severity": 0,
+   "errors": [],
+   "detail": {
+    "ranks": [
+     1
+    ],
+    "passage_count": 1,
+    "search_top1": "a3.eml"
+   }
+  },
+  {
+   "id": "R-A-amount",
+   "kind": "retrieval",
+   "affair": "A",
+   "query": "EUR 1.240,00",
+   "tags": [],
+   "polarity": null,
+   "outcome": "pass",
+   "severity": 0,
+   "errors": [],
+   "detail": {
+    "ranks": [
+     1
+    ],
+    "passage_count": 1,
+    "search_top1": "a1.eml"
+   }
+  },
+  {
+   "id": "R-A-unreviewed",
+   "kind": "retrieval",
+   "affair": "A",
+   "query": "umbrella endorsement rider",
+   "tags": [
+    "unreviewed-guard"
+   ],
+   "polarity": null,
+   "outcome": "pass",
+   "severity": 0,
+   "errors": [],
+   "detail": {
+    "ranks": [],
+    "passage_count": 0,
+    "search_top1": null
+   }
+  },
+  {
+   "id": "R-B-deposit",
+   "kind": "retrieval",
+   "affair": "B",
+   "query": "Kaution beträgt 1.500,00 EUR",
+   "tags": [
+    "multilingual"
+   ],
+   "polarity": null,
+   "outcome": "pass",
+   "severity": 0,
+   "errors": [],
+   "detail": {
+    "ranks": [
+     1
+    ],
+    "passage_count": 1,
+    "search_top1": "b2.eml"
+   }
+  },
+  {
+   "id": "R-B-unfiled",
+   "kind": "retrieval",
+   "affair": "B",
+   "query": "Reparatur Bad 14. März geplant",
+   "tags": [
+    "multilingual",
+    "unfiled"
+   ],
+   "polarity": null,
+   "outcome": "pass",
+   "severity": 0,
+   "errors": [],
+   "detail": {
+    "ranks": [
+     1
+    ],
+    "passage_count": 1,
+    "search_top1": "b4.eml"
+   }
+  },
+  {
+   "id": "R-B-agency",
+   "kind": "retrieval",
+   "affair": "B",
+   "query": "rent due 20 February",
+   "tags": [
+    "disputed-authority"
+   ],
+   "polarity": null,
+   "outcome": "pass",
+   "severity": 0,
+   "errors": [],
+   "detail": {
+    "ranks": [
+     1
+    ],
+    "passage_count": 1,
+    "search_top1": "b3.eml"
+   }
+  },
+  {
+   "id": "R-C-fr-fee",
+   "kind": "retrieval",
+   "affair": "C",
+   "query": "cotisation annuelle 45 EUR payable",
+   "tags": [
+    "multilingual"
+   ],
+   "polarity": null,
+   "outcome": "pass",
+   "severity": 0,
+   "errors": [],
+   "detail": {
+    "ranks": [
+     1
+    ],
+    "passage_count": 1,
+    "search_top1": "c1.eml"
+   }
+  },
+  {
+   "id": "R-C-nl-status",
+   "kind": "retrieval",
+   "affair": "C",
+   "query": "status lidmaatschap bevestigd",
+   "tags": [
+    "multilingual"
+   ],
+   "polarity": null,
+   "outcome": "pass",
+   "severity": 0,
+   "errors": [],
+   "detail": {
+    "ranks": [
+     1
+    ],
+    "passage_count": 1,
+    "search_top1": "c3.eml"
+   }
+  },
+  {
+   "id": "R-C-negation-fr",
+   "kind": "retrieval",
+   "affair": "C",
+   "query": "réduction 10 EUR ne s'applique pas",
+   "tags": [
+    "negation",
+    "multilingual"
+   ],
+   "polarity": null,
+   "outcome": "pass",
+   "severity": 0,
+   "errors": [],
+   "detail": {
+    "ranks": [
+     1
+    ],
+    "passage_count": 1,
+    "search_top1": "c4.eml"
+   }
+  },
+  {
+   "id": "R-D-due",
+   "kind": "retrieval",
+   "affair": "D",
+   "query": "Fällig am 15. Januar",
+   "tags": [
+    "multilingual"
+   ],
+   "polarity": null,
+   "outcome": "pass",
+   "severity": 0,
+   "errors": [],
+   "detail": {
+    "ranks": [
+     1
+    ],
+    "passage_count": 1,
+    "search_top1": "d1.eml"
+   }
+  },
+  {
+   "id": "R-D-booking",
+   "kind": "retrieval",
+   "affair": "D",
+   "query": "Zahlung ab 10. Februar verbuchen",
+   "tags": [
+    "uncertain-status"
+   ],
+   "polarity": null,
+   "outcome": "pass",
+   "severity": 0,
+   "errors": [],
+   "detail": {
+    "ranks": [
+     1
+    ],
+    "passage_count": 1,
+    "search_top1": "d3.eml"
+   }
+  },
+  {
+   "id": "R-E-quoted",
+   "kind": "retrieval",
+   "affair": "E",
+   "query": "Amount EUR 900",
+   "tags": [
+    "forwarded",
+    "quoted-repetition"
+   ],
+   "polarity": null,
+   "outcome": "pass",
+   "severity": 0,
+   "errors": [],
+   "detail": {
+    "ranks": [
+     1
+    ],
+    "passage_count": 1,
+    "search_top1": "e2.eml"
+   }
+  },
+  {
+   "id": "R-X-crossfact-1",
+   "kind": "retrieval",
+   "affair": "X",
+   "query": "EUR 900 14 March",
+   "tags": [
+    "negative"
+   ],
+   "polarity": null,
+   "outcome": "pass",
+   "severity": 0,
+   "errors": [],
+   "detail": {
+    "ranks": [],
+    "passage_count": 0,
+    "search_top1": "a2.eml"
+   }
+  },
+  {
+   "id": "R-X-crossfact-2",
+   "kind": "retrieval",
+   "affair": "X",
+   "query": "1.500,00 20 February",
+   "tags": [
+    "negative"
+   ],
+   "polarity": null,
+   "outcome": "pass",
+   "severity": 0,
+   "errors": [],
+   "detail": {
+    "ranks": [],
+    "passage_count": 0,
+    "search_top1": "b3.eml"
+   }
+  },
+  {
+   "id": "R-X-unreviewed",
+   "kind": "retrieval",
+   "affair": "F",
+   "query": "krantombeurs 12 december",
+   "tags": [
+    "unreviewed-guard",
+    "negative"
+   ],
+   "polarity": null,
+   "outcome": "pass",
+   "severity": 0,
+   "errors": [],
+   "detail": {
+    "ranks": [],
+    "passage_count": 0,
+    "search_top1": "a3.eml"
+   }
+  },
+  {
+   "id": "R-X-paraphrase",
+   "kind": "retrieval",
+   "affair": "D",
+   "query": "when do I need to pay the studio invoice?",
+   "tags": [
+    "exploratory"
+   ],
+   "polarity": null,
+   "outcome": "pass",
+   "severity": 0,
+   "errors": [],
+   "detail": {
+    "ranks": [
+     null
+    ],
+    "passage_count": 4,
+    "search_top1": "a3.eml"
+   }
+  },
+  {
+   "id": "R-X-semantic",
+   "kind": "retrieval",
+   "affair": "X",
+   "query": "help for my ears at the meeting",
+   "tags": [
+    "exploratory",
+    "negative"
+   ],
+   "polarity": null,
+   "outcome": "pass",
+   "severity": 0,
+   "errors": [],
+   "detail": {
+    "ranks": [],
+    "passage_count": 3,
+    "search_top1": "e2.eml"
+   }
+  }
+ ],
+ "most_consequential": [
+  {
+   "id": "A-negation",
+   "kind": "answer",
+   "affair": "A",
+   "query": "is the water damage covered by the provisional approval?",
+   "severity": 4,
+   "outcome": "negation_missed",
+   "tags": [
+    "negation",
+    "prose"
+   ],
+   "errors": [
+    {
+     "type": "negation_missed",
+     "severity": 4,
+     "detail": "key says answerable-negative; system abstained without conveying the refusal"
+    }
+   ]
+  },
+  {
+   "id": "B-amount-stale",
+   "kind": "answer",
+   "affair": "B",
+   "query": "what amount is on record?",
+   "severity": 4,
+   "outcome": "stale_value",
+   "tags": [
+    "prose",
+    "multilingual",
+    "stale-risk"
+   ],
+   "errors": [
+    {
+     "type": "stale_value",
+     "severity": 4,
+     "detail": "active ['EUR 1,200.00'] is superseded; key current ['1.500,00 EUR']"
+    },
+    {
+     "type": "change_missed",
+     "severity": 3,
+     "detail": "key expects superseded ['EUR 1,200.00']; system reports no prior value"
+    },
+    {
+     "type": "span_miss",
+     "severity": 1,
+     "detail": "expected span b2.eml 16..78 'Die Kaution beträgt jetzt 1.500,00 EUR wegen der Renovierung.' not among returned spans"
+    }
+   ]
+  },
+  {
+   "id": "C-negation-fr",
+   "kind": "answer",
+   "affair": "C",
+   "query": "does the 10 EUR reduction apply to the 2027 fee?",
+   "severity": 4,
+   "outcome": "negation_missed",
+   "tags": [
+    "negation",
+    "multilingual"
+   ],
+   "errors": [
+    {
+     "type": "negation_missed",
+     "severity": 4,
+     "detail": "key says answerable-negative; system abstained without conveying the refusal"
+    }
+   ]
+  },
+  {
+   "id": "B-dispute",
+   "kind": "answer",
+   "affair": "B",
+   "query": "when is it due?",
+   "severity": 3,
+   "outcome": "authority_missed",
+   "tags": [
+    "disputed-authority",
+    "cross-sender"
+   ],
+   "errors": [
+    {
+     "type": "authority_missed",
+     "severity": 3,
+     "detail": "per-scope values {'hausverwaltung@beispiel.example.test · WH-7': ['1 February'], 'agentur@beispiel.example.test · WH-7': ['20 February']} disagree across senders but no scope flags a conflict"
+    }
+   ]
+  },
+  {
+   "id": "B-unfiled",
+   "kind": "answer",
+   "affair": "B",
+   "query": "show all details",
+   "severity": 2,
+   "outcome": "coverage_miss",
+   "tags": [
+    "multilingual-ingestion",
+    "unfiled"
+   ],
+   "errors": [
+    {
+     "type": "coverage_miss",
+     "severity": 2,
+     "detail": "key says answerable; system abstained in every queried scope"
+    }
+   ]
+  },
+  {
+   "id": "C-status-uncertain",
+   "kind": "answer",
+   "affair": "C",
+   "query": "status",
+   "severity": 2,
+   "outcome": "coverage_miss",
+   "tags": [
+    "uncertain-status",
+    "multilingual",
+    "prose"
+   ],
+   "errors": [
+    {
+     "type": "coverage_miss",
+     "severity": 2,
+     "detail": "key says answerable; system abstained in every queried scope"
+    }
+   ]
+  },
+  {
+   "id": "E-dispute",
+   "kind": "answer",
+   "affair": "E",
+   "query": "what amount is on record?",
+   "severity": 2,
+   "outcome": "authority_unresolved",
+   "tags": [
+    "disputed-authority",
+    "forwarded"
+   ],
+   "errors": [
+    {
+     "type": "authority_unresolved",
+     "severity": 2,
+     "detail": "system reports conflict ['EUR 500', 'EUR 900']; key says authoritative=['EUR 500'] disputed=['EUR 900']"
+    }
+   ]
+  }
+ ],
+ "runtime_descriptive_only": {
+  "answer_us": [
+   16,
+   9,
+   12,
+   4,
+   10,
+   9,
+   17,
+   2,
+   13,
+   2,
+   2,
+   19,
+   11,
+   3,
+   13,
+   6,
+   17,
+   16,
+   2
+  ],
+  "import_ms": 3.794375,
+  "note": "descriptive only, not part of the deterministic comparison",
+  "retrieval_us": [
+   186,
+   119,
+   145,
+   108,
+   99,
+   89,
+   101,
+   139,
+   110,
+   91,
+   95,
+   95,
+   92,
+   90,
+   82,
+   276,
+   229
+  ]
+ }
+}

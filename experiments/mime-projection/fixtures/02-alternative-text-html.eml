@@ -1,0 +1,29 @@
+From: City Line <booking@example.invalid>
+To: Robin <robin@example.invalid>
+Date: Wed, 03 Dec 2026 11:00:00 +0100
+Message-ID: <alt@example.invalid>
+Subject: City line receipt
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="alt-boundary-1"
+
+--alt-boundary-1
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+Your booking reference is AL-7788.
+Your revised departure is 11:20 CET.
+Please board at platform 2.
+--alt-boundary-1
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+<html><head><style>.x{display:none}</style>
+<script>var altScript = "ALT_SCRIPT_MARKER_c41d";</script></head>
+<body>
+<div style="display:none">ALT_PREHEADER_MARKER_1b0f marketing blurb</div>
+<p>Your booking reference is AL-7788.</p>
+<p>Your revised departure is 11:20 CET.</p>
+<p>Please board at platform 2.</p>
+<p>Upgrade your cabin today! ALT_MARKETING_MARKER_66aa</p>
+</body></html>
+--alt-boundary-1--

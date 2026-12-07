@@ -1,0 +1,19 @@
+From: City Library <loans@example.test>
+To: Robin <robin@example.test>
+Date: Wed, 02 Dec 2026 09:00:00 +0100
+Message-ID: <library@example.test>
+Subject: Your winter reading loan
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+Hello Robin,
+
+Your reading room loan has been extended.
+
+Reference: LIB-09
+File: The library loan
+Deadline: 19 December
+Status: Renewed
+
+City Library

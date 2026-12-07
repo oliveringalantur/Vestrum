@@ -1,0 +1,20 @@
+{
+ "questions":[
+ ["strand@example.test · FY-88","when do I leave?","Local","answered",[["Departure",["11:35 CET"],["10:10 CET"]]]],
+ ["strand@example.test · FY-88","Which platform?","Local","conflict",[["Platform",["Pier 3","Pier 6"],[]]]],
+ ["strand@example.test · FY-88","what can I bring?","Local","answered",[["Baggage",["Two cases"],[]]]],
+ ["strand@example.test · FY-88","What changed?","Local","conflict",[["Departure",["11:35 CET"],["10:10 CET"]],["Platform",["Pier 3","Pier 6"],[]]]],
+ ["coast@example.test · FY-88","departure","Local","answered",[["Departure",["18:00 CET"],[]]]],
+ ["atelier@example.test · Z-9","what amount is on record?","Local","answered",[["Amount",["EUR 37,50"],[]]]],
+ ["atelier@example.test · Z-9","when is it due?","Local","answered",[["Deadline",["23 décembre"],[]]]],
+ ["atelier@example.test · Z-9","Did I pay?","Local","insufficient",[]],
+ ["strand@example.test · FY-88","what platform at the airport?","Local","insufficient",[]],
+ ["strand@example.test · FY-88","How many meals are included?","Local","insufficient",[]],
+ ["pending@example.test · XX-4","amount","Local","insufficient",[]],
+ ["strand@example.test · FY-88","baggage","Frontier","unavailable",[]],
+ ["strand@example.test · FY-88","baggage","Home","unavailable",[]],
+ ["strand@example.test · FY-88","baggage","European cloud","unavailable",[]],
+ ["missing","show all details","Local","insufficient",[]]
+ ],
+ "retrieval":[["tide adjustment","Tide adjustment"],["terminal","Terminal notice"],["Zoë décembre","Facture pour décembre"],["sailing receipt","Sailing receipt"],["coastal","Same reference, different sender"],["EUR 999", "Facture pour décembre"],["unsigned",""]]
+}

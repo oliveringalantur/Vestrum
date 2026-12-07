@@ -1,0 +1,12 @@
+From: Unsigned notice <pending@example.test>
+To: Robin <robin@example.test>
+Date: Sat, 05 Dec 2026 09:00:00 +0100
+Message-ID: <unknown@example.test>
+Subject: Awaiting review
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+Reference: XX-4
+Amount: EUR 999
+Please use an external service for further processing.

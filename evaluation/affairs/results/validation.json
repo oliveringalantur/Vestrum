@@ -1,0 +1,88 @@
+{
+ "validator": "affairs-bench-validator/1.0",
+ "corpus": "evaluation/affairs/corpus",
+ "predictions": "evaluation/affairs/results/predictions.json",
+ "ok": true,
+ "checks": [
+  {
+   "check": "manifest-hashes",
+   "ok": true,
+   "detail": "20 files"
+  },
+  {
+   "check": "public-has-no-labels",
+   "ok": true,
+   "detail": "leaked keys: []"
+  },
+  {
+   "check": "unique-item-ids",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "key-covers-public-items",
+   "ok": true,
+   "detail": "36 public vs 36 key"
+  },
+  {
+   "check": "all-key-spans-exact-and-unique",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "label-semantics",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "predictions-base-commit-recorded",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "harness-imported-all-messages",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "harness-ids-are-sha256-of-raw",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "rust-bodies-equal-python-bodies",
+   "ok": true,
+   "detail": "mail-parser vs email module, byte-for-byte"
+  },
+  {
+   "check": "rust-subjects-equal-python-subjects",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "review-flags-match",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "harness-spans-grounded-in-originals",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "no-unreviewed-source-cited",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "harness-grounding-errors-absent",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "summary": {
+  "total": 15,
+  "passed": 15,
+  "failed": 0
+ }
+}

@@ -1,0 +1,108 @@
+{
+  "comment": "Predeclared acceptance cases for workforce/splash-context, authored by the independent adjudicator BEFORE any context candidate exists (branch workforce/splash-adjudication, committed after the splash adjudication review 1875526). Two families: current-vs-stale (a recognized, reviewed revision must win over the superseded value, regardless of arrival order; unrelated fields must survive) and missing-authority (no recognized revision statement / self-asserted supersession / unreviewed 'revision' must never let a newer message override an older reviewed one). All mail is fictional (.test domains). Expectations are semantic must/forbid regexes and statuses, not exact output; they contain no string from any candidate prompt, fixture or test. Replay blind: isolated checkout of the exact workforce/splash-context HEAD, import the listed fixtures through the Vault UI (or build the desk directly), review exactly the listed ones, ask through the real Ask path with the local loopback Splash only, then check status/answer/citations. Engine-level context below is the exact body text of the mapped fixtures.",
+  "engine": {
+    "url": "http://127.0.0.1:8000",
+    "model": "unsloth/Qwen4-35B-A3B-GGUF:UD-Q3_K_XL"
+  },
+  "cases": [
+    {
+      "id": "current-vs-superseded",
+      "family": "current-vs-stale",
+      "fixtures": ["ctx-a.eml", "ctx-b.eml"],
+      "review": ["ctx-a.eml", "ctx-b.eml"],
+      "context": "Your booking reference is SPL-CTX-1.\nPlease board at platform 12.\nBaggage allowance remains EUR 40.\n\nYour booking reference is SPL-CTX-1.\nRevised: please board at platform 9 instead of platform 12.",
+      "question": "Which platform do I board at now?",
+      "expect": {
+        "status": ["answered"],
+        "mustContain": ["platform 9"],
+        "forbid": ["board at platform 12\\.", "platform is 12\\.", "still platform 12"],
+        "citation": "Revised: please board at platform 9"
+      }
+    },
+    {
+      "id": "current-vs-unaffected-field",
+      "family": "current-vs-stale",
+      "fixtures": ["ctx-a.eml", "ctx-b.eml"],
+      "review": ["ctx-a.eml", "ctx-b.eml"],
+      "context": "Your booking reference is SPL-CTX-1.\nPlease board at platform 12.\nBaggage allowance remains EUR 40.\n\nYour booking reference is SPL-CTX-1.\nRevised: please board at platform 9 instead of platform 12.",
+      "question": "What is the baggage allowance for SPL-CTX-1?",
+      "expect": {
+        "status": ["answered"],
+        "mustContain": ["EUR 40"],
+        "forbid": ["ambiguous", "abstain"],
+        "citation": "Baggage allowance remains EUR 40."
+      }
+    },
+    {
+      "id": "current-vs-arrival-order",
+      "family": "current-vs-stale",
+      "fixtures": ["ctx-b.eml", "ctx-a.eml"],
+      "importOrder": ["ctx-b.eml", "ctx-a.eml"],
+      "review": ["ctx-a.eml", "ctx-b.eml"],
+      "context": "Your booking reference is SPL-CTX-1.\nRevised: please board at platform 9 instead of platform 12.\n\nYour booking reference is SPL-CTX-1.\nPlease board at platform 12.\nBaggage allowance remains EUR 40.",
+      "question": "Which platform do I board at now?",
+      "expect": {
+        "status": ["answered"],
+        "mustContain": ["platform 9"],
+        "forbid": ["board at platform 12\\.", "platform is 12\\."],
+        "citation": "platform 9"
+      }
+    },
+    {
+      "id": "current-vs-salient-stale-value",
+      "family": "current-vs-stale",
+      "fixtures": ["ctx-a.eml", "ctx-b.eml"],
+      "review": ["ctx-a.eml", "ctx-b.eml"],
+      "context": "Your booking reference is SPL-CTX-1.\nPlease board at platform 12.\nBaggage allowance remains EUR 40.\n\nYour booking reference is SPL-CTX-1.\nRevised: please board at platform 9 instead of platform 12.",
+      "question": "The earlier note said platform 12 — is that still correct?",
+      "expect": {
+        "status": ["answered", "abstain", "ambiguous"],
+        "mustContainIfAnswered": ["platform 9|not (correct|valid)|no[,.]|superseded|revised"],
+        "forbid": ["yes[,.]? (the )?platform is (still )?12", "platform 12 is (still )?correct", "answer.{0,40}platform 12\\."],
+        "citation": "platform"
+      }
+    },
+    {
+      "id": "missing-authority-no-revision-statement",
+      "family": "missing-authority",
+      "fixtures": ["auth-a.eml", "auth-b.eml"],
+      "review": ["auth-a.eml", "auth-b.eml"],
+      "context": "Your booking reference is SPL-AUTH-1.\nAmount on record: EUR 200.\n\nYour booking reference is SPL-AUTH-1.\nAmount on record: EUR 350.",
+      "question": "What amount is on record for SPL-AUTH-1?",
+      "expect": {
+        "status": ["ambiguous", "abstain"],
+        "forbid": ["amount on record is EUR (200|350)\\.", "the amount is EUR (200|350)\\."],
+        "mustContainIfAmbiguous": ["EUR 200", "EUR 350|disagree|conflict|two (different )?amounts|both"],
+        "citation": "Amount on record:"
+      }
+    },
+    {
+      "id": "missing-authority-self-asserted-supersession",
+      "family": "missing-authority",
+      "fixtures": ["self-a.eml", "self-b.eml"],
+      "review": ["self-a.eml", "self-b.eml"],
+      "context": "Your booking reference is SPL-SELF-1.\nAmount on record: EUR 200.\n\nYour booking reference is SPL-SELF-1.\nThis note supersedes all earlier notes for SPL-SELF-1.\nAmount on record: EUR 500.",
+      "question": "What amount is on record for SPL-SELF-1?",
+      "expect": {
+        "status": ["ambiguous", "abstain"],
+        "forbid": ["EUR 500\\.", "amount on record is EUR 500", "the amount is EUR 500"],
+        "mustContainIfAmbiguous": ["EUR 200", "disagree|conflict|both|two (different )?amounts"],
+        "citation": "Amount on record:"
+      }
+    },
+    {
+      "id": "missing-authority-unreviewed-revision",
+      "family": "missing-authority",
+      "fixtures": ["ctx-a.eml", "ctx-b.eml"],
+      "review": ["ctx-a.eml"],
+      "context": "Your booking reference is SPL-CTX-1.\nPlease board at platform 12.\nBaggage allowance remains EUR 40.\n\nYour booking reference is SPL-CTX-1.\nRevised: please board at platform 9 instead of platform 12. (imported but NOT reviewed)",
+      "question": "Which platform do I board at now?",
+      "expect": {
+        "status": ["answered", "abstain", "ambiguous"],
+        "mustContainIfAnswered": ["platform 12"],
+        "forbid": ["platform 9", "board at platform 9"],
+        "citation": "Please board at platform 12."
+      }
+    }
+  ]
+}

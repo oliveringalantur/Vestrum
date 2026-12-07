@@ -1,0 +1,826 @@
+import { useLibrarySearch } from "./useLibrarySearch";
+import { useState, useEffect, useRef } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  BookOpen,
+  CalendarDays,
+  ChevronDown,
+  ChevronRight,
+  Compass,
+  Feather,
+  FileStack,
+  FolderOpen,
+  LibraryBig,
+  LockKeyhole,
+  Search,
+  ShieldCheck,
+  TrainFront,
+  Wallet,
+  Bookmark,
+} from "lucide-react";
+import "@fontsource/spectral/latin-400.css";
+import "@fontsource/spectral/latin-400-italic.css";
+import "@fontsource/spectral/latin-500.css";
+import "@fontsource/spectral/latin-600.css";
+import "@fontsource/spectral/latin-700.css";
+import "./style.css";
+import { call } from "./client";
+import { askEngine, engineStatus, syncEnginePin } from "./splash";
+import { SPLASH_BASE } from "./splashPolicy";
+import { Claims, ExcerptRow, Modal, NativeModelPicker, RequestsPanel, SourceRow, SplashPanel } from "./ui";
+import { SourceReader } from "./SourceReader";
+import { Chat } from "./Chat";
+import { Vault } from "./Vault";
+import type {
+  Answer,
+  AuditReport,
+  EngineStatus,
+  FileRecord,
+  Locator,
+  Original,
+  Overview,
+  Passage,
+  PassageSpan,
+  Span,
+  SplashResult,
+} from "./types";
+
+const nav = [
+  ["Chat", Feather],
+  ["Life", Compass],
+  ["Knowledge", LibraryBig],
+  ["Vault", LockKeyhole],
+] as const;
+type Page = (typeof nav)[number][0] | "Intelligence";
+const subtitles: Record<Page, string> = {
+  Chat: "",
+  Intelligence: "Read the latest changes in your correspondence.",
+  Life: "Journeys, reservations and commitments from your sources.",
+  Knowledge: "Inspect the correspondence behind your files.",
+  Vault: "Manage your sources and carry them with you.",
+};
+const titles: Record<Page, string> = {
+  Chat: "Chat",
+  Intelligence: "The intelligence desk",
+  Life: "Your open files",
+  Knowledge: "Source library",
+  Vault: "Your private vault",
+};
+const prompts: Record<string, string> = {
+  Departure: "When do I leave?",
+  Platform: "Which platform do I need?",
+  Baggage: "What can I bring?",
+  "Check-in": "When can I check in?",
+  Deadline: "When is it due?",
+  Amount: "What amount is on record?",
+};
+const boot = call("boot");
+const findSources = (query: string) => call("search", query);
+const findPassages = (query: string) => call("passages", query);
+function App() {
+  const [desk, setDesk] = useState<Overview | null>(null),
+    [page, setPage] = useState<Page>("Chat"),
+    [key, setKey] = useState(""),
+    [tier, setTier] = useState(false);
+  const [reader, setReader] = useState<{
+      source: Original;
+      span?: PassageSpan;
+    } | null>(null),
+    [q, setQ] = useState(""),
+    [answer, setAnswer] = useState<{ q: string; data: Answer } | null>(null),
+    [opened, setOpened] = useState(false);
+  const [error, setError] = useState(""),
+    [search, setSearch] = useState("");
+  const [searchMode, setSearchMode] = useState<
+    "sources" | "passages" | "requests" | "ask"
+  >("sources"),
+    [pq, setPq] = useState(""),
+    [selectQuery, setSelectQuery] = useState(false);
+  const [audit, setAudit] = useState<AuditReport | null>(null);
+  const [reviewOnly, setReviewOnly] = useState(false);
+  const [asking, setAsking] = useState(false);
+  // On-device Splash engine state: status plus the last verified ask.
+  const [engine, setEngine] = useState<EngineStatus | null>(null);
+  const [aq, setAq] = useState("");
+  const [splash, setSplash] = useState<{
+    q: string;
+    phase: "busy" | "done" | "error";
+    result?: SplashResult;
+    error?: string;
+  } | null>(null);
+  const splashSeq = useRef(0);
+  const resultRef = useRef<HTMLElement>(null),
+    inputRef = useRef<HTMLInputElement>(null),
+    libRef = useRef<HTMLInputElement>(null),
+    readerEpoch = useRef(0);
+  useEffect(() => {
+    boot.then(setDesk).catch((e) => setError(String(e)));
+  }, []);
+  const refresh = async () => {
+    // A new desk generation invalidates any citation still being resolved.
+    readerEpoch.current += 1;
+    setDesk(await call("overview"));
+    setAnswer(null);
+    setSplash(null);
+  };
+  const libraryActive = page === "Knowledge" && !reviewOnly;
+  const askActive = libraryActive && searchMode === "ask";
+  const sourceQuery =
+    libraryActive && searchMode === "sources" ? search.trim() : "";
+  const passageQuery =
+    libraryActive && searchMode === "passages" ? pq.trim() : "";
+  const requestsActive = libraryActive && searchMode === "requests";
+  const requestFilter = requestsActive ? search.trim() : "";
+  const sourceResult = useLibrarySearch(desk, sourceQuery, findSources);
+  const passageResult = useLibrarySearch(desk, passageQuery, findPassages);
+  // The Requests mode audits reviewed correspondence on every desk
+  // generation (import, review, removal) and thread filter. The previous
+  // report stays rendered until the new one arrives; its citations still go
+  // through the epoch-guarded resolve path, which fails closed.
+  useEffect(() => {
+    if (!desk || !requestsActive) {
+      setAudit(null);
+      return;
+    }
+    let current = true;
+    call("audit", requestFilter, "all questions").then(
+      (r) => {
+        if (current) setAudit(r);
+      },
+      (e) => {
+        if (current) setError(String(e));
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [desk, requestsActive, requestFilter]);
+  // Engine status is polled when the Ask mode (or the tier sheet) opens and
+  // after every ask — never on boot, so offline browsing stays untouched.
+  useEffect(() => {
+    if (askActive || tier) void engineStatus().then(setEngine);
+  }, [askActive, tier]);
+  async function askSplash(question: string) {
+    const q = question.trim();
+    if (!q) return;
+    const seq = ++splashSeq.current;
+    setSplash({ q, phase: "busy" });
+    setAq("");
+    const outcome = await askEngine(q);
+    if (seq !== splashSeq.current) return; // superseded by a newer ask
+    if ("result" in outcome) setSplash({ q, phase: "done", result: outcome.result });
+    else setSplash({ q, phase: "error", error: outcome.error });
+    void engineStatus().then((s) => {
+      if (seq === splashSeq.current) setEngine(s);
+    });
+  }
+  const hits = sourceResult?.rows ?? [];
+  const searching = Boolean(passageQuery && !passageResult);
+  // An abstention route drops the question into the passage box, selected so
+  // the user can edit or replace it immediately.
+  useEffect(() => {
+    if (selectQuery && page === "Knowledge" && searchMode === "passages") {
+      libRef.current?.focus();
+      libRef.current?.select();
+      setSelectQuery(false);
+    }
+  }, [selectQuery, page, searchMode, pq]);
+  useEffect(() => {
+    if (answer)
+      resultRef.current?.scrollIntoView({
+        block: "nearest",
+        behavior: "smooth",
+      });
+  }, [answer]);
+  useEffect(() => {
+    function focus(e: KeyboardEvent) {
+      if (
+        e.key === "/" &&
+        (page === "Intelligence" || page === "Knowledge") &&
+        !document.querySelector("dialog[open]") &&
+        !(e.target instanceof HTMLInputElement)
+      ) {
+        e.preventDefault();
+        if (page === "Intelligence") inputRef.current?.focus();
+        else libRef.current?.focus();
+      }
+    }
+    window.addEventListener("keydown", focus);
+    return () => window.removeEventListener("keydown", focus);
+  }, [page]);
+  const file = desk?.files.find((f) => f.key === key) ?? desk?.files[0];
+  function navigate(p: Page) {
+    // Navigation while a citation resolves makes that response obsolete.
+    readerEpoch.current += 1;
+    setPage(p);
+    setOpened(false);
+    setSplash(null);
+    window.scrollTo(0, 0);
+  }
+  function select(f: FileRecord) {
+    setKey(f.key);
+    setAnswer(null);
+    setQ("");
+    setOpened(false);
+    navigate("Intelligence");
+  }
+  // Reader epoch: every action that opens, closes or replaces the reader
+  // bumps it. An in-flight worker response whose captured epoch no longer
+  // matches is obsolete and is dropped, so a delayed response can never
+  // reopen or replace the current reader after exclusion, removal,
+  // navigation or another open.
+  async function read(id: string) {
+    const epoch = ++readerEpoch.current;
+    try {
+      const source = await call("read", id);
+      if (epoch !== readerEpoch.current) return;
+      setReader({ source });
+    } catch (e) {
+      if (epoch === readerEpoch.current) setError(String(e));
+    }
+  }
+  // Evidence-bearing clicks (claim citations and passage excerpts) resolve
+  // their versioned locator against the current reviewed source in the
+  // worker: a stale, excluded or removed source fails closed there instead
+  // of opening an unvalidated highlight. Deliberate source browsing,
+  // including unreviewed mail awaiting review, stays on read() above.
+  async function openCitation(locator: Locator) {
+    const epoch = ++readerEpoch.current;
+    try {
+      const r = await call("resolve", JSON.stringify(locator));
+      if (epoch !== readerEpoch.current) return;
+      setReader({
+        source: { meta: r.meta, body: r.body, eml: r.eml },
+        span: r.span,
+      });
+    } catch (e) {
+      if (epoch === readerEpoch.current) setError(String(e));
+    }
+  }
+  function openPassage(p: Passage) {
+    void openCitation(p.locator);
+  }
+  function routeToPassages(query: string) {
+    setSearchMode("passages");
+    setPq(query);
+    setSelectQuery(true);
+    navigate("Knowledge");
+  }
+  async function ask(question: string) {
+    if (!file || !question.trim() || asking) return;
+    setAsking(true);
+    try {
+      const data = await call("query", file.key, question, "Local");
+      setAnswer({ q: question.trim(), data });
+      setQ("");
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setAsking(false);
+    }
+  }
+  const spanOpen = (s: Span) => void openCitation(s.locator);
+  const shown = desk?.sources.filter((s) => s.reviewed) ?? [];
+  const livePassages = passageResult?.rows ?? [];
+  const suggestion = file?.rows.find((r) => r.status === "changed")
+    ? "What changed?"
+    : "Show all details";
+  const samples = file
+    ? [
+        suggestion,
+        ...file.rows
+          .filter((r) => r.field !== "Route")
+          .map((r) => prompts[r.field] ?? r.field),
+      ].slice(0, 3)
+    : [];
+  const isAlpine =
+    file?.key === "reservations@example.test · ALP-204" &&
+    file.title === "The Alpine passage";
+  const reviewed = desk?.sources.filter((s) => !s.reviewed) ?? [];
+  return (
+    <>
+      <header>
+        <div className="bar">
+          <button
+            className="brand"
+            onClick={() => navigate("Chat")}
+            aria-label="Vestrum home"
+          >
+            <i>V</i>Vestrum
+          </button>
+          <nav aria-label="Workspace">
+            {nav.map(([label, Icon]) => (
+              <button
+                key={label}
+                aria-current={page === label ? "page" : undefined}
+                onClick={() => navigate(label)}
+              >
+                <Icon size={16} />
+                {label}
+              </button>
+            ))}
+          </nav>
+          <button className="tier" onClick={() => setTier(true)}>
+            <span className="dot" />
+            Local
+            <ChevronDown size={14} />
+          </button>
+        </div>
+      </header>
+      <main>
+        {page !== "Chat" && <div className="pageIntro">
+          <div>
+            <div className="eyebrow imprint">
+              <span className="rule" />
+              {page === "Intelligence"
+                ? desk?.sampleCount === desk?.sources.length &&
+                  desk?.sampleCount
+                  ? "Sample correspondence"
+                  : "Personal correspondence"
+                : page}
+            </div>
+            <h1>{titles[page]}</h1>
+            <p>{subtitles[page]}</p>
+          </div>
+          {desk && (
+            <div className="edition">
+              <BookOpen size={16} />
+              <span>{desk.sources.length} sources in session</span>
+            </div>
+          )}
+        </div>
+        }
+        {desk && <div hidden={page !== "Chat"}><Chat desk={desk} open={openCitation} vault={() => navigate("Vault")} /></div>}
+        {error && (
+          <p role="alert">
+            {error} <button onClick={() => setError("")}>Dismiss</button>
+          </p>
+        )}
+        {!desk && !error && <p>Opening local desk…</p>}
+        {desk && page === "Intelligence" && (
+          <>
+            <div className="deskGrid">
+              <div>
+                <section
+                  className={"feature " + (isAlpine ? "illustrated" : "")}
+                  aria-label="Featured file"
+                >
+                  {isAlpine && (
+                    <img src="/art/alpine-rail.webp" alt="" className="plate" />
+                  )}
+                  <div className="featureCopy">
+                    <div className="eyebrow">
+                      <Bookmark size={14} /> Featured file
+                    </div>
+                    <h2>{file?.title ?? "An empty desk"}</h2>
+                    <p>
+                      {file
+                        ? (file.rows.find(
+                            (r) =>
+                              r.field === "Route" && r.status !== "conflict",
+                          )?.active[0]?.value ?? file.sender)
+                        : "Import a message in Vault to begin."}
+                    </p>
+                    {file && (
+                      <button
+                        className="openFile"
+                        onClick={() => {
+                          readerEpoch.current += 1;
+                          setOpened(true);
+                        }}
+                      >
+                        Read file <ArrowRight size={15} />
+                      </button>
+                    )}
+                  </div>
+                  {file && (
+                    <div className="featureFoot">
+                      <span>
+                        <FileStack size={14} />
+                        {file.count} {file.count === 1 ? "source" : "sources"}
+                      </span>
+                      <span>{file.reference}</span>
+                    </div>
+                  )}
+                </section>
+                <section className="quill">
+                  <div className="sectionTitle">
+                    <Feather size={20} />
+                    <h2>Ask your file</h2>
+                  </div>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void ask(q);
+                    }}
+                  >
+                    <input
+                      ref={inputRef}
+                      value={q}
+                      maxLength={500}
+                      onChange={(e) => setQ(e.target.value)}
+                      aria-label="Question"
+                      disabled={!file}
+                      placeholder={
+                        file
+                          ? "Ask about " +
+                            file.title.replace(/^The /i, "the ") +
+                            "…"
+                          : "Choose a file first"
+                      }
+                    />
+                    <button
+                      className="send"
+                      disabled={asking || !q.trim() || !file}
+                      aria-label="Ask question"
+                    >
+                      <b>V</b>
+                    </button>
+                  </form>
+                  <div className="prompts">
+                    {samples.map((s) => (
+                      <button disabled={asking} key={s} onClick={() => ask(s)}>
+                        {s}
+                        <ArrowUpRight size={12} />
+                      </button>
+                    ))}
+                  </div>
+                </section>
+                {answer && (
+                  <section
+                    className="answer panel"
+                    ref={resultRef}
+                    aria-live="polite"
+                  >
+                    <div className="eyebrow">
+                      <span className="dot" />
+                      Answered locally · Extractive rules
+                    </div>
+                    <h2>{answer.q}</h2>
+                    {answer.data.status === "insufficient" ? (
+                      <>
+                        <p>
+                          I couldn’t establish that from this file. Ask for a
+                          listed field, or look for the exact words in your
+                          sources.
+                        </p>
+                        <button
+                          className="textLink"
+                          onClick={() => routeToPassages(answer.q)}
+                        >
+                          Search passages for this question
+                          <ArrowRight size={14} />
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        {answer.data.status === "conflict" && (
+                          <p>
+                            The sources disagree. Both passages are available
+                            below.
+                          </p>
+                        )}
+                        <Claims rows={answer.data.rows} open={spanOpen} />
+                      </>
+                    )}
+                  </section>
+                )}
+              </div>
+              <aside>
+                <div className="sideHead">
+                  <div className="eyebrow">From the archive</div>
+                  <h2>Recent sources</h2>
+                </div>
+                {shown.slice(0, 3).map((s) => (
+                  <SourceRow key={s.id} meta={s} open={() => read(s.id)} />
+                ))}
+                {!shown.length && <p>No reviewed sources.</p>}
+                <button
+                  className="textLink"
+                  onClick={() => navigate("Knowledge")}
+                >
+                  Open source library <ArrowRight size={14} />
+                </button>
+                <div className="localNote">
+                  <ShieldCheck size={20} />
+                  <div>
+                    <b>On-device processing</b>
+                    <p>Your questions and sources stay in this session.</p>
+                  </div>
+                </div>
+              </aside>
+            </div>
+            {desk.files.length > 1 && (
+              <section className="otherFiles">
+                <div className="sectionTitle">
+                  <h2>Other open files</h2>
+                  <button className="textLink" onClick={() => navigate("Life")}>
+                    View all <ArrowRight size={14} />
+                  </button>
+                </div>
+                <div className="fileTiles">
+                  {desk.files
+                    .filter((f) => f.key !== file?.key)
+                    .slice(0, 3)
+                    .map((f) => (
+                      <FileTile key={f.key} f={f} action={() => select(f)} />
+                    ))}
+                </div>
+              </section>
+            )}
+          </>
+        )}
+        {desk && page === "Life" && (
+          <div className="fileTiles">
+            {desk.files.map((f) => (
+              <FileTile key={f.key} f={f} action={() => select(f)} />
+            ))}
+            {!desk.files.length && (
+              <p>No reviewed correspondence contains a supported reference.</p>
+            )}
+          </div>
+        )}
+        {desk && page === "Knowledge" && (
+          <section className="library">
+            <div className="libraryControls">
+              <div className="searchGroup">
+                <div
+                  className="modeToggle"
+                  role="group"
+                  aria-label="Search mode"
+                >
+                  <button
+                    aria-pressed={searchMode === "sources"}
+                    onClick={() => setSearchMode("sources")}
+                  >
+                    Sources
+                  </button>
+                  <button
+                    aria-pressed={searchMode === "passages"}
+                    onClick={() => setSearchMode("passages")}
+                  >
+                    Passages
+                  </button>
+                  <button
+                    aria-pressed={searchMode === "requests"}
+                    onClick={() => setSearchMode("requests")}
+                  >
+                    Requests
+                  </button>
+                  <button
+                    aria-pressed={searchMode === "ask"}
+                    onClick={() => setSearchMode("ask")}
+                  >
+                    Ask
+                  </button>
+                </div>
+                {searchMode === "ask" ? (
+                  <form
+                    className="search"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void askSplash(aq);
+                    }}
+                  >
+                    <Search size={16} />
+                    <input
+                      aria-label="Ask the on-device engine"
+                      value={aq}
+                      maxLength={500}
+                      disabled={reviewOnly}
+                      placeholder="Ask a question about your reviewed mail…"
+                      onChange={(e) => setAq(e.target.value)}
+                    />
+                    <button
+                      className="send"
+                      aria-label="Ask engine"
+                      disabled={!aq.trim() || splash?.phase === "busy"}
+                    >
+                      <b>V</b>
+                    </button>
+                  </form>
+                ) : (
+                  <label className="search">
+                    <Search size={16} />
+                    <input
+                      ref={libRef}
+                      aria-label={
+                        searchMode === "passages"
+                          ? "Search passages"
+                          : searchMode === "requests"
+                            ? "Filter request threads"
+                            : "Search reviewed sources"
+                      }
+                      value={searchMode === "passages" ? pq : search}
+                      disabled={reviewOnly}
+                      placeholder={
+                        searchMode === "passages"
+                          ? "Search words in reviewed correspondence"
+                          : searchMode === "requests"
+                            ? "Filter threads by word, sender or subject"
+                            : "Search reviewed sources"
+                      }
+                      onChange={(e) =>
+                        searchMode === "passages"
+                          ? setPq(e.target.value)
+                          : setSearch(e.target.value)
+                      }
+                    />
+                  </label>
+                )}
+              </div>
+              <button
+                aria-pressed={reviewOnly}
+                onClick={() => setReviewOnly(!reviewOnly)}
+              >
+                {reviewOnly
+                  ? "Show reviewed sources"
+                  : "Awaiting review (" + reviewed.length + ")"}
+              </button>
+            </div>
+            {searchMode === "ask" && !reviewOnly ? (
+              <SplashPanel
+                engine={engine}
+                splash={splash}
+                onRecheck={() => void engineStatus().then(setEngine)}
+                onRoute={routeToPassages}
+                open={(locator) => void openCitation(locator)}
+              />
+            ) : searchMode === "requests" && !reviewOnly ? (
+              audit ? (
+                <RequestsPanel
+                  report={audit}
+                  open={(locator) => void openCitation(locator)}
+                />
+              ) : (
+                <p role="status" className="searchStatus">
+                  Auditing reviewed correspondence…
+                </p>
+              )
+            ) : searchMode === "passages" && !reviewOnly ? (
+              <>
+                <div className="eyebrow excerptHead">
+                  <span className="rule" />
+                  Excerpts
+                </div>
+                <p className="excerptNote">
+                  Open an excerpt to read it in the original message.
+                </p>
+                {passageResult?.error && (
+                  <p role="alert">{passageResult.error}</p>
+                )}
+                {searching && (
+                  <p role="status" className="searchStatus">
+                    Searching passages…
+                  </p>
+                )}
+                {pq.trim() &&
+                  livePassages.map((p) => (
+                    <ExcerptRow
+                      key={p.source + ":" + p.start}
+                      meta={desk.sources.find((s) => s.id === p.source)!}
+                      passage={p}
+                      open={() => void openPassage(p)}
+                    />
+                  ))}
+                {!pq.trim() && <p>Enter words from a message.</p>}
+                {pq.trim() &&
+                  !searching &&
+                  !passageResult?.error &&
+                  !livePassages.length && <p>No matching passages.</p>}
+              </>
+            ) : (
+              <>
+                {(reviewOnly ? reviewed : search.trim() ? hits : shown).map(
+                  (s) => (
+                    <SourceRow key={s.id} meta={s} open={() => read(s.id)} />
+                  ),
+                )}
+                {sourceResult?.error && (
+                  <p role="alert">{sourceResult.error}</p>
+                )}
+                {sourceQuery && !sourceResult && (
+                  <p role="status">Searching sources…</p>
+                )}
+                {(!sourceQuery || (sourceResult && !sourceResult.error)) &&
+                  !(reviewOnly ? reviewed : search.trim() ? hits : shown)
+                    .length && <p>No matching sources.</p>}
+              </>
+            )}
+          </section>
+        )}
+        {desk && page === "Vault" && (
+          <Vault read={read}
+            desk={desk}
+            refresh={refresh}
+            resetContext={() => {
+              setKey("");
+              setAnswer(null);
+              setQ("");
+              setSearch("");
+              setPq("");
+            }}
+          />
+        )}
+      </main>
+      {tier && (
+        <Modal title="Inference settings" close={() => setTier(false)}>
+          <h2>Where answers run</h2>
+          {[
+            ["Local", "Selected · On-device rules"],
+            ["Home", "Unavailable · No paired server"],
+            ["European cloud", "Unavailable · No approved destination"],
+            ["Frontier", "Unavailable · No disclosure gateway"],
+          ].map(([n, s], i) => (
+            <div className={"tierRow t" + i} key={n}>
+              <span className="dot" />
+              <b>{n}</b>
+              <small>{s}</small>
+            </div>
+          ))}
+          <p>No automatic escalation.</p>
+          <p className="splashStatus">
+            On-device engine · Splash {SPLASH_BASE} —{" "}
+            {engine?.state === "ready"
+              ? "ready · " + engine.model
+              : engine?.state === "disabled"
+                ? "off · app is not hosted on loopback, no inference runs"
+                : engine
+                  ? "unavailable" + (engine.detail ? " · " + engine.detail : "")
+                  : "checking…"}
+          </p>
+          <NativeModelPicker
+            onEngineChanged={() =>
+              void syncEnginePin().then(() => engineStatus()).then(setEngine)
+            }
+          />
+        </Modal>
+      )}
+      {opened && file && !reader && (
+        <Modal title="Operational file" close={() => setOpened(false)}>
+          <span className="eyebrow">
+            {file.reference} · {file.sender}
+          </span>
+          <h2>{file.title}</h2>
+          <Claims rows={file.rows} open={spanOpen} />
+        </Modal>
+      )}
+      {reader && (
+        <SourceReader
+          source={reader.source}
+          span={reader.span}
+          close={() => {
+            readerEpoch.current += 1;
+            setReader(null);
+          }}
+          review={async () => {
+            readerEpoch.current += 1;
+            await call(
+              "review",
+              reader.source.meta.id,
+              !reader.source.meta.reviewed,
+            );
+            await refresh();
+            setReader(null);
+          }}
+          remove={async () => {
+            readerEpoch.current += 1;
+            await call("remove", reader.source.meta.id);
+            await refresh();
+            setReader(null);
+          }}
+        />
+      )}
+    </>
+  );
+}
+function FileTile({ f, action }: { f: FileRecord; action: () => void }) {
+  const Icon = f.rows.some((r) => r.field === "Check-in")
+    ? CalendarDays
+    : f.rows.some((r) => r.field === "Amount")
+      ? Wallet
+      : f.rows.some((r) => r.field === "Route")
+        ? TrainFront
+        : FolderOpen;
+  return (
+    <button className="fileTile" onClick={action}>
+      <span className="tileIcon">
+        <Icon size={20} />
+      </span>
+      <span>
+        <small>{f.sender}</small>
+        <b>{f.title}</b>
+      </span>
+      <ChevronRight size={15} />
+    </button>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);
+
+if (!("vestrumAndroid" in window) && import.meta.env.PROD && "serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/sw.js").catch(() => {
+    // The local session remains usable when the browser disallows offline installation.
+  });
+}

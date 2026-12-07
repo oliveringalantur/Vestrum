@@ -1,0 +1,10 @@
+From: Finance Desk <fin@stay.example.test>
+To: Robin <robin@example.test>
+Date: Mon, 01 Dec 2026 10:05:00 +0100
+Message-ID: <self-a@stay.example.test>
+Subject: Deposit on record
+Content-Type: text/plain; charset="utf-8"
+MIME-Version: 1.0
+
+Your booking reference is SPL-SELF-1.
+Amount on record: EUR 200.

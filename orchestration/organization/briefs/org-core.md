@@ -1,0 +1,56 @@
+# Task: Vestrum organization control plane — core service (store + service)
+
+You are a fresh Large 4 engineering session (the launcher pins model `mistral-large-4-0` with `--thinking high`; 45 min / 160 turns per attempt, and on budget exhaustion the SAME session resumes automatically with a fresh full budget — continue seamlessly, do not restart). Synthetic data only. Never touch private mail, credentials, personal archives, the knowledge vault, or raw agent journals. No remote pushes, no releases, no private account access.
+
+## Read first (inside your worktree)
+- `AGENTS.md`, `docs/HANDOFF.md`, `docs/ORCHESTRATION.md`, `docs/WORKFORCE.md`
+- `orchestration/README.md` and `orchestration/run.py` end to end — the live runner (start/status/resume/cancel, detached supervisors via start_new_session, automatic same-session resume on budget exhaustion, flock double-writer guard, per-attempt budgets, no price/token caps)
+- `orchestration/tests/test_run.py` and `orchestration/tests/fake_vibe.py` — the fake-CLI test harness pattern (`--vibe "python3 fake_vibe.py"`, FAKE_SCENARIO env, FAKE_CALLS jsonl, tmp dirs only)
+- `orchestration/organization/mandate.md` — the standing mandate you are implementing
+
+## Goal
+Build the durable local control plane under `orchestration/org/`, committed on your branch `workforce/org-core` in your worktree. It must keep the manager organization running independently of any chat, survive service restart and host sleep, and run a bounded recurring work cycle. A parallel session owns the ops layer (`orchestration/org/ops.py`, `install`, `milestone.py`, `docs/organization/`) — do NOT create those files; design to the contracts below instead.
+
+## Hard requirements
+
+1. **Package layout** (Python 3 stdlib only: sqlite3, fcntl, json, hashlib, subprocess, argparse...):
+   - `orchestration/org/__init__.py`
+   - `orchestration/org/store.py` — the durable queue library. Exact contract (the ops layer and tests depend on it):
+     - `SCHEMA_VERSION = 1`
+     - `connect(state_dir) -> sqlite3.Connection` — creates state dir (0700) and `queue.db` (WAL, foreign_keys on, schema migrated idempotently)
+     - `enqueue_task(state_dir, *, id=None, kind, name, brief_path=None, brief_sha256=None, worktree=None, branch=None, base_commit=None, depends_on=(), priority=100, config=None, created_by="service") -> dict` — idempotent on explicit `id` (ON CONFLICT DO NOTHING, return existing row); computes status `ready` if all deps are in {accepted, integrated, archived, adopted-done} else `blocked`
+     - `get_task(state_dir, task_id) -> dict`, `list_tasks(state_dir, status=None) -> list[dict]`, `update_task(state_dir, task_id, **fields)` (field whitelist, single transaction), `claim_task(state_dir, task_id, owner_pid, lease_seconds) -> bool` (only from ready, or from running/gate_running with expired lease / dead pid), `release_task(state_dir, task_id, owner_pid)`, `record_receipt(state_dir, task_id, receipt: dict)` — appends to a receipts table AND atomically writes `state_dir/receipts/<task_id>-<n>.json` (tmp + fsync + os.replace, mode 0600); receipts are append-only, never mutated
+     - Task statuses: `queued`, `blocked`, `ready`, `running`, `gate_running`, `awaiting_review`, `accepted`, `rejected`, `integrated`, `failed`, `archived`. Config flag `adopted: true` marks externally-owned jobs (service polls them but never re-dispatches).
+     - All mutations transactional; every task row has created_at/updated_at UTC ISO timestamps.
+   - `orchestration/org/service.py` — the daemon + CLI with subcommands:
+     - `run [--state-dir D] [--concurrency N] [--poll 5]` — foreground service loop
+     - `enqueue NAME --kind {implement,review,remediate,product,adopted} --brief PATH [--id ID] [--depends-on ID ...] [--branch B] [--config-json '{}']`
+     - `list [--status S] [--json]`, `status [TASK] [--json]`, `pause`, `resume`, `stop`, `verify`
+     - `_ops ...` — plugin dispatch: if `orchestration/org/ops.py` exists, delegate to its `main(argv, state_dir)`; otherwise exit 2 with a clear message. (The parallel ops session adds that module.)
+   - Default state dir: `<git-root>/artifacts/organization/` (git-ignored via `artifacts/`). Repo root discovered from the state dir / cwd via `git rev-parse --show-toplevel`.
+
+2. **Single instance + lifecycle**: exclusive flock on `<state_dir>/service.lock` plus `<state_dir>/service.pid` with a heartbeat file `<state_dir>/heartbeat` (mtime refreshed each loop iteration, includes loop counter and queue sizes as JSON sidecar). On startup `recover()`: for each task in running/gate_running, check recorded supervisor pid liveness (`os.kill(pid, 0)`) and lease expiry — dead/stale ⇒ re-attach (below) or mark `failed` with a receipt if a durable session id is lost. `stop` writes `<state_dir>/stop`; `pause` writes `<state_dir>/pause` (loop keeps heartbeating but dispatches nothing); `resume` removes both. Never exit because the queue is empty — sleep with poll interval 5s doubling to max 30s when idle (no busy spin; prove via heartbeat timestamps in tests).
+
+3. **Worktree lifecycle**: on dispatch of a task without a worktree: `git -C <root> worktree add /Users/oliver/.codex/worktrees/<name>-<id8>/VestrumApp -b workforce/<name> <base_commit>`; store worktree + branch on the task. Never modify or remove the primary checkout or other worktrees; no automatic `worktree remove` at all (only a `prune --archived --confirm` maintenance command that archives artifacts first).
+
+4. **Dispatch**: `python3 orchestration/run.py start <name> <brief> --workdir <worktree> --jobs-root <state_dir>/jobs` (cwd = repo root, subprocess with timeout). Record the returned job dir, supervisor pid, session id on the task. Poll with `run.py status <job> --json` (timeout 30s). Budget exhaustion is handled by run.py itself (same-session resume) — the service only polls. If status becomes `error` or `budget_exhausted_session_unknown`, re-attach with `run.py resume <job> --session <sid>` using the recorded session id (NEVER from scratch); if no session id exists, mark failed with an actionable receipt.
+
+5. **Retry / backoff / storm guards**: non-budget failures get exponential backoff (base 60s, ×2, cap 3600s) and a per-task consecutive-failure counter with hard cap (default 5) → `failed` with receipt. Budget-exhaustion resumes inside run.py are not counted as failures. Distinguish "temporary API failure" (vibe exit 3/deadline or stderr matching network/5xx patterns) with a longer backoff (base 300s). Self-recursion guard: refuse to run when env `VESTRUM_ORG_CHILD` is set, and export it to every child process. Duplicate side effects: idempotent enqueue by id; dispatch only while holding the claim; run.py has its own flock.
+
+6. **Deterministic gate + review routing (never stop at "worker done")**: when a dispatched job reaches `completed`, set `gate_running`, run the task's configured gate commands (config key `gate`: list of argv lists, cwd = task worktree; default for kind implement/review/product: `[["python3","orchestration/tests/test_org_service.py"],["python3","orchestration/tests/test_run.py"]]` — adjust to what exists), capture per-command exit code, duration, and sha256 of combined stdout+stderr; write the receipt; then a protected-path check: `git -C <wt> diff --name-only <base_commit>...HEAD` must not intersect `orchestration/org/policy.json` protected list (see below). Gate pass ⇒ `awaiting_review`; gate fail ⇒ `rejected` with receipt and auto-enqueue a `remediate` task (same worktree/branch, depends on nothing, brief generated at `state_dir/briefs/<task>-remediate.md` summarizing the failed commands and outputs) unless config `auto_remediate: false`. If config `auto_review: true` and `state_dir/briefs/review-template.md` exists, also enqueue a fresh review task (kind review, new worktree) — otherwise leave `awaiting_review` for the manager.
+
+7. **Policy file**: create `orchestration/org/policy.json` (committed): `{"version":1, "protected_paths": ["orchestration/org/policy.json", "artifacts/organization/bootstrap-milestone.json", "scripts/review-gate.mjs", "fixtures/", "evaluation/visibility/", "core/tests/", "fixtures/gold.json"], "max_concurrency_default": 3, "lease_seconds_default": 3600, "failure_cap_default": 5, "retention": {"keep_terminal_receipts": true, "prune_nonterminal_older_days": 7}}`. The service reads it read-only; only the manager edits it. The gate fails any candidate diff touching protected paths.
+
+8. **Verification command**: `service.py verify` — checks schema version, lock availability, pid liveness, heartbeat freshness, receipts dir perms, protected files unmodified vs git (`git status --porcelain` on protected paths in the primary repo must be clean or manager-acknowledged via config), and prints a JSON report. Used by the restart verification.
+
+9. **Tests** — `orchestration/tests/test_org_service.py`, fake-vibe + tmp dirs only, must all pass via `python3 orchestration/tests/test_org_service.py`:
+   (a) happy path enqueue→dispatch→completed→gate pass→awaiting_review with fake vibe; (b) restart recovery: run service, dispatch fake job, `kill -9` the service, start a new service on the same state dir, assert the fake calls log shows a `--resume` with the SAME session id and no duplicate job directory was created; (c) lease staleness after simulated sleep (expire lease, dead pid) ⇒ re-attach; (d) non-budget error → backoff → after cap, status failed, total attempts ≤ cap+1 (no respawn storm); (e) empty queue ⇒ service stays alive, heartbeat poll interval grows 5→30s, then `stop` file exits cleanly; (f) self-recursion guard with `VESTRUM_ORG_CHILD=1`; (g) idempotent enqueue by id; (h) protected-path gate: a fake candidate diff touching `orchestration/org/policy.json` ⇒ gate fail ⇒ rejected.
+
+10. **Docs**: `orchestration/org/README.md` — architecture, state-dir layout, exact pause/stop/resume/restart commands, concurrency and lease semantics, retention policy (terminal receipts always kept; raw job dirs under `<state_dir>/jobs` are local and git-ignored; non-terminal artifacts pruned after 7 days), and a pointer to `docs/organization/TRUST.md` (written by the ops session).
+
+11. **Evidence**: exercise the service end-to-end in a sandbox (tmp state dir, fake vibe, synthetic brief) including a kill-and-restart; record exact commands and sha256 of key outputs in `orchestration/org/EVIDENCE.md` on your branch.
+
+## Boundaries
+- Add/edit ONLY: `orchestration/org/__init__.py`, `orchestration/org/store.py`, `orchestration/org/service.py`, `orchestration/org/policy.json`, `orchestration/org/README.md`, `orchestration/org/EVIDENCE.md`, `orchestration/tests/test_org_service.py`. Do NOT create `ops.py`, `milestone.py`, install templates, or `docs/organization/` (parallel session owns those). Do NOT modify `run.py`, existing tests, product code (`src/`, `core/`), fixtures, or evaluation.
+- Commit on `workforce/org-core`. Do not merge to main, do not install any system service, do not run against the real queue — sandbox (tmp state dir) only; the manager adopts the live queue later.
+- Acceptance is done by a separate independent reviewer session; never self-approve. In your final message report: tests run and their results, your session id, branch commit sha, and any unfinished items.

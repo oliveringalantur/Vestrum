@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "verdict": "accept-with-conditions",
+  "per_branch_verdicts": {
+    "org-standing": "accept-with-conditions",
+    "runner-hardened": "accept"
+  },
+  "reviewer_session_id": "146512f4-a950-27ff-621d-100e34f9138f",
+  "reviewer_session_evidence": {
+    "note": "Root Vibe session (parent_session_id null) of this review, launcher-pinned mistral-large-4-0 / thinking high, 160 turns / 2700 s. Verified at ~/.vibe/logs/session/unified/146512f4-a950-27ff-621d-100e34f9138f/: meta.json environment.working_directory = /Users/oliver/.codex/worktrees/vestrum-standing-review/VestrumApp, config.active_model = mistral-large-4-0; generations/0000000000000000..1/runtime-state.json reasoning_effort = \"high\"; logs/session/active/146512f4-a950-27ff-621d-100e34f9138f.lock.json process_id 43868 (vibe-app-server running this session); journal turn/start carries this review task. The unified .session-index.json is rebuilt lazily on session-idle (66 entries, all status idle, last write 2026-12-06T13:18:25Z before this session started 13:20:23Z); this live session's index entry is derived from exactly the files above and appears at the next rebuild. Re-checked at commit time: see signed_at note in review-standing-manager.md.",
+    "session_dir": "~/.vibe/logs/session/unified/146512f4-a950-27ff-621d-100e34f9138f",
+    "active_lock": "~/.vibe/logs/session/active/146512f4-a950-27ff-621d-100e34f9138f.lock.json",
+    "index_present_at_signing": false
+  },
+  "reviewed": {
+    "org-standing": "cdb7c8222978cd323c85ffebdba1bfb6eff0dfaf",
+    "runner-hardened": "92249ad050b911e74a333ac7556fe67dc97a3c5b",
+    "main_baseline": "9ea5847efca169ce336fde9d0838d4dca7345b20",
+    "supervisor_mirror_run_py_sha256": "2fae340cc8ec6391dbd96b6e6f4c287f9d22aa58d1dd231830ad7fa2e221df02",
+    "runner_hardened_run_py_sha256": "030600c090f5c6c0ea852820556afeb14f550d0d17558b1b27a1ffb1120594c1",
+    "main_run_py_sha256": "a2fad49448dfd5ce0e6f3cd5c88929cc8ce7cdac295579917c902670c45c1562"
+  },
+  "tests": [
+    {"name": "test_org_manager.py @ workforce/org-standing", "command": "python3 orchestration/tests/test_org_manager.py (tmp sandbox clone)", "result": "PASS 9/9 rc=0", "output_sha256": "7225562f727e99eaee3e671e295588f059fa9264544304c98c1bafa7acb48426"},
+    {"name": "test_org_service.py @ workforce/org-standing", "command": "python3 orchestration/tests/test_org_service.py", "result": "PASS 15/15 rc=0", "output_sha256": "de6cfdd91c48b13d3ea9b005c078d069130e2f36e61be62c89dee8c902d104de"},
+    {"name": "test_org_ops.py @ workforce/org-standing (real store)", "command": "python3 orchestration/tests/test_org_ops.py", "result": "PASS 10/10 rc=0", "output_sha256": "7be736c623c4fe0daf591666ceb798ff60edd1b4b05f0ee5d7ba19acca78c3e5"},
+    {"name": "test_run.py @ workforce/org-standing (runner untouched there, as the brief required)", "command": "python3 orchestration/tests/test_run.py", "result": "PASS 8/8 rc=0", "output_sha256": "f766d2131ba98428a512b1c05bb327231e116c35afd67f95a4e47fc0ee6865bf"},
+    {"name": "test_run.py @ workforce/runner-hardened", "command": "python3 orchestration/tests/test_run.py (tmp sandbox clone, VIBE_HOME redirected)", "result": "PASS 18/18 rc=0", "output_sha256": "d70a6a5f03d2ca6faaa011ac0cdd82289a603c0af8166b744a745987ef367ccc"},
+    {"name": "test_org_service.py @ workforce/runner-hardened (hardened runner CLI compatibility)", "command": "python3 orchestration/tests/test_org_service.py", "result": "PASS 15/15 rc=0", "output_sha256": "ebb39e1e9c212b747a60d38573ae4f6ef5451313e7258f0244ad587817420829"},
+    {"name": "test_org_ops.py @ workforce/runner-hardened (real store)", "command": "python3 orchestration/tests/test_org_ops.py", "result": "PASS 10/10 rc=0", "output_sha256": "d5481f191264f2d802c3f13d65ebcf5fa96d998bfe94a2de2360ffae5a8976dc"}
+  ],
+  "probes": [
+    {"name": "wake-up determinism suite (reviewer-authored fake runner + tmp state dir + tmp git primary)", "source": "/tmp/review-sr/probes/probe_wakeup.py", "result": "PASS 8/8: A1 one manager start on awaiting_review; A2 no second dispatch while running (claim held); A3 non-actionable event -> no dispatch, ready task -> dispatch (actionable-gated, never timer); A4 resume --resume <same sid> after finish; A5 idle -> 0 dispatches, heartbeat gaps 0.2/0.4/0.8 no spin; A6 spawn failures -> backoff 0.2/0.4/0.8, attempts=3<=cap+1, failed, no storm; A7 second kind=manager enqueue rejected", "evidence_sha256": "30749e3f5b23de396331d34500fd1267decc9b1b1098c6c480dd887b293117e9"},
+    {"name": "runner resume-identity suite (crafted fake $VIBE_HOME unified index + fake vibe)", "source": "/tmp/review-sr/probes/probe_resume.py", "result": "PASS 13/13: D1 wrong persisted model refused rc=2 no spawn; D2 duplicate ambiguous entries refused; D3 index status running refused; D4 live foreign lock pid refused; D5 absent/malformed refused; D6 well-formed idle pinned allowed with --resume only (no --model/--thinking); D7 budget-exhaustion auto-resume same sid validated, fresh attempt pins model/effort; D8 budget exit + wrong model -> resume_refused, never scratch restart; D9a/b/c silent exit 0/2/1 candidates -> unknown/unknown/recovered+resumed; D10 live same-workdir session never taken over; D11 start --resume wrong effort refused before artifacts", "evidence_sha256": "f81b7a7378624ba852e6e9b7b59d78e716f19853d3fd12ab8f17368273771ab9"},
+    {"name": "integration gate / escalation / self-approval / memory suite (direct Service drives in tmp git sandbox)", "source": "/tmp/review-sr/probes/probe_gate.py", "result": "PASS 6/7: B1 wrong-sha accept -> not integrated + remediate enqueued; B2 exact-tip + gate + clean diff -> integrated; B3 protected-path merge -> blocked; B3b no passed gate -> not integrated; B4 escalation -> stays gated integration_escalated; B6 memory atomic 0600 with session_id/last_event_id/decisions/escalations. B5 ADVERSARIAL: accept receipt with reviewer_session_id == manager session id WAS integrated (finding F-1 / required change RC-1)", "evidence_sha256": "fc75b02da5eb22f63b42c96928c9563f6a8bbaa5ad5dc83bbeafd6d3e4567e0f"},
+    {"name": "milestone --out precondition/escape suite", "source": "/tmp/review-sr/probes/probe_milestone.py", "result": "PASS 12/12: C1 --out standing-manager-milestone.json written 0600 + milestone receipt on non-review successor; C2 symlink escape refused; C3 .. traversal refused; C4 wrong name/dir refused; C5 review-kind successor refused; C6 verdict!=accept refused; C7 reviewer==candidate session (self-approval) refused; C8 unauthenticated receipt refused; C9 service identity mismatch refused; C10 --root != primary refused; C11 default bootstrap-milestone.json unchanged; C12 policy.json protects standing-manager-milestone.json + manager-memory.json", "evidence_sha256": "967ef002c7b56b5605fd0ca2c159cd3717ba8d58980a91365879c5bd0235b332"}
+  ],
+  "required_changes": [
+    {"id": "RC-1", "branch": "workforce/org-standing", "finding": "F-1: the deterministic integration gate (manager.check_integration / service.integrate_reviewed) accepts any verdict=accept receipt with reviewed == exact branch tip but does not check reviewer independence; probe B5 showed a receipt whose reviewer_session_id equals the standing manager's own session id integrates the task (self-approval). The manager brief instructs against self-approval and ops.py milestone write enforces reviewer_session_id != candidate/successor sessions, but the post-merge gate does not.", "fix": "In check_integration, reject accept receipts whose reviewer_session_id is in the session-id set recorded on the manager task and the candidate task (mirror ops.py milestone precondition iii); record an integration_rejected reason 'reviewer session is the manager/candidate session (self-approval)' and add a regression test to test_org_manager.py (probe B5 scenario must then fail closed)."}
+  ],
+  "findings": {
+    "F-1": "Integration gate lacks deterministic reviewer-independence (self-approve) check — see RC-1. Severity: medium; exploit requires a manager that violates its brief, but the gate is supposed to be the deterministic backstop. All other gate probes (wrong sha, protected path, missing gate receipt, escalation) fail closed correctly."
+  },
+  "residual_risks": [
+    "The standing manager runs in the primary checkout with write access to the queue store; after RC-1 the post-merge gate enforces protected paths + exact-tip accept + passed gate + reviewer independence deterministically. Merges whose second parent is not an awaiting_review task's branch tip are not adjudicated (by design).",
+    "The unified session index lags live sessions (rebuilt on idle); a resume of a very young session can fail closed until the next index rebuild — safe direction.",
+    "A failed manager with a durable session id is revived at most once per service start (bounded, receipted) for host-sleep/restart recovery — not timer-driven.",
+    "Reviewer probe evidence and sources live in the reviewer scratchpad /tmp/review-sr at signing time (ephemeral); the committed regression coverage is the branches' own suites (test_org_manager 9, test_run 18, test_org_service 15, test_org_ops 10) which this review re-ran green."
+  ],
+  "signed_at": "2026-12-06T13:35:55Z"
+}

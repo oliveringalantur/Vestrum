@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "verdict": "accept-with-conditions",
+  "reviewer_session_id": "3ee236fc-ebbe-dec1-986a-76a06c2270f9",
+  "reviewed": {
+    "org-core-remediate": "35b58e86807d46803310380fd0bb09a84716e995",
+    "org-ops-remediate": "1a713256036f2bb190c1020cc9da312750061a56",
+    "review1": "162540e5132533af3eac8c599529f24d4f255e99",
+    "context": {
+      "live_runner_primary_path": "a2fad49448dfd5ce0e6f3cd5c88929cc8ce7cdac295579917c902670c45c1562",
+      "live_runner_supervisor_mirror": "2fae340cc8ec6391dbd96b6e6f4c287f9d22aa58d1dd231830ad7fa2e221df02",
+      "merged_service.py": "f7536d0827e56ceb140e22b59e90a4adef772c702539d23800e2a165474ef475",
+      "merged_ops.py": "d838992fcb51d8a9ac688f44039ae496499adba62ac30b56fcd74472b7e8280a",
+      "merged_detach.py": "13c7a159b19bd2d64f7b36d8ecc589001c9aa04de9e100ee7a0db4b85ef1dce2",
+      "merged_store.py": "7c43dd58903f71a26dcdd2d0200795ad5a9ca6bd23adcd000f0a5d93c17af709"
+    }
+  },
+  "findings": {
+    "F1": {
+      "closed": true,
+      "evidence_sha256": "4efe054a5a1916ae4837734b97b53b50883e1dcba93ed04b9072ae17111e1440",
+      "evidence": "real run.py status --json = 72-line indented doc (last line '}'), old last-line parse raises JSONDecodeError, new full-stdout parse OK; no-shim live service run: ready->running->gate_running->awaiting_review with gate receipt passed=true (output_sha256 084c799cd551dd1d8d5c5f9a5d593b2e931f5e36122ee5c793c1d08a19839cc0); no splitlines()[-1] left on runner output (remaining splitlines parse git listings only); live status snapshots 24a43b046cc0fb5e92dc9c439a174c8392787bd4cc729f98b76b27fa2c452125 / c4e38a4c010ebe1a43aa39ef761cbe1c9ce4bdc501d8fcb9dfff4fb553b7eac0"
+    },
+    "F2": {
+      "closed": true,
+      "evidence_sha256": "24a43b046cc0fb5e92dc9c439a174c8392787bd4cc729f98b76b27fa2c452125",
+      "evidence": "live service.pid is plain '<pid>\\n' (od-verified); int()/ops._read_pid_file/detach.read_pid all parse it; ops._parse_pid_text and detach._parse_pid_text accept plain + JSON obj + JSON int, reject garbage; live ops.verify_restart with injected fake launchctl against the REAL pid file: ok=true all checks true; live detach.py status rc=0 pid alive"
+    },
+    "F3": {
+      "closed": true,
+      "evidence_sha256": "24a43b046cc0fb5e92dc9c439a174c8392787bd4cc729f98b76b27fa2c452125",
+      "evidence": "pre-created branch workforce/live-f3 -> dispatch succeeded (attempts=1, cf=0) with worktree receipt reused_branch=true ('checked out into the new worktree without -b') -> awaiting_review; residual edge R2: stale 'git worktree list' metadata after out-of-band dir removal still reuses a dead path and burns the cap (observed live)"
+    },
+    "F4": {
+      "closed": true,
+      "evidence_sha256": "4bd9114433004f577c7ca7517c57c5e6cecb6412fac839c77dd574a715fa2a51",
+      "evidence": "probes A-G all rc=2 nothing written (forged receipt unrecorded = review#1 test_05 replay; sha on non-review task; reviewer_session_id==candidate/successor session; --root escape to other checkout/non-git dir; uncommitted pattern-matching path; symlink escape); happy paths H (sha recorded on kind=review task, rc=0, atomic mode-0600 write, all fields, milestone sha 7788a0e52671340b7044a87fb0a77c10155a7377676c74e0283a7bdaa0096622) and I (committed protected review-*.receipt.json) rc=0; invariant location: store.record_receipt has no CLI, service loop records only on its own task, _ops surface records only on adopted-*/milestone-successor and milestone write requires an already-authenticated receipt; residual edge R1: post-first-genuine-review, milestone write with --successor <review task in awaiting_review> can plant an arbitrary sha on that review task (probe J chain_works=true)"
+    },
+    "F5": {
+      "closed": true,
+      "evidence_sha256": "70d49b4d2d92fe7d2fc00ee9764387f59d92070214e9c7b6b2672d7268ded7a3",
+      "evidence": "docs/organization/README.md schema summary lists all 12 store.STATUSES incl. adopted-done (programmatic diff: missing=[])"
+    }
+  },
+  "tests": [
+    {"name": "test_org_service.py @org-core-remediate sandbox", "command": "python3 orchestration/tests/test_org_service.py", "result": "PASS 14/14 rc=0", "output_sha256": "f406de0a0240090ca263f1596689ae812f64dac1cd91feac86d7004653cb1789"},
+    {"name": "test_org_ops.py @org-ops-remediate sandbox (stub store)", "command": "python3 orchestration/tests/test_org_ops.py", "result": "PASS 10/10 rc=0 (stub mode)", "output_sha256": "125eb001053f7cfac541a532e8894f37670dc650d9c77cc6b6be97461c003473"},
+    {"name": "test_org_service.py merged scratch tree", "command": "python3 orchestration/tests/test_org_service.py", "result": "PASS 14/14 rc=0", "output_sha256": "f406de0a0240090ca263f1596689ae812f64dac1cd91feac86d7004653cb1789"},
+    {"name": "test_org_ops.py merged scratch tree (REAL store mode)", "command": "python3 orchestration/tests/test_org_ops.py", "result": "PASS 10/10 rc=0 (store mode: real)", "output_sha256": "70d49b4d2d92fe7d2fc00ee9764387f59d92070214e9c7b6b2672d7268ded7a3"},
+    {"name": "test_run.py merged tree (live runner copied from primary checkout path)", "command": "python3 orchestration/tests/test_run.py", "result": "PASS 8/8 rc=0", "output_sha256": "23f1ce4b765ed164f8312e21bebda6b6a565113a7ac8bfa9a4424a940d7f66e6"},
+    {"name": "test_run.py @ supervisor-mirror runner (18 tests, fail-closed resume validation)", "command": "python3 orchestration/tests/test_run.py", "result": "PASS 18/18 rc=0", "output_sha256": "02bbda0898727d534521a715fd7cfff28a7b3b541af4df3e2badc6cce80ca46b"},
+    {"name": "review#1 probe test_org_review_probe.py merged tree", "command": "python3 orchestration/tests/test_org_review_probe.py", "result": "8/10 rc=1; test_04/test_05 now FAIL CLOSED (rc=2, nothing written) as required post-F4 (probe harness uses a tmp state dir outside a git checkout, rejected at the new --root pin; reviewer probe A replays test_05 with state dir inside a checkout and is rejected at receipt authentication)", "output_sha256": "e1172893105f8e4baeea37b876a2b45d2b6e67672849757447d45712d76fac74"},
+    {"name": "F1 raw-runner status --json", "command": "python3 orchestration/run.py start live-f1 <brief> --vibe fake_vibe; sleep; run.py status <job> --json", "result": "72-line indented JSON, last line '}'; old last-line parse raises, full parse OK", "output_sha256": "4efe054a5a1916ae4837734b97b53b50883e1dcba93ed04b9072ae17111e1440"},
+    {"name": "live no-shim service exercise (merged tree, real run.py + fake_vibe, tmp state dirs)", "command": "service.py run; enqueue; status; kill -9 svc+sup; restart; stop", "result": "PASS: happy path -> gate receipt -> awaiting_review; kill -9 -> restart -> same-session --resume <same sid>, attempts=2, same job dir, no duplicates; idle heartbeat gaps capped at max-idle (1.615s, no spin); stop rc=0 pid file removed; VESTRUM_ORG_CHILD=1 rc=3; second instance rc=4; failure_cap=3 -> attempts=3, exactly 3 vibe calls (1 start + 2 --resume same sid), one job dir, failed, no respawn storm; sandbox git status clean; vibe argv pins --model mistral-large-4-0 --thinking high --max-turns 160 --time-limit 2700, no price/token caps", "output_sha256": "c4e38a4c010ebe1a43aa39ef761cbe1c9ce4bdc501d8fcb9dfff4fb553b7eac0"},
+    {"name": "failure-cap live run", "command": "FAKE_SCENARIO=error_sid service run; enqueue live-e failure_cap=3", "result": "failed after attempts=3, receipts failure/resume x3 + failed, 3 vibe calls, 1 job dir", "output_sha256": "8f76fe0df780513887e871faf658b2b3bef7dfc1d03bb2537e32c823bdac34a3"},
+    {"name": "F4 adversarial probe suite (reviewer-authored, probe sandbox with state dir inside git checkout)", "command": "python3 /tmp/orgreview2/f4_probe.py", "result": "A-G all rc=2 nothing written (test_05 replay blocked); H/I happy paths rc=0; J residual chain documented (chain_works=true)", "output_sha256": "4bd9114433004f577c7ca7517c57c5e6cecb6412fac839c77dd574a715fa2a51"},
+    {"name": "F2 pid-format + verify-restart + detach status against live service", "command": "ops._parse_pid_text/detach._parse_pid_text matrix; ops.verify_restart(restart_fn=fake, real pid file); detach.py status", "result": "plain pid file parsed by all readers; both formats accepted, garbage rejected; verify-restart ok=true; detach status rc=0 alive=true", "output_sha256": "24a43b046cc0fb5e92dc9c439a174c8392787bd4cc729f98b76b27fa2c452125"},
+    {"name": "safety greps (no push/remove/prune/reset --hard/checkout --/clean -fd; only 'worktree add' mutates git; model pinning intact)", "command": "grep -nE over orchestration/org/*.py orchestration/run.py", "result": "PASS: no remote/destructive git ops; DEFAULT_TURNS=160 DEFAULT_SECONDS=2700, --model mistral-large-4-0 --thinking high on new sessions, --resume <sid> on resumes, no --max-price/--max-tokens", "output_sha256": "a2fad49448dfd5ce0e6f3cd5c88929cc8ce7cdac295579917c902670c45c1562"}
+  ],
+  "residual_risks": [
+    "R1 (F4): after any genuine review receipt is recorded on a kind=review task, 'milestone write --successor <review task in awaiting_review> --commit <sha>' plants that sha as a receipt value on the review task, after which a forged receipt authenticates (probe J). Fix: keep milestone receipts off review tasks / restrict --successor to non-review kinds.",
+    "R2 (F3): stale 'git worktree list' metadata (worktree dir removed without 'git worktree prune') is reused as a dead path and burns the failure cap. Fix: filter _worktree_branches to existing dirs or prune before listing.",
+    "R3 (minor): gate children inherit service env; starting the service via VESTRUM_ORG_* env vars makes the default in-worktree gate test suites see them (observed 300s+ gate then rejected). Use --state-dir flags (as the plist does)."
+  ],
+  "signed_at": "2026-12-06T10:40:05Z"
+}

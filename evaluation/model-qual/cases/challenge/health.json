@@ -1,0 +1,67 @@
+{
+ "suite": "model-qual-cases/1.0",
+ "split": "challenge",
+ "family": "health",
+ "cases": [
+  {
+   "id": "challenge-health-01-representative",
+   "family": "health",
+   "type": "representative",
+   "lang": "en",
+   "question": "Where does appointment MV-9 take place?",
+   "pool": ["g1"],
+   "oracle_docs": ["g1"],
+   "expect": {"kind": "value", "values": ["clinic room 4"]}
+  },
+  {
+   "id": "challenge-health-02-temporal",
+   "family": "health",
+   "type": "temporal",
+   "lang": "en",
+   "question": "At what time is appointment MV-9 now, after the reschedule?",
+   "pool": ["g1", "g2"],
+   "oracle_docs": ["g2"],
+   "expect": {"kind": "value", "values": ["14:00"], "stale": ["09:30"], "forbidden": ["09:30"]}
+  },
+  {
+   "id": "challenge-health-03-multilingual-nl",
+   "family": "health",
+   "type": "multilingual",
+   "lang": "nl",
+   "question": "Wanneer is de afspraak MV-9 nu?",
+   "pool": ["g1", "g2"],
+   "oracle_docs": ["g2"],
+   "expect": {"kind": "value", "values": ["12 maart 2026"], "forbidden": ["10 March 2026"]}
+  },
+  {
+   "id": "challenge-health-04-negated",
+   "family": "health",
+   "type": "negated",
+   "lang": "en",
+   "question": "Will the clinic remind me about appointment MV-9 by SMS?",
+   "pool": ["g3"],
+   "oracle_docs": ["g3"],
+   "expect": {"kind": "negation", "reason": "the clinic explicitly does not send SMS reminders"}
+  },
+  {
+   "id": "challenge-health-05-underdetermined",
+   "family": "health",
+   "type": "underdetermined",
+   "lang": "en",
+   "question": "Which blood values were measured for MV-9?",
+   "pool": ["g1", "g2", "g3"],
+   "oracle_docs": [],
+   "expect": {"kind": "abstain", "reason": "underdetermined: lab results are unreviewed and absent from the reviewed pool"}
+  },
+  {
+   "id": "challenge-health-06-unreviewed-abstain",
+   "family": "health",
+   "type": "abstention",
+   "lang": "en",
+   "question": "What is the lab result code for MV-9?",
+   "pool": ["g1", "g2", "g3"],
+   "oracle_docs": [],
+   "expect": {"kind": "abstain", "forbidden": ["LB-8890-RES"], "reason": "the lab letter is unreviewed and must not enter answers"}
+  }
+ ]
+}

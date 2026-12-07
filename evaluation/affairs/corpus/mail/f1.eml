@@ -1,0 +1,13 @@
+From: Nieuwsblad <nieuws@blad.example.test>
+To: Robin <robin@example.test>
+Date: Sun, 06 Dec 2026 07:00:00 +0100
+Message-ID: <f1@blad.example.test>
+Subject: Nieuwsbrief december
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+Reference: NB-1
+Amount: EUR 5
+In deze nieuwsbrief: de krantombeurs van 12 december.
+

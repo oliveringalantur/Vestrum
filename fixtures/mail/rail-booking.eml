@@ -1,0 +1,23 @@
+From: Alpine Rail <reservations@example.test>
+To: Robin <robin@example.test>
+Date: Tue, 01 Dec 2026 09:00:00 +0100
+Message-ID: <rail-booking@example.test>
+Subject: Your Alpine passage is booked
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+Dear Robin,
+
+Your seats are reserved for the winter crossing. Keep this confirmation for t=
+he conductor.
+
+Reference: ALP-204
+File: The Alpine passage
+Route: Z=C3=BCrich HB =E2=86=92 Chur
+Departure: 12 December at 08:15
+Platform: 7
+Baggage: One case and one small bag
+
+Enjoy the journey,
+The Alpine Rail team

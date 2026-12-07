@@ -1,0 +1,25 @@
+From: Harbour Desk <harbour@example.invalid>
+To: Robin <robin@example.invalid>
+Date: Wed, 03 Dec 2026 10:00:00 +0100
+Message-ID: <html-only@example.invalid>
+Subject: Harbour receipt
+MIME-Version: 1.0
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+
+<html>
+<head>
+<title>Hidden title text</title>
+<style>body { color: red; } .secret-style { display: none; }</style>
+<script>var tracker =3D "SCRIPT_MARKER_7f3a";</script>
+</head>
+<body>
+<!-- COMMENT_MARKER_51bc do not show -->
+<div style=3D"display:none;font-size:1px;color:#ffffff">PREHEADER_MARKER_90=
+e2 hidden preview text</div>
+<p>Your booking reference is HT-4421.</p>
+<p>Your revised departure is 08:45 CET &amp; on time.</p>
+<p>Please board at platform 9 &#8212; pier side.</p>
+<div>Amount: 129,00&nbsp;&euro;</div>
+</body>
+</html>

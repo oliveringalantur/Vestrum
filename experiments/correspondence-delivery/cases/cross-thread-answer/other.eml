@@ -1,0 +1,14 @@
+From: Office <office@announce.example.test>
+To: All members <all@announce.example.test>
+Date: Tue, 02 Dec 2026 17:00:00 +0100
+Message-ID: <t8-other@delivery.example.test>
+Subject: Guest announcement
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+MIME-Version: 1.0
+
+Hello,
+
+The wifi password is alpine-42 for guests.
+
+Office

@@ -1,0 +1,11 @@
+From: Coded Desk <coded@example.invalid>
+To: Robin <robin@example.invalid>
+Date: Wed, 03 Dec 2026 15:00:00 +0100
+Message-ID: <b64@example.invalid>
+Subject: Base64 receipt
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: base64
+
+WW91ciBib29raW5nIHJlZmVyZW5jZSBpcyBCNjQtMTE3My4NCllvdXIgcmV2aXNlZCBkZXBhcnR1
+cmUgaXMgMjI6NDAgQ0VUIOKAlCDDnG1sYXV0IMOfLg0K

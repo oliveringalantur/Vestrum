@@ -1,0 +1,40 @@
+active_model = "mistral-large-4-0"
+
+[models.mistral-large-4-0]
+name = "mistral-large-4-0"
+provider = "mistral"
+alias = "mistral-large-4-0"
+thinking = "high"
+thinking_levels = ["high"]
+supports_images = true
+max_context_length = 1048576
+auto_compact_threshold = 400000
+
+[utility_models]
+title = "mistral-large-4-0"
+smart_approve = "mistral-large-4-0"
+
+[[mcp_servers]]
+name = "desk_browser"
+transport = "stdio"
+# /bin/sh is absolute, so the server starts no matter which directory Vibe was
+# launched from (a relative command is resolved against the launching process
+# cwd, which breaks `vibe --workdir <worktree>` started from elsewhere and any
+# service launch). The -c line finds this checkout's scripts/mcp-desk-browser.sh
+# by walking up from $PWD, then falls back to the shared per-machine launcher
+# installed by `node scripts/mcp-bootstrap.mjs`, then to well-known checkouts.
+# The wrapper provisions/verifies the locked chrome-devtools-mcp from
+# package-lock.json and adds node to PATH when Vibe runs with a minimal
+# GUI/service PATH. "$@" carries the server flags below unchanged.
+command = "/bin/sh"
+args = [
+  '-c',
+  'w=; d=$PWD; while [ "$d" != / ]; do [ -x "$d/scripts/mcp-desk-browser.sh" ] && { w=$d/scripts/mcp-desk-browser.sh; break; }; d=$(dirname "$d"); done; if [ -z "$w" ] && [ -x "$HOME/.cache/vestrum/mcp/bin/desk-browser" ]; then w=$HOME/.cache/vestrum/mcp/bin/desk-browser; fi; if [ -z "$w" ]; then for c in "$HOME/Projects/VestrumApp" "$HOME"/.vibe/worktrees/*/VestrumApp "$HOME"/.codex/worktrees/*/VestrumApp; do [ -x "$c/scripts/mcp-desk-browser.sh" ] && { w=$c/scripts/mcp-desk-browser.sh; break; }; done; fi; if [ -z "$w" ]; then echo "desk_browser: launcher not found; run node scripts/mcp-bootstrap.mjs from a checkout" >&2; exit 127; fi; exec "$w" "$@"',
+  '--',
+  '--isolated',
+  '--headless',
+  '--no-usage-statistics',
+  '--no-performance-crux',
+  '--viewport=1280x800',
+]
+startup_timeout_sec = 30

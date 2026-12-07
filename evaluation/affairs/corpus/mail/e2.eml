@@ -1,0 +1,17 @@
+From: Klarheit Finance <finance@klarheit.example.test>
+To: Robin <robin@example.test>
+Date: Fri, 11 Dec 2026 10:00:00 +0100
+Message-ID: <e2@klarheit.example.test>
+In-Reply-To: <e1@klarheit.example.test>
+Subject: Client disputes figure
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+Reference: FW-1
+The client wrote to us and disputes our record.
+> Amount: EUR 900
+We restate the disputed figure for the file.
+Amount: EUR 900
+We have not verified the client's figure.
+

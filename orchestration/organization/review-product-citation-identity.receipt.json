@@ -1,0 +1,120 @@
+{
+  "schema_version": 1,
+  "verdict": "accept",
+  "reviewer_session_id": "b50c98ed-a2c5-7957-3750-b5d2e3621ba0",
+  "reviewed": {
+    "workforce/product-citation-identity": "1dbd166c91e6a413d1ad293e6c345c1178300330",
+    "merge_base_with_main": "d46d0922b8fed986edb015cd874790dfadcafa20",
+    "main_tip_at_review": "5d63a528cde731755e0e7932272fe4eb32328263",
+    "packet": "docs/organization/review-product-citation-identity.md",
+    "scratch_worktree": "/tmp/vestrum-review-cand (detached at 1dbd166, removed after review; candidate branch and primary checkout untouched)"
+  },
+  "tests": [
+    {
+      "name": "npm ci @ candidate 1dbd166",
+      "command": "npm ci (scratch worktree /tmp/vestrum-review-cand)",
+      "result": "PASS rc=0, found 0 vulnerabilities",
+      "output_sha256": "6ca493eabfde36a53617ac1d017aeed16be14a3515d00ef7b02125aa6d64b4bf"
+    },
+    {
+      "name": "playwright chromium provisioning",
+      "command": "npx playwright install chromium",
+      "result": "PASS rc=0 (chromium-1255 at /Users/oliver/Library/Caches/ms-playwright)",
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "full gate npm run check @ candidate 1dbd166",
+      "command": "npm run check (cargo fmt --check; clippy --all-targets -- -D warnings; cargo test; eval; eval:passages; test:gate; build; e2e)",
+      "result": "PASS GATE_EXIT=0 \u2014 cargo test 45 passed/0 failed; eval 13/13 passed_gate=true; test:gate 25/25 pass; build ok (offline shell 17 assets, vestrum-shell-c4e65c55c244d85b7cfa); e2e 34 passed/0 failed incl. new spec on desktop+handset and desk.png/source.png pixel baselines",
+      "output_sha256": "8de39d8548dc0ed1632007a8c68bcc85db1febf9b4ff04a1e3f30b47e20eaab4"
+    },
+    {
+      "name": "new spec standalone",
+      "command": "npx playwright test tests/e2e/citation-identity.spec.ts",
+      "result": "PASS 2 passed (desktop + handset projects)",
+      "output_sha256": "f71b9ab27e41e456b598d9a98ba3d1c6062ae19cce80027279789f17436e2c73"
+    },
+    {
+      "name": "reviewer probe suite",
+      "command": "npx playwright test --config=playwright.probe.config.ts (probes/review-probe.spec.ts: P1 fixture-sha256 cross-check, P2 badge==reader SHA-256 prefix per opened citation, P3 accessible name/aria)",
+      "result": "PASS 3 passed",
+      "output_sha256": "49b20066e6bb51a9e7877943d399e184c5442946b2d2f21fd41504699b0fc6a9"
+    },
+    {
+      "name": "mutation A: badge removed",
+      "command": "scratch copy: SourceBadge returns null; npm run build; npx playwright test tests/e2e/citation-identity.spec.ts --project=desktop",
+      "result": "EXPECTED FAIL rc=1 \u2014 spec fails at expect(await badges.count()).toBe(count) (line 47): the new spec has teeth",
+      "output_sha256": "95e044e0398994f8f1937020ef5c25a398b2b564dcae8a73aee1402a6768168c"
+    },
+    {
+      "name": "mutation B: title/prefix mismatch",
+      "command": "scratch copy: badge title = reversed 64-hex hash; npm run build; npx playwright test tests/e2e/citation-identity.spec.ts --project=desktop",
+      "result": "EXPECTED FAIL rc=1 \u2014 spec fails at expect(title.slice(0,12)).toBe(short) (line 57)",
+      "output_sha256": "27b23cdcea8a1b21413b276cbf8d71f30edbf2016adafd2838e1ff82da5ed59c"
+    },
+    {
+      "name": "visual capture",
+      "command": "npm run preview + playwright screenshots at 1280x800 and 390x844 (desk, answer, reader), /tmp/review-scratch/shots/",
+      "result": "PASS \u2014 no horizontal overflow at either viewport (0px); badge chip inline on desktop (110x25px, unwrapped); on 390px the 12-char badge token wraps to a second line inside the chip (48px tall), nothing clipped; pixel baselines unaffected",
+      "output_sha256": "desktop-answer f1f0515283cb52a0486dc40810a9603d6ab20c373461d566d1ad21aa69413d5c; desktop-desk 4a65e4f9cc27a1484fd842d52282185868fec0d1004c218be91045999ede9f3c; desktop-reader 46fbb115e0ecd3cca297e677345f69d712a459a612ecba7536f65125afbb9dff; handset-answer ea107ab1820966c7e5df94bbcf4886f32ee229bee87e53b6a12ef782cf7202a7; handset-desk d54644bd04b394ed2ac07fb0cf27bd6c551e5f2ba52cbc51593cf089b9e5d0ca; handset-reader 0d339b8c9690bdfc763377693fe69106b429193139e23945fb0a8f26fe4db46b"
+    }
+  ],
+  "probes": [
+    {
+      "id": "P1",
+      "what": "every badge title equals sha256 of an exact fixtures/mail/*.eml file (computed independently from bytes on disk); badge text = title.slice(0,12); >=2 distinct badges across the sample answer",
+      "result": "PASS \u2014 e.g. badge fb72830e0680 / title fb72830e06802d1d1c22d642675366d6704e1efc09cd087fb7abbd99adbc2025 == sha256(fixtures/mail/rail-update.eml)"
+    },
+    {
+      "id": "P2",
+      "what": "opening each citation/prior opens the SourceReader whose footer 'SHA-256 <12hex>\u2026' equals that button's badge; mark sentence and dialog subject are contained in the fixture file whose sha256 equals the badge title",
+      "result": "PASS for every citation and prior button (live DOM, no hardcoded hashes)"
+    },
+    {
+      "id": "P3",
+      "what": "accessibility: getByRole('button', {name:/<12hex>/}) resolves each citation; toHaveAccessibleName contains the id; badge is aria-hidden=true (announced once via .sr); .answer ariaSnapshot contains every id",
+      "result": "PASS"
+    },
+    {
+      "id": "MUT-A",
+      "what": "badge removed in scratch copy -> candidate spec must fail",
+      "result": "FAILS as required (rc=1, badges.count assertion)"
+    },
+    {
+      "id": "MUT-B",
+      "what": "badge title 64-hex but wrong prefix (reversed hash) -> candidate spec must fail",
+      "result": "FAILS as required (rc=1, title.slice(0,12)===short assertion)"
+    }
+  ],
+  "contract_conformance": {
+    "commits_introduced": "1 (1dbd166c91e6a413d1ad293e6c345c1178300330)",
+    "files_touched": [
+      "src/ui.tsx",
+      "src/style.css",
+      "tests/e2e/citation-identity.spec.ts"
+    ],
+    "simulated_merge_into_main_touches_only": [
+      "src/ui.tsx",
+      "src/style.css",
+      "tests/e2e/citation-identity.spec.ts"
+    ],
+    "no_changes_to": [
+      "core/",
+      "fixtures/",
+      "evaluation/",
+      "scripts/",
+      "orchestration/",
+      "Rust engine",
+      "answer wording",
+      "tier behavior"
+    ],
+    "result": "PASS"
+  },
+  "residual_risks": [
+    "R1 cosmetic: at <=390px the badge token can wrap mid-hash inside the chip (inherited overflow-wrap:anywhere); no overflow/clipping; optional white-space:nowrap polish is the manager's call (answer-panel pixels are outside approved baselines)",
+    "R2: badge also renders on file-tile claim rows (Claims shared at src/main.tsx:623) \u2014 consistent with the brief",
+    "R3: AT gets the 12-hex prefix in the accessible name; the full 64-char hash is hover-only (title on aria-hidden badge) and the reader footer repeats the 12-hex prefix"
+  ],
+  "signed_at": "2026-12-06T11:17:03Z",
+  "reviewer_session_id_correction": "2026-12-06 principal directive: the previous value 01a24820-8624-7ab0-9f7b-b20ade0f8ce3 was the worker environment CODEX_SESSION_ID, not a Vibe session UUID. Corrected to the actual Vibe session UUID recorded by orchestration/run.py in the job state.json/export.json and present in $VIBE_HOME/logs/session/unified for cwd .../product-review-productr (model mistral-large-4-0, reasoning_effort high)."
+}

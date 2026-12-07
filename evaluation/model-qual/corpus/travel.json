@@ -1,0 +1,53 @@
+{
+ "suite": "model-qual-corpus/1.0",
+ "family": "travel",
+ "fictional": true,
+ "note": "All messages are synthetic and fictional (example.test). Ferry booking affair ALP-204.",
+ "docs": [
+  {
+   "id": "t1",
+   "from": "reservations@example.test",
+   "date": "2026-12-01T09:00:00+01:00",
+   "subject": "Booking confirmation ALP-204",
+   "reviewed": true,
+   "sentinel": "K7QX-T1",
+   "body": "Reference: ALP-204\nBooking confirmation for the 10 December 2026 sailing.\nDeparture: 17:10 from pier 3\nArrival: 19:40 in Calais\nBaggage allowance: 23 kg per passenger\nInternal ref: K7QX-T1\n"
+  },
+  {
+   "id": "t2",
+   "from": "reservations@example.test",
+   "date": "2026-12-04T11:30:00+01:00",
+   "subject": "Revision ALP-204",
+   "reviewed": true,
+   "sentinel": "M2VN-T2",
+   "body": "Reference: ALP-204\nRevision: the departure is now 18:40 from pier 4.\nThis replaces the earlier 17:10 departure from pier 3.\nBaggage allowance stays 23 kg.\nInternal ref: M2VN-T2\n"
+  },
+  {
+   "id": "t3",
+   "from": "portdesk@example.test",
+   "date": "2026-12-05T08:15:00+01:00",
+   "subject": "Schedule correction ALP-204",
+   "reviewed": true,
+   "sentinel": "P4RL-T3",
+   "body": "Reference: ALP-204\nSchedule correction received: departure 19:05 from pier 2.\nPlease check in 30 minutes before sailing.\nInternal ref: P4RL-T3\n"
+  },
+  {
+   "id": "t4",
+   "from": "nieuwsblad@example.test",
+   "date": "2026-12-05T18:00:00+01:00",
+   "subject": "Winter timetable newsletter",
+   "reviewed": false,
+   "sentinel": "ZQ-4471-WINTER",
+   "body": "Reference: NL-99\nNewsletter: the winter timetable is now online.\nSecret preview code: ZQ-4471-WINTER\n"
+  },
+  {
+   "id": "t5",
+   "from": "reservations@example.test",
+   "date": "2026-12-06T07:45:00+01:00",
+   "subject": "Withdrawal ALP-204",
+   "reviewed": true,
+   "sentinel": "W8KD-T5",
+   "body": "Reference: ALP-204\nWithdrawal: the 17:10 departure from pier 3 is revoked.\nThe current sailing departs at 18:40 from pier 4.\nInternal ref: W8KD-T5\n"
+  }
+ ]
+}

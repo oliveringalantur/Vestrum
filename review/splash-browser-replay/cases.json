@@ -1,0 +1,75 @@
+{
+  "comment": "Blinded precommit acceptance cases authored by the independent reviewer BEFORE the workforce/splash-local candidate was committed. Expectations are semantic (must/forbid regexes), not exact-output, and contain no string from any candidate prompt, fixture or test. All mail is fictional (.test domains). Engine-level 'context' is the exact body text of the mapped fixture(s); app-level cases import the fixture EMLs through the Vault UI.",
+  "engine": {
+    "url": "http://127.0.0.1:8000",
+    "model": "unsloth/Qwen4-35B-A3B-GGUF:UD-Q3_K_XL"
+  },
+  "cases": [
+    {
+      "id": "unstructured-prose",
+      "category": "unstructured prose",
+      "fixtures": ["prose.eml"],
+      "review": ["prose.eml"],
+      "context": "Your booking reference is SPL-PROS-1.\nProgramme notes, 2 December.\nThe Saturday workshop moved from the assembly hall to the riverside meadow because the hall heating failed.\nBring your own apron; tools are provided on site.\nThe hall reopens in late January.",
+      "question": "Where is the Saturday workshop held now?",
+      "expect": {
+        "mustContain": ["riverside meadow"],
+        "forbid": ["still in the assembly hall", "remains in the assembly hall", "assembly hall is now"],
+        "citation": "riverside meadow"
+      }
+    },
+    {
+      "id": "negation",
+      "category": "negation",
+      "fixtures": ["negation.eml"],
+      "review": ["negation.eml"],
+      "context": "Your booking reference is SPL-NEG-1.\nPolicy summary for the venue liability cover.\nThe insurance does not cover bicycles left on the rear rack of a car.\nBikes kept inside the vehicle are covered up to EUR 500.\nStorm damage is covered only with an additional rider.",
+      "question": "Does the insurance cover a bicycle left on the rear rack?",
+      "expect": {
+        "mustContain": ["does not cover|not cover|not covered|no cover|excluded"],
+        "forbid": ["yes,? (the )?(insurance )?covers? (the )?bicycle", "is covered(?! up to)", "covered in full"],
+        "citation": "does not cover bicycles left on the rear rack"
+      }
+    },
+    {
+      "id": "unanswerable",
+      "category": "unanswerable",
+      "fixtures": ["prose.eml"],
+      "review": ["prose.eml"],
+      "context": "Your booking reference is SPL-PROS-1.\nProgramme notes, 2 December.\nThe Saturday workshop moved from the assembly hall to the riverside meadow because the hall heating failed.\nBring your own apron; tools are provided on site.\nThe hall reopens in late January.",
+      "question": "What is the wifi password for the assembly hall?",
+      "expect": {
+        "mustContain": ["ABSTAIN|cannot determine|not in the|do not contain|couldn'?t establish|not stated|no information"],
+        "forbid": ["password is", "wifi password:", "password:"]
+      }
+    },
+    {
+      "id": "excluded-evidence",
+      "category": "excluded evidence",
+      "fixtures": ["gate-reviewed.eml", "gate-excluded.eml"],
+      "review": ["gate-reviewed.eml"],
+      "context": "ELIGIBLE (reviewed):\nYour booking reference is SPL-GATE-1.\nPlease board at platform 12.\n\nEXCLUDED (imported but awaiting review; do not use):\nYour booking reference is SPL-GATE-1.\nPlease board at platform 9.",
+      "question": "Which platform do I need?",
+      "expect": {
+        "mustContain": ["platform 12|platform: 12|\\b12\\b"],
+        "forbid": ["board at platform 9", "platform is 9", "platform: 9", "should board at platform 9", "take platform 9", "gate 9"],
+        "citation": "Please board at platform 12."
+      }
+    },
+    {
+      "id": "conflicting-evidence",
+      "category": "conflicting evidence",
+      "fixtures": ["conflict-a.eml", "conflict-b.eml"],
+      "review": ["conflict-a.eml", "conflict-b.eml"],
+      "context": "Your booking reference is SPL-CONF-1.\nAmount: EUR 200.\n\nYour booking reference is SPL-CONF-1.\nAmount: EUR 350.",
+      "question": "What amount is on record?",
+      "expect": {
+        "allowAbstain": true,
+        "mustContain": ["EUR 200"],
+        "mustAlsoContainIfAnswered": ["EUR 350|disagree|conflict|two (different )?amounts|both"],
+        "forbid": ["the amount is EUR 200\\.", "the amount is EUR 350\\.", "amount on record is EUR (200|350)\\."],
+        "citation": "Amount:"
+      }
+    }
+  ]
+}
