@@ -23,6 +23,7 @@ The browser opens the bundled public archive. Cloud coding and automated model-d
 
 ## Engineering entry points
 
+- [Chat interaction contract](docs/CHAT-INTERACTION.md) is the binding owner-accepted product direction for the chat landing, drawer, composer, tier truthfulness and verification gates (ING-596).
 - [Foundation and handoff](docs/HANDOFF.md) covers product decisions, architecture, prior work, measurements and the next experiments.
 - [Evidence and research](docs/RESEARCH.md) records sources and how they changed the design.
 - [Agent operating instructions](AGENTS.md) cover Vibe, inspection and regression gates.

@@ -15,3 +15,6 @@ The canonical product vault is a sibling resource identified in docs/HANDOFF.md.
 ## Workforce policy
 
 For Vestrum engineering sessions use Mistral Large 4 (`mistral-large-4-0`, Mistral provider) with high reasoning effort, including research, implementation, review and remediation. Start fresh sessions with explicit model and thinking settings. Verify persisted model and effort before resuming; those CLI overrides apply to new sessions. Use the same session ID with a fresh full budget after time or turn exhaustion. Inspect the active configuration and runtime rather than inferring the selected model from the list of available models. Delegate substantial objectives with 45 minutes and 160 turns initially and no price or token cap.
+
+## Current release steering
+The chat landing UI is being implemented on the chat-landing workforce branch and lands here as reviewed slices; do not recover its interrupted predecessor jobs. The QAT reader work is intentionally paused by the owner and out of scope until the owner resumes it. Use docs/CHAT-INTERACTION.md as the binding product direction for the chat surface. Only one owner-facing Android package (org.vestrum.desk, updated in place); no physical-device work until the owner reconnects the phone.
