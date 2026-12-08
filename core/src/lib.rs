@@ -7,6 +7,10 @@ mod passages;
 mod search;
 mod source;
 pub mod splash;
+/// Native persistent encrypted context store (VADR-002/005/013). Only
+/// compiled off-wasm: the WASM host has no disk and keeps the RAM desk.
+#[cfg(not(target_arch = "wasm32"))]
+pub mod store;
 pub use answer::{Answer, Row};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 pub use locator::{

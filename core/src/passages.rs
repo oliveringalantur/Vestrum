@@ -48,17 +48,17 @@
 //! (every chunk of it loses its edge tokens), and soft matching is exact on
 //! alphanumeric content, so no stemming ("key" does not match "keys").
 use crate::Source;
-use crate::locator::Locator;
+use crate::locator::{Locator, ProjectionId};
 use serde::Serialize;
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
 
 pub const MAX_RESULTS: usize = 8;
-const MAX_TERMS: usize = 32;
+pub(crate) const MAX_TERMS: usize = 32;
 /// Upper bound for any window — and therefore for any passage span a
 /// locator may carry. Also the bound the resolver enforces on spans.
 pub const WINDOW_CAP: usize = 1024;
-const QUERY_CAP: usize = 4096;
+pub(crate) const QUERY_CAP: usize = 4096;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Passage {
@@ -117,12 +117,12 @@ pub(crate) fn tokenize(s: &str, byte_cap: usize, term_cap: usize) -> Option<Vec<
 }
 
 /// Alphanumeric-only form of a token ("e-mail" -> "email").
-fn stripped(tok: &str) -> String {
+pub(crate) fn stripped(tok: &str) -> String {
     tok.chars().filter(|c| c.is_alphanumeric()).collect()
 }
 
 /// Inner alphanumeric parts of a token ("e-mail" -> ["e", "mail"]).
-fn parts(tok: &str) -> impl Iterator<Item = &str> {
+pub(crate) fn parts(tok: &str) -> impl Iterator<Item = &str> {
     tok.split(|c: char| !c.is_alphanumeric())
         .filter(|p| !p.is_empty())
 }
@@ -241,11 +241,21 @@ fn window_terms(body: &str, start: usize, end: usize) -> Vec<String> {
 mod ask_rank;
 pub(crate) use ask_rank::rank_for_ask;
 
+/// Borrowed view of one document for window ranking: its content identity
+/// (the locator `source`), the projection identity of the decoded body, and
+/// the body itself that spans index.
+#[derive(Clone, Copy)]
+pub(crate) struct PassageDoc<'a> {
+    pub id: &'a str,
+    pub projection: &'a ProjectionId,
+    pub body: &'a str,
+}
+
 struct Cand<'a> {
     coverage: usize,
     phrase: bool,
     len: usize,
-    doc: &'a Source,
+    doc: PassageDoc<'a>,
     start: usize,
     end: usize,
 }
@@ -257,11 +267,18 @@ fn rank_order(a: &Cand, b: &Cand) -> Ordering {
         .cmp(&a.coverage)
         .then(b.phrase.cmp(&a.phrase))
         .then(a.len.cmp(&b.len))
-        .then_with(|| a.doc.meta.id.cmp(&b.doc.meta.id))
+        .then_with(|| a.doc.id.cmp(b.doc.id))
         .then(a.start.cmp(&b.start))
 }
 
-pub fn retrieve<'a>(docs: impl Iterator<Item = &'a Source>, query: &str) -> Vec<Passage> {
+/// Window ranking over borrowed documents, capped at `max_results`. The
+/// caller decides eligibility: the RAM desk passes reviewed sources only,
+/// the native store passes FTS-selected reviewed occurrences.
+pub(crate) fn retrieve_docs<'a>(
+    docs: impl Iterator<Item = PassageDoc<'a>>,
+    query: &str,
+    max_results: usize,
+) -> Vec<Passage> {
     // Over-limit queries fail closed: no passages, never a truncated question.
     let Some(qseq) = tokenize(query, QUERY_CAP, MAX_TERMS) else {
         return Vec::new();
@@ -276,12 +293,12 @@ pub fn retrieve<'a>(docs: impl Iterator<Item = &'a Source>, query: &str) -> Vec<
         .filter(|t| t.bytes().any(|b| b.is_ascii_digit()))
         .map(String::as_str)
         .collect();
-    let docs: Vec<&Source> = docs.filter(|d| d.meta.reviewed).collect();
+    let docs: Vec<PassageDoc> = docs.collect();
 
     let mut best = 0;
     let mut kept: Vec<Cand> = Vec::new();
     for doc in &docs {
-        let body = doc.body.as_str();
+        let body = doc.body;
         each_window(body, &mut |start, end| {
             let toks = window_terms(body, start, end);
             let wset: BTreeSet<&str> = toks.iter().map(String::as_str).collect();
@@ -312,7 +329,7 @@ pub fn retrieve<'a>(docs: impl Iterator<Item = &'a Source>, query: &str) -> Vec<
                 coverage,
                 phrase: consecutive_run(&qseq, &toks) || consecutive_run(&qseq, &wparts),
                 len: end - start,
-                doc,
+                doc: *doc,
                 start,
                 end,
             };
@@ -323,20 +340,20 @@ pub fn retrieve<'a>(docs: impl Iterator<Item = &'a Source>, query: &str) -> Vec<
                 Some(pos) => kept.insert(pos, cand),
                 None => kept.push(cand),
             }
-            kept.truncate(MAX_RESULTS);
+            kept.truncate(max_results);
         });
     }
     kept.sort_by(|a, b| rank_order(a, b));
     kept.into_iter()
         .map(|c| {
             let locator = Locator {
-                source: c.doc.meta.id.clone(),
+                source: c.doc.id.to_string(),
                 projection: c.doc.projection.clone(),
                 start: c.start,
                 end: c.end,
             };
             Passage {
-                source: c.doc.meta.id.clone(),
+                source: c.doc.id.to_string(),
                 start: c.start,
                 end: c.end,
                 text: c.doc.body[c.start..c.end].to_string(),
@@ -344,4 +361,16 @@ pub fn retrieve<'a>(docs: impl Iterator<Item = &'a Source>, query: &str) -> Vec<
             }
         })
         .collect()
+}
+
+pub fn retrieve<'a>(docs: impl Iterator<Item = &'a Source>, query: &str) -> Vec<Passage> {
+    retrieve_docs(
+        docs.filter(|d| d.meta.reviewed).map(|d| PassageDoc {
+            id: &d.meta.id,
+            projection: &d.projection,
+            body: &d.body,
+        }),
+        query,
+        MAX_RESULTS,
+    )
 }

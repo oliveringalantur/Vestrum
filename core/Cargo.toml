@@ -6,6 +6,16 @@ edition = "2024"
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+# Native-only CLI for the persistent encrypted store (VADR-002/005/013).
+# Binaries are host-only; the WASM build uses `--lib` and never touches them.
+[[bin]]
+name = "vestrum-store"
+path = "src/bin/vestrum_store.rs"
+
+[[bin]]
+name = "bench_native_store"
+path = "src/bin/bench_native_store.rs"
+
 [dependencies]
 base64 = "0.22"
 mail-parser = "0.11"
@@ -13,6 +23,12 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
 wasm-bindgen = "0.2"
+
+# Native-only persistent encrypted store (VADR-002/005/013). The WASM host
+# has no disk, so this dependency exists only off-wasm and never enters the
+# `wasm32-unknown-unknown` build.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+rusqlite = { version = "0.37", features = ["bundled-sqlcipher"] }
 
 [package.metadata.wasm-pack.profile.release]
 wasm-opt = false
