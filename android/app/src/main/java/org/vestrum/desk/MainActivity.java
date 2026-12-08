@@ -19,6 +19,7 @@ import android.widget.FrameLayout;
 import android.widget.TextView;
 
 import org.vestrum.desk.engine.EngineHost;
+import org.vestrum.desk.store.VaultRuntime;
 
 /**
  * Debug shell for the Vestrum evidence desk. Hosts the unmodified production
@@ -52,6 +53,10 @@ public final class MainActivity extends Activity {
         }
         // On-device engine endpoint (127.0.0.1:8000, loopback only) + model host.
         EngineHost.start(this);
+        // Staged encrypted user-import store (filesDir/vault.db, Keystore-wrapped
+        // DEK). Fail-safe: logs a warning and continues without it when
+        // libvestrumstore.so or the Keystore is unavailable.
+        VaultRuntime.init(this);
         if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true);
 
         webView = new WebView(this);
@@ -190,6 +195,7 @@ public final class MainActivity extends Activity {
         }
         EngineHost.stop();
         SpeechBridge.stop();
+        VaultRuntime.close();
         super.onDestroy();
     }
 }

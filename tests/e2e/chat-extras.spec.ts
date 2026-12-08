@@ -447,3 +447,74 @@ test("multi-turn conversation scrolls cleanly above the fixed composer with zero
   expect(clearance!.canScroll).toBe(true);
   expect(clearance!.actionsBottom).toBeLessThanOrEqual(clearance!.composerTop);
 });
+
+test("a verified chat turn persists across reload in vault-scoped storage; Clear session wipes it", async ({
+  page,
+}) => {
+  await mockEngine(page);
+  await send(page, "When is the revised departure?");
+  await expect(page.locator(".turn.phase-verified")).toBeVisible({ timeout: 15000 });
+  // The verified turn is mirrored into localStorage under the vault-scoped
+  // key: only the completed verified turn — no in-flight state, no raw mail.
+  await expect
+    .poll(
+      async () =>
+        await page.evaluate(() =>
+          (localStorage.getItem("vestrum.chat.v1") ?? "").includes(
+            "When is the revised departure?",
+          ),
+        ),
+      { timeout: 5000 },
+    )
+    .toBe(true);
+  const storedRaw = await page.evaluate(
+    () => localStorage.getItem("vestrum.chat.v1") ?? "",
+  );
+  const stored = JSON.parse(storedRaw);
+  expect(stored.v).toBe(1);
+  expect(typeof stored.fingerprint).toBe("string");
+  expect(stored.fingerprint.length).toBeGreaterThan(0);
+  expect(stored.threads).toHaveLength(1);
+  expect(stored.threads[0].turns).toHaveLength(1);
+  expect(stored.threads[0].turns[0].phase).toBe("verified");
+  expect(storedRaw).not.toContain("Message-ID");
+  expect(storedRaw).not.toMatch(/"eml"|"body"/);
+  // Reload (equivalent to an Android WebView restart): the verified thread is
+  // restored as the active conversation and the answer renders again (the
+  // landing entry is replaced by the restored thread, so wait on the composer).
+  await page.reload();
+  await expect(page.getByRole("textbox", { name: "Message Vestrum" })).toBeVisible();
+  await expect(page.locator(".turn.phase-verified")).toBeVisible({ timeout: 15000 });
+  await expect(page.locator(".chatTurns .userTurn")).toHaveText(
+    "When is the revised departure?",
+  );
+  await expect(page.locator(".verifiedAnswer")).toContainText("12 December at 09:40");
+  // Its citations still resolve against the current vault and open SourceReader.
+  await page.locator(".turn.phase-verified .reqCite").first().click();
+  await expect(page.locator("dialog[open] mark")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  // Clear session wipes the persisted chat immediately (no cross-vault leak).
+  await nav(page, "Vault");
+  await page.getByRole("button", { name: "Clear session" }).click();
+  await page.getByRole("button", { name: "Confirm clear session" }).click();
+  await expect(page.getByRole("status")).toHaveText("Session cleared.");
+  await expect
+    .poll(
+      async () =>
+        await page.evaluate(() =>
+          (localStorage.getItem("vestrum.chat.v1") ?? "").includes(
+            "When is the revised departure?",
+          )
+            ? "still-present"
+            : "wiped",
+        ),
+      { timeout: 5000 },
+    )
+    .toBe("wiped");
+  // A reload of the cleared vault restores nothing.
+  await page.reload();
+  await expect(page.getByRole("textbox", { name: "Message Vestrum" })).toBeVisible();
+  await expect(page.locator(".turn.phase-verified")).toHaveCount(0);
+  await expect(page.locator(".chatTurns")).toHaveCount(0);
+});

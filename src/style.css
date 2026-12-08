@@ -602,6 +602,7 @@ dialog p,
 }
 .searchGroup .search {
   flex: 1;
+  min-width: 0;
 }
 .modeToggle {
   display: inline-flex;
@@ -630,27 +631,32 @@ dialog p,
   padding-top: 10px;
   font-size: 13px;
 }
-/* Instant local filter over the source list (Sources and Awaiting review alike): understated
-   rounded input with a quick clear button and a "Showing X of Y" count while filtering. */
-.sourceFilter {
-  display: flex;
-  align-items: center;
+/* One search bar on the source list (Sources and Awaiting review alike): the
+   mode search field and the instant local filter field share a single pill
+   split by a hairline, with a quick clear button and a "Showing X of Y"
+   count below while filtering. */
+.search.withFilter {
   gap: 8px;
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  padding: 5px 12px;
-  background: white;
-  margin: 4px 0 6px;
+}
+.search.withFilter input {
+  width: auto;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.search.withFilter .sourceFilterInput {
+  flex: 0.85 1 0;
+  font-size: 14px;
   color: var(--muted);
 }
-.sourceFilter input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--ink);
-  font-size: 14px;
+.searchDivider {
+  flex: none;
+  width: 1px;
+  align-self: stretch;
+  margin: 4px 0;
+  background: var(--line);
+}
+.search.withFilter .filterClear {
+  flex: none;
 }
 .filterClear {
   width: 26px;
@@ -1055,6 +1061,20 @@ dialog h2 {
   .search input {
     flex: 1 1 0;
     min-width: 0;
+  }
+  /* The split search bar wraps on handsets: each field gets a full row inside
+     the same pill, divided by a horizontal hairline. */
+  .search.withFilter {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .search.withFilter input {
+    flex: 1 1 100%;
+  }
+  .search.withFilter .searchDivider {
+    width: 100%;
+    height: 1px;
+    margin: 0;
   }
   .search .send {
     flex: none;

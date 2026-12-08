@@ -136,7 +136,7 @@ export function Drawer({
             </div>
           ))}
           {threads.length === 0 && (
-            <p className="drawerEmpty">Conversations in this vault appear here. Nothing is stored beyond this session.</p>
+            <p className="drawerEmpty">Conversations in this vault appear here. Verified threads are kept on this device, bound to this vault.</p>
           )}
         </div>
         <div className="drawerFoot">

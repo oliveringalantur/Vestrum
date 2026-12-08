@@ -102,7 +102,10 @@ function App() {
   // restore / fresh boot). Chat history is bound to it — threads from a
   // replaced vault are dropped, never shown against the new vault.
   const [vaultEpoch, setVaultEpoch] = useState(1);
-  const chat = useChat(vaultEpoch);
+  // Chat history is bound to the owning vault: threads are persisted under a
+  // fingerprint of the current source set (id + review flag), so a replaced
+  // vault discards them and they never leak across vaults.
+  const chat = useChat(vaultEpoch, desk?.sources ?? null);
   const drawerOpenRef = useRef(false);
   drawerOpenRef.current = drawer;
   const restoreFocusRef = useRef<HTMLElement | null>(null);
@@ -213,6 +216,10 @@ function App() {
   }, []);
   const libraryActive = page === "Knowledge" && !reviewOnly;
   const askActive = libraryActive && searchMode === "ask";
+  // The source list (reviewed or awaiting review) is on screen: the single
+  // search bar then also carries the instant local filter field inline,
+  // instead of a second stacked search box below the controls.
+  const sourceListView = reviewOnly || searchMode === "sources";
   const sourceQuery =
     libraryActive && searchMode === "sources" ? search.trim() : "";
   const passageQuery =
@@ -737,7 +744,7 @@ function App() {
                     </button>
                   </form>
                 ) : (
-                  <label className="search">
+                  <label className={"search" + (sourceListView ? " withFilter" : "")}>
                     <Search size={16} />
                     <input
                       ref={libRef}
@@ -763,6 +770,29 @@ function App() {
                           : setSearch(e.target.value)
                       }
                     />
+                    {sourceListView && (
+                      <>
+                        <span className="searchDivider" aria-hidden="true" />
+                        <input
+                          className="sourceFilterInput"
+                          aria-label="Filter sources"
+                          placeholder="Filter by subject or sender…"
+                          value={sourceFilter}
+                          maxLength={120}
+                          onChange={(e) => setSourceFilter(e.target.value)}
+                        />
+                        {sourceFilter && (
+                          <button
+                            type="button"
+                            className="filterClear"
+                            aria-label="Clear filter"
+                            onClick={() => setSourceFilter("")}
+                          >
+                            ×
+                          </button>
+                        )}
+                      </>
+                    )}
                   </label>
                 )}
               </div>
@@ -828,26 +858,6 @@ function App() {
               </>
             ) : (
               <>
-                <div className="sourceFilter">
-                  <Search size={14} aria-hidden="true" />
-                  <input
-                    aria-label="Filter sources"
-                    placeholder="Filter by subject or sender…"
-                    value={sourceFilter}
-                    maxLength={120}
-                    onChange={(e) => setSourceFilter(e.target.value)}
-                  />
-                  {sourceFilter && (
-                    <button
-                      type="button"
-                      className="filterClear"
-                      aria-label="Clear filter"
-                      onClick={() => setSourceFilter("")}
-                    >
-                      ×
-                    </button>
-                  )}
-                </div>
                 {sourceFilterQ && (
                   <p className="filterCount" role="status">
                     Showing {sourceList.length} of {sourceListBase.length}

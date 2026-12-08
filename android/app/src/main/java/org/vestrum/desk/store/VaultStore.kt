@@ -36,6 +36,10 @@ class VaultStore(val dbPath: String) : Closeable {
     private var handle: Long = 0
     private var isOpen = false
 
+    /** Schema version reported by the open envelope ("" when unknown). */
+    var schemaVersion: String = ""
+        private set
+
     init {
         loadNativeLibrary()
     }
@@ -57,6 +61,7 @@ class VaultStore(val dbPath: String) : Closeable {
             val env = callEnvelope(nativeOpenRawKey(dbPath, key))
             val data = requireOk(env).getJSONObject("data")
             handle = data.getLong("handle")
+            schemaVersion = data.optString("schema_version", "")
             isOpen = true
             Log.i(TAG, "vault store opened (handle=$handle, schema=${data.optString("schema_version")})")
             return handle

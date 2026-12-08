@@ -1,10 +1,13 @@
 // In-memory chat history and the race-safe send flow for the landing chat.
 //
-// Privacy: transcripts live only in this React state (RAM). Nothing is
-// written to localStorage/IndexedDB — plaintext history is never silently
-// persisted. History is bound to the owning vault: every thread is tagged
-// with the vault epoch, and threads from a replaced vault (clear / restore /
-// fresh boot) are dropped, so no cross-vault evidence can surface.
+// Persistence: completed, verified threads survive a reload (or an Android
+// WebView restart) in localStorage under `vestrum.chat.v1`, bound to a
+// deterministic fingerprint of the owning vault (sorted `id:reviewed` source
+// pairs, hashed). A vault change or `Clear session` changes the fingerprint,
+// so the stored entry is discarded immediately and threads NEVER leak across
+// vaults. Only verified turns are stored — never in-flight waiting/streaming
+// turns, never raw email bodies — capped at 20 threads and 40 turns per
+// thread. Deleting a thread or clearing the session updates storage at once.
 //
 // Race rules (docs/CHAT-INTERACTION.md review gates): every turn update is
 // keyed by (threadId, turnId) and applied only while that exact thread and
@@ -75,7 +78,132 @@ export type ChatApi = {
 
 const titleOf = (q: string) => (q.length > 48 ? q.slice(0, 47).trimEnd() + "…" : q);
 
-export function useChat(vaultEpoch: number): ChatApi {
+// ---- vault-scoped persistent history --------------------------------------
+//
+// Completed verified threads are mirrored into localStorage under a single
+// dedicated key, tagged with the fingerprint of the vault they belong to.
+// The fingerprint is derived from the sorted `id:reviewed` pairs of the
+// current source set, so replacing the vault (clear / restore / a different
+// archive) makes the stored tag stale and the old threads are discarded —
+// they can never surface against another vault.
+export const CHAT_STORAGE_KEY = "vestrum.chat.v1";
+const MAX_STORED_THREADS = 20;
+const MAX_STORED_TURNS = 40;
+
+type StoredTurn = {
+  id: number;
+  question: string;
+  phase: "verified";
+  transport?: "stream" | "buffered";
+  fallback?: boolean;
+  result?: SplashResult;
+  citations?: SplashCitation[];
+  timing?: { firstEventMs: number | null; verifiedMs: number };
+};
+type StoredThread = {
+  id: number;
+  title: string;
+  createdAt: number;
+  effort: Effort;
+  turns: StoredTurn[];
+};
+type StoredChat = {
+  v: 1;
+  fingerprint: string;
+  activeId: number;
+  threads: StoredThread[];
+};
+
+/** Deterministic vault fingerprint: sorted `id:reviewed` source pairs joined
+ * and hashed (cyrb53, hex). Any change to the source set or to any review
+ * flag changes the fingerprint. */
+export function vaultFingerprint(
+  sources: readonly { id: string; reviewed: boolean }[],
+): string {
+  const material = sources
+    .map((s) => s.id + ":" + (s.reviewed ? 1 : 0))
+    .sort()
+    .join("|");
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < material.length; i++) {
+    const ch = material.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (h2 >>> 0).toString(16).padStart(8, "0") + (h1 >>> 0).toString(16).padStart(8, "0");
+}
+
+/** Only a completed verified turn is persistable: waiting/streaming/error/
+ * cancelled turns and the raw streaming buffer are never stored. Turns never
+ * carry raw email bodies, so nothing stored is a raw message. */
+function storedTurn(t: Turn): StoredTurn | null {
+  if (t.phase !== "verified") return null;
+  return {
+    id: t.id,
+    question: t.question,
+    phase: "verified",
+    transport: t.transport,
+    fallback: t.fallback,
+    result: t.result,
+    citations: t.citations,
+    timing: t.timing,
+  };
+}
+
+/** Threads with at least one verified turn, most recent first-capped at
+ * MAX_STORED_THREADS; each keeps its last MAX_STORED_TURNS verified turns. */
+function storedThreads(threads: readonly Thread[]): StoredThread[] {
+  return threads
+    .map((t) => {
+      const turns = t.turns
+        .map(storedTurn)
+        .filter((x): x is StoredTurn => x !== null)
+        .slice(-MAX_STORED_TURNS);
+      return turns.length > 0
+        ? { id: t.id, title: t.title, createdAt: t.createdAt, effort: t.effort, turns }
+        : null;
+    })
+    .filter((t): t is StoredThread => t !== null)
+    .slice(-MAX_STORED_THREADS);
+}
+
+function buildPayload(
+  fingerprint: string,
+  threads: readonly Thread[],
+  activeId: number,
+): StoredChat {
+  return { v: 1, fingerprint, activeId, threads: storedThreads(threads) };
+}
+
+function readStore(fingerprint: string): StoredChat | null {
+  try {
+    const raw = localStorage.getItem(CHAT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<StoredChat> | null;
+    // A stored entry belonging to a DIFFERENT vault is discarded, never adopted.
+    if (parsed?.v === 1 && parsed.fingerprint === fingerprint && Array.isArray(parsed.threads))
+      return parsed as StoredChat;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStore(payload: StoredChat): void {
+  try {
+    localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // Storage blocked or full: the chat keeps working from RAM alone.
+  }
+}
+
+export function useChat(
+  vaultEpoch: number,
+  sources: readonly { id: string; reviewed: boolean }[] | null,
+): ChatApi {
   const [threads, setThreads] = useState<Thread[]>([]);
   const [activeId, setActiveId] = useState(0);
   const nextId = useRef(1);
@@ -86,6 +214,10 @@ export function useChat(vaultEpoch: number): ChatApi {
   const epochRef = useRef(vaultEpoch);
   threadsRef.current = threads;
   epochRef.current = vaultEpoch;
+  // Vault fingerprint of the current source set (null until the desk boots).
+  const fingerprint = sources ? vaultFingerprint(sources) : null;
+  const hydratedFor = useRef<string | null>(null);
+  const lastWrite = useRef<string | null>(null);
 
   // Bound history to the owning vault: a replaced vault drops its threads,
   // and whenever no thread exists for the current vault epoch — on the
@@ -113,6 +245,54 @@ export function useChat(vaultEpoch: number): ChatApi {
     setThreads([t]);
     setActiveId(t.id);
   }, [vaultEpoch]);
+
+  // Hydrate once per vault fingerprint: when the desk first reports its
+  // sources (and after any fingerprint change), adopt the stored threads of
+  // THIS vault only. A stored entry tagged with any other fingerprint (a
+  // replaced vault, Clear session, a different archive) is discarded — it is
+  // never shown against the current vault. Declared before the persist
+  // effect so the stored entry is read before it is overwritten.
+  useEffect(() => {
+    if (fingerprint === null || hydratedFor.current === fingerprint) return;
+    hydratedFor.current = fingerprint;
+    const stored = readStore(fingerprint);
+    if (!stored || stored.threads.length === 0) return;
+    const restored: Thread[] = stored.threads.map((t) => ({
+      id: t.id,
+      title: t.title,
+      vaultEpoch,
+      createdAt: t.createdAt,
+      draft: "",
+      effort: t.effort,
+      turns: t.turns.map((x) => ({ ...x }) as Turn),
+    }));
+    // Keep the id sequences collision-free with the restored threads/turns.
+    nextId.current = Math.max(nextId.current, ...restored.map((t) => t.id)) + 1;
+    turnSeq.current = Math.max(
+      turnSeq.current,
+      ...restored.flatMap((t) => t.turns.map((x) => x.id)),
+    );
+    setThreads(restored);
+    const wanted = stored.activeId;
+    setActiveId(restored.some((t) => t.id === wanted) ? wanted : restored[restored.length - 1].id);
+  }, [fingerprint, vaultEpoch]);
+
+  // Persist the sanitized, vault-bound snapshot on every change (send,
+  // verify, deleteThread, selectThread, Clear session's epoch bump). Only
+  // verified turns are written; a signature guard skips no-op writes such as
+  // draft typing.
+  useEffect(() => {
+    if (fingerprint === null || hydratedFor.current !== fingerprint) return;
+    const payload = buildPayload(
+      fingerprint,
+      threadsRef.current.filter((t) => t.vaultEpoch === vaultEpoch),
+      activeId,
+    );
+    const sig = JSON.stringify(payload);
+    if (sig === lastWrite.current) return;
+    lastWrite.current = sig;
+    writeStore(payload);
+  }, [threads, activeId, vaultEpoch, fingerprint]);
 
   const newChat = useCallback(() => {
     const t: Thread = {
