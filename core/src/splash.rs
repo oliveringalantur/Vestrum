@@ -9,8 +9,13 @@
 //!   content: on-device inference belongs 100% to the user), selects a
 //!   bounded set of eligible excerpts with the deterministic passage
 //!   retriever over *reviewed* sources only, and builds the exact prompt
-//!   plus sampling parameters. It captures the desk epoch so a reply
-//!   computed against an older review state can be recognized as stale.
+//!   plus sampling parameters. When a follow-up or a focused query targets 1–2
+//!   sources, the top-ranked reviewed source is drilled into with up to 3
+//!   non-overlapping windows (highest-scoring window plus adjacent/continuation
+//!   windows in document order) under MAX_EXCERPTS and PROMPT_CAP, so a
+//!   shallow single-email slice is not the whole evidence. `commit` re-derives
+//!   the exact same excerpt list deterministically. It captures the desk epoch so a
+//!   reply computed against an older review state can be recognized as stale.
 //! - `commit` re-validates the raw engine reply end to end: exact model id,
 //!   `finish_reason == "stop"`, a strictly shaped JSON object, in-range
 //!   citations, a bounded answer, and every cited locator still resolving
@@ -68,7 +73,7 @@ use crate::locator::Locator;
 use crate::passages;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The exact resident model. Any other id is rejected everywhere. This is the
 /// default engine pin for the Mac web host; a native host (Android) replaces
@@ -753,13 +758,152 @@ fn fallback_retrieval(desk: &Desk) -> Vec<passages::Passage> {
     out
 }
 
-/// Evidence for a still-empty expanded retrieval: the recent-reviewed
-/// fallback when the question is broad (no hard token), else empty (fail
-/// closed — an unmatched identifier must never broaden into other mail).
-fn expanded_evidence(desk: &Desk, q: &str, expanded: &str) -> Vec<passages::Passage> {
+/// Maximum windows taken from the single top-ranked reviewed source when a follow-up or
+/// focused query drills into one email (the highest-scoring window plus up to 2
+/// adjacent/continuation windows in document order).
+const MAX_TOP_SOURCE_WINDOWS: usize = 3;
+
+/// Number of distinct sources in a retrieval result.
+fn distinct_sources(found: &[passages::Passage]) -> usize {
+    found
+        .iter()
+        .map(|p| p.source.as_str())
+        .collect::<BTreeSet<_>>()
+        .len()
+}
+
+/// One passage built from one window of `doc`: the exact body slice plus its
+/// versioned locator, so `Desk::resolve` semantics are unchanged.
+fn passage_of(doc: &crate::Source, start: usize, end: usize) -> passages::Passage {
+    passages::Passage {
+        source: doc.meta.id.clone(),
+        start,
+        end,
+        text: doc.body[start..end].to_owned(),
+        locator: Locator {
+            source: doc.meta.id.clone(),
+            projection: doc.projection.clone(),
+            start,
+            end,
+        },
+    }
+}
+
+/// Byte length of the history-less answer prompt over `found` — used to keep a
+/// drilled excerpt list under PROMPT_CAP before anything is sent.
+fn base_prompt_len(desk: &Desk, q: &str, found: &[passages::Passage]) -> usize {
+    let excerpts: Vec<Excerpt> = found
+        .iter()
+        .enumerate()
+        .map(|(i, p)| Excerpt {
+            index: i + 1,
+            source: p.source.clone(),
+            start: p.start,
+            end: p.end,
+            text: p.text.clone(),
+            locator: p.locator.clone(),
+        })
+        .collect();
+    answer_user_prompt(desk, q, &excerpts, &[]).len()
+}
+
+/// Multi-window drill-down for follow-ups and focused queries that target 1–2
+/// sources. When the retrieval is shallow (a strong top-ranked reviewed source
+/// with budget left under MAX_EXCERPTS) and the question is soft (no
+/// numeric/identifier token — hard-token queries are reference-scoped lookups whose
+/// fail-closed scope guards must never be relaxed by adjacent windows) and is an
+/// anaphoric follow-up OR the retrieval spans at most 2 distinct reviewed
+/// sources, append up to `MAX_TOP_SOURCE_WINDOWS` non-overlapping windows of the
+/// top-ranked reviewed source in document order (continuation windows after the
+/// highest-scoring window first, then the nearest preceding ones), so the reader sees
+/// the actual substance of that email instead of one short slice. Every added window
+/// is an exact slice with its own versioned locator; the recent-reviewed fallback is
+/// never drilled (it already spans distinct sources), unreviewed mail can never
+/// enter (retrieval is reviewed-only and the top source is re-checked), and
+/// the list stays under MAX_EXCERPTS and PROMPT_CAP. Pure in
+/// (desk, q, found, history): `prepare`/`expand_commit` build with it and
+/// `commit` re-derives the exact same list deterministically.
+fn drill_down(
+    desk: &Desk,
+    q: &str,
+    found: Vec<passages::Passage>,
+    history: &[HistoryTurn],
+    from_fallback: bool,
+) -> Vec<passages::Passage> {
+    if from_fallback
+        || found.is_empty()
+        || found.len() >= MAX_EXCERPTS
+        || has_hard_token(q)
+        || !(is_followup_reference(q, history) || distinct_sources(&found) <= 2)
+    {
+        return found;
+    }
+    let top = found[0].clone();
+    let Some(doc) = desk.sources.get(&top.source) else {
+        return found;
+    };
+    if !doc.meta.reviewed {
+        return found;
+    }
+    let existing: Vec<(usize, usize)> = found
+        .iter()
+        .filter(|p| p.source == top.source)
+        .map(|p| (p.start, p.end))
+        .collect();
+    let want = MAX_TOP_SOURCE_WINDOWS.saturating_sub(existing.len());
+    if want == 0 {
+        return found;
+    }
+    let mut windows: Vec<(usize, usize)> = Vec::new();
+    passages::each_window(&doc.body, &mut |s, e| windows.push((s, e)));
+    let Some(idx) = windows
+        .iter()
+        .position(|&(s, e)| s == top.start && e == top.end)
+    else {
+        return found;
+    };
+    let mut out = found;
+    let mut added = 0usize;
+    for w in (idx + 1..windows.len()).chain((0..idx).rev()) {
+        if added >= want || out.len() >= MAX_EXCERPTS {
+            break;
+        }
+        let (s, e) = windows[w];
+        if existing.iter().any(|&(a, b)| s < b && a < e) {
+            continue;
+        }
+        let mut cand = out.clone();
+        cand.push(passage_of(doc, s, e));
+        if base_prompt_len(desk, q, &cand) > PROMPT_CAP {
+            break;
+        }
+        out = cand;
+        added += 1;
+    }
+    out
+}
+
+/// The final evidence list for the direct (non-expanded) ask path: the original
+/// eligibility-aware retrieval plus the bounded multi-window drill-down into the
+/// top-ranked reviewed source. Shared by `prepare` and re-validated in `commit`.
+fn direct_evidence(desk: &Desk, q: &str, history: &[HistoryTurn]) -> Vec<passages::Passage> {
+    drill_down(desk, q, original_retrieval(desk, q), history, false)
+}
+
+/// Evidence for a still-empty expanded retrieval: the drilled lexical retrieval
+/// over the expanded query when it matches, else the recent-reviewed fallback when
+/// the question is broad (no hard token), else empty (fail closed — an
+/// unmatched identifier must never broaden into other mail). The fallback spans
+/// distinct recent sources by design and is never drilled into.
+fn expanded_evidence(
+    desk: &Desk,
+    q: &str,
+    expanded: &str,
+    history: &[HistoryTurn],
+) -> Vec<passages::Passage> {
     let found = passages::rank_for_ask(desk.sources.values(), expanded, MAX_EXCERPTS, |_| true);
     if !found.is_empty() || has_hard_token(q) {
-        return found;
+        return drill_down(desk, q, found, history, false);
     }
     fallback_retrieval(desk)
 }
@@ -954,8 +1098,9 @@ pub fn prepare(
             "Follow-up question needs coreference resolution from the prior conversation.".into(),
         );
     }
-    // Deterministic, bounded, reviewed-only candidate excerpts.
-    let found = original_retrieval(desk, q);
+    // Deterministic, bounded, reviewed-only candidate excerpts, drilled into the
+    // top-ranked reviewed source when the focused query is shallow (1–2 sources).
+    let found = direct_evidence(desk, q, &history);
     if found.is_empty() {
         return Err(
             "No eligible reviewed excerpts matched, so nothing was sent to the engine.".into(),
@@ -1151,7 +1296,7 @@ pub fn expand_commit(desk: &Desk, plan_json: &str, raw: &str) -> Result<String, 
     // vault question ("What's most important in vault?") still reaches the
     // model with real, locator-backed evidence.
     let expanded = expanded_query(q, &plan.history, &terms);
-    let found = expanded_evidence(desk, q, &expanded);
+    let found = expanded_evidence(desk, q, &expanded, &plan.history);
     if found.is_empty() {
         return Err(
             "No eligible reviewed excerpts matched, so nothing was sent to the engine.".into(),
@@ -1271,41 +1416,45 @@ pub fn commit(desk: &Desk, prepared_json: &str, raw: &str) -> Result<String, Str
             "The answer prompt did not carry the original question.",
         ));
     }
-    // An expansion-backed plan is re-validated end to end here: the terms must
-    // still be the typed, capped, digit-free set, and the excerpts must be
-    // exactly what the retriever returns for original question + terms on the
-    // current desk (or the bounded recent-reviewed fallback when that
-    // retrieval stays empty and the question is broad)
-    // (so original compound identifiers and admission are enforced and the
-    // rewrite can never become evidence).
-    if let Some(exp) = &p.expansion {
-        if exp.terms.is_empty()
-            || exp.terms.len() > MAX_EXPANSION_TERMS
-            || exp.terms.iter().map(|t| t.len()).sum::<usize>() > EXPANSION_CAP
-        {
-            return Ok(rejected(&pin.model, "The prepared expansion is invalid."));
-        }
-        for t in &exp.terms {
-            if validate_term(t).as_deref() != Ok(t.as_str()) {
+    // The excerpt list is re-derived deterministically from the current desk through
+    // the same pure helper `prepare`/`expand_commit` used (direct retrieval plus
+    // the bounded multi-window drill-down, or the expanded retrieval / bounded
+    // recent-reviewed fallback for an expansion-backed plan), so a tampered or
+    // hand-crafted excerpt list fails closed here exactly as at prepare time. For an
+    // expansion-backed plan the terms are re-validated first: they must still be
+    // the typed, capped, digit-free set (so original compound identifiers and
+    // admission are enforced and the rewrite can never become evidence).
+    let expected: Vec<passages::Passage> = match &p.expansion {
+        Some(exp) => {
+            if exp.terms.is_empty()
+                || exp.terms.len() > MAX_EXPANSION_TERMS
+                || exp.terms.iter().map(|t| t.len()).sum::<usize>() > EXPANSION_CAP
+            {
                 return Ok(rejected(&pin.model, "The prepared expansion is invalid."));
             }
+            for t in &exp.terms {
+                if validate_term(t).as_deref() != Ok(t.as_str()) {
+                    return Ok(rejected(&pin.model, "The prepared expansion is invalid."));
+                }
+            }
+            let expanded = expanded_query(q, &p.history, &exp.terms);
+            expanded_evidence(desk, q, &expanded, &p.history)
         }
-        let expanded = expanded_query(q, &p.history, &exp.terms);
-        let expected = expanded_evidence(desk, q, &expanded);
-        let same = expected.len() == p.excerpts.len()
-            && expected.iter().zip(p.excerpts.iter()).all(|(e, x)| {
-                e.source == x.source
-                    && e.start == x.start
-                    && e.end == x.end
-                    && e.text == x.text
-                    && e.locator == x.locator
-            });
-        if !same {
-            return Ok(rejected(
-                &pin.model,
-                "The prepared excerpts do not match the expanded retrieval over the current originals.",
-            ));
-        }
+        None => direct_evidence(desk, q, &p.history),
+    };
+    let same = expected.len() == p.excerpts.len()
+        && expected.iter().zip(p.excerpts.iter()).all(|(e, x)| {
+            e.source == x.source
+                && e.start == x.start
+                && e.end == x.end
+                && e.text == x.text
+                && e.locator == x.locator
+        });
+    if !same {
+        return Ok(rejected(
+            &pin.model,
+            "The prepared excerpts do not match the retrieval over the current originals.",
+        ));
     }
     // --- transport-level reply envelope ---
     let text = match engine_content(raw, &pin.model) {

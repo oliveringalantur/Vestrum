@@ -1190,3 +1190,284 @@ fn anaphoric_followup_routes_through_coreference_expansion_even_when_filler_word
     let committed = commit(&d, &prepared, &raw_reply(MODEL_ID, "stop", Some(&ans)));
     assert_eq!(committed["status"], "answered");
 }
+
+// ===== Multi-window drill-down into a focused / follow-up top source =====
+
+fn terms_reply(terms: &[&str]) -> String {
+    raw_reply(
+        MODEL_ID,
+        "stop",
+        Some(&json!({ "terms": terms }).to_string()),
+    )
+}
+
+/// A long synthetic email: one paragraph per window (each well under the window
+/// cap), so the body offers several adjacent windows in document order.
+fn long_note_body() -> String {
+    [
+        "Greetings from the consulate desk.",
+        "Public diplomacy rests on three pillars: listening, advocacy and exchange programs run with local partners.",
+        "The listening pillar maps how audiences receive our messages before we speak again.",
+        "Advocacy then tailors the message to what those audiences value most.",
+        "Exchange programs bring artists and students so relationships outlast any single campaign.",
+        "Warm regards from the desk.",
+    ]
+    .join("\n\n")
+}
+
+fn long_note_desk(unreviewed_copy: bool) -> (Desk, String, String) {
+    let mut d = Desk::new();
+    let reviewed = eml(
+        "Consulate <consulate@example.test>",
+        "Public Diplomacy",
+        "nye-reviewed@example.test",
+        &long_note_body(),
+    );
+    let rid = {
+        let v: Value = serde_json::from_str(&d.overview()).unwrap();
+        let before: std::collections::BTreeSet<&str> = v["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["id"].as_str().unwrap())
+            .collect();
+        d.import(&reviewed, false, true).unwrap();
+        let v: Value = serde_json::from_str(&d.overview()).unwrap();
+        v["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["id"].as_str().unwrap())
+            .find(|id| !before.contains(id))
+            .unwrap()
+            .to_string()
+    };
+    let mut unreviewed_id = String::new();
+    if unreviewed_copy {
+        let copy = eml(
+            "Consulate <consulate@example.test>",
+            "Public Diplomacy",
+            "nye-unreviewed@example.test",
+            &long_note_body(),
+        );
+        let v: Value = serde_json::from_str(&d.overview()).unwrap();
+        let before: std::collections::BTreeSet<&str> = v["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["id"].as_str().unwrap())
+            .collect();
+        d.import(&copy, false, false).unwrap();
+        let v: Value = serde_json::from_str(&d.overview()).unwrap();
+        unreviewed_id = v["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["id"].as_str().unwrap())
+            .find(|id| !before.contains(id))
+            .unwrap()
+            .to_string();
+    }
+    // A reviewed distractor so the desk is not single-source.
+    d.import(
+        &eml(
+            "Desk <desk@example.test>",
+            "Notice",
+            "locker@example.test",
+            "Your locker is upstairs.",
+        ),
+        false,
+        true,
+    )
+    .unwrap();
+    (d, rid, unreviewed_id)
+}
+
+#[test]
+fn focused_single_email_query_drills_into_multiple_windows_of_the_top_source() {
+    let (d, rid, _) = long_note_desk(false);
+    // A focused query whose terms live in exactly one paragraph of one reviewed email.
+    let p = prepare(&d, "public diplomacy pillars");
+    let ex = p["excerpts"].as_array().unwrap();
+    // The top window plus up to 2 continuation windows, all from that email.
+    assert!(
+        (2..=3).contains(&ex.len()),
+        "expected 2-3 drilled windows, got {}",
+        ex.len()
+    );
+    let sources: std::collections::BTreeSet<&str> =
+        ex.iter().map(|e| e["source"].as_str().unwrap()).collect();
+    assert_eq!(sources.len(), 1, "all windows from the top source");
+    assert_eq!(sources.iter().next().unwrap(), &rid);
+    // Distinct, non-overlapping, valid locators, all resolving via Desk::resolve
+    // against the current reviewed source.
+    let mut spans: Vec<(usize, usize)> = Vec::new();
+    for e in ex {
+        let (s, en) = (
+            e["start"].as_u64().unwrap() as usize,
+            e["end"].as_u64().unwrap() as usize,
+        );
+        assert!(s < en && en - s <= 1024);
+        assert!(!spans.iter().any(|&(a, b)| s < b && a < en), "overlap");
+        spans.push((s, en));
+        let loc = serde_json::to_string(&e["locator"]).unwrap();
+        let resolved: Value = serde_json::from_str(&d.resolve(&loc).unwrap()).unwrap();
+        assert_eq!(resolved["span"]["text"], e["text"]);
+        assert_eq!(resolved["meta"]["reviewed"], true);
+    }
+    // Bounds: excerpt cap and prompt cap both hold.
+    assert!(ex.len() <= 6);
+    let user = p["messages"][1]["content"].as_str().unwrap();
+    assert!(user.len() <= 12 * 1024, "prompt cap");
+    // The drilled windows are the paragraphs around the matched one (substance of
+    // the email, not just the single matched slice).
+    let joined = ex
+        .iter()
+        .map(|e| e["text"].as_str().unwrap())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(joined.contains("listening pillar maps"));
+    assert!(joined.contains("Advocacy then tailors"));
+    // commit() re-derives the exact same list: an honest reply verifies, a
+    // tampered excerpt is rejected.
+    let c = json!({"status":"answered","answer":"Three pillars: listening, advocacy and exchange.","citations":[1,2,3],"reason":"r"}).to_string();
+    let r = commit(&d, &p, &raw_reply(MODEL_ID, "stop", Some(&c)));
+    assert_eq!(r["status"], "answered");
+    let mut t = p.clone();
+    t["excerpts"][1]["text"] = json!("Fabricated continuation.");
+    let r = commit(&d, &t, &raw_reply(MODEL_ID, "stop", Some(&c)));
+    assert_eq!(r["status"], "rejected");
+}
+
+#[test]
+fn anaphoric_followup_drills_into_the_resolved_email_with_valid_locators() {
+    let (d, rid, _) = long_note_desk(false);
+    let h = hist_json(&[
+        ("user", "What did the consulate write about diplomacy?"),
+        (
+            "assistant",
+            "The note describes the three pillars of public diplomacy.",
+        ),
+    ]);
+    let q = "Tell me more about the first one you mentioned";
+    // Direct prepare refuses the pure anaphoric follow-up (coreference expansion).
+    assert!(d.splash_prepare_history(q, "default", &h).is_err());
+    let plan = d.splash_expand_prepare_history(q, &h).unwrap();
+    let prepared = d
+        .splash_expand_commit(&plan, &terms_reply(&["diplomacy", "pillars"]))
+        .unwrap();
+    let p: Value = serde_json::from_str(&prepared).unwrap();
+    assert_eq!(p["question"], q);
+    let ex = p["excerpts"].as_array().unwrap();
+    assert!(
+        (2..=3).contains(&ex.len()),
+        "follow-up drills to 2-3 windows, got {}",
+        ex.len()
+    );
+    assert!(ex.len() <= 6, "MAX_EXCERPTS");
+    let user = p["messages"][1]["content"].as_str().unwrap();
+    assert!(user.len() <= 12 * 1024, "PROMPT_CAP");
+    assert!(user.contains("PRIOR CONVERSATION"));
+    for e in ex {
+        assert_eq!(e["source"].as_str().unwrap(), rid);
+        let loc = serde_json::to_string(&e["locator"]).unwrap();
+        let resolved: Value = serde_json::from_str(&d.resolve(&loc).unwrap()).unwrap();
+        assert_eq!(resolved["span"]["text"], e["text"]);
+        assert_eq!(resolved["meta"]["reviewed"], true);
+    }
+    let starts: std::collections::BTreeSet<u64> =
+        ex.iter().map(|e| e["start"].as_u64().unwrap()).collect();
+    assert_eq!(starts.len(), ex.len(), "distinct windows");
+    // The full answer path commits against the drilled plan, and a tampered
+    // drilled window is rejected by the deterministic re-derivation.
+    let c = json!({"status":"answered","answer":"Listening, advocacy and exchange.","citations":[1,2],"reason":"r"}).to_string();
+    let r = commit(&d, &p, &raw_reply(MODEL_ID, "stop", Some(&c)));
+    assert_eq!(r["status"], "answered");
+    let mut t = p.clone();
+    t["excerpts"][2]["start"] = json!(0);
+    let r = commit(&d, &t, &raw_reply(MODEL_ID, "stop", Some(&c)));
+    assert_eq!(r["status"], "rejected");
+}
+
+#[test]
+fn drill_down_never_includes_unreviewed_mail() {
+    let (d, rid, unreviewed_id) = long_note_desk(true);
+    assert!(!unreviewed_id.is_empty());
+    // The same body exists reviewed AND unreviewed: only the reviewed copy may
+    // ever become evidence, before or after drill-down.
+    let p = prepare(&d, "public diplomacy pillars");
+    for e in p["excerpts"].as_array().unwrap() {
+        assert_ne!(e["source"].as_str().unwrap(), unreviewed_id);
+        assert_eq!(e["source"].as_str().unwrap(), rid);
+        let loc = serde_json::to_string(&e["locator"]).unwrap();
+        let resolved: Value = serde_json::from_str(&d.resolve(&loc).unwrap()).unwrap();
+        assert_eq!(resolved["meta"]["reviewed"], true);
+    }
+    // The follow-up/expansion path is equally clean.
+    let h = hist_json(&[
+        ("user", "Anything about diplomacy in my vault?"),
+        ("assistant", "Yes, the consulate note on public diplomacy."),
+    ]);
+    let q = "Tell me more about it";
+    let plan = d.splash_expand_prepare_history(q, &h).unwrap();
+    let prepared = d
+        .splash_expand_commit(&plan, &terms_reply(&["diplomacy", "pillars"]))
+        .unwrap();
+    let p: Value = serde_json::from_str(&prepared).unwrap();
+    let ex = p["excerpts"].as_array().unwrap();
+    assert!(!ex.is_empty());
+    for e in ex {
+        assert_ne!(e["source"].as_str().unwrap(), unreviewed_id);
+        let loc = serde_json::to_string(&e["locator"]).unwrap();
+        let resolved: Value = serde_json::from_str(&d.resolve(&loc).unwrap()).unwrap();
+        assert_eq!(resolved["meta"]["reviewed"], true);
+    }
+}
+
+#[test]
+fn drill_down_respects_max_excerpts_when_retrieval_is_already_full() {
+    // Two long reviewed emails whose windows all match the query terms: retrieval
+    // fills the whole MAX_EXCERPTS budget, so drill-down must not add (or
+    // exceed) anything.
+    let mut d = Desk::new();
+    for mid in ["multi-a@example.test", "multi-b@example.test"] {
+        d.import(
+            &eml(
+                "Desk <desk@example.test>",
+                "Report",
+                mid,
+                &[
+                    "Quarterly report alpha segment on diplomacy and exchange.",
+                    "Segment beta continues the diplomacy discussion.",
+                    "Segment gamma covers exchange programs.",
+                    "Segment delta adds listening notes.",
+                    "Segment epsilon closes the report.",
+                ]
+                .join("\n\n"),
+            ),
+            false,
+            true,
+        )
+        .unwrap();
+    }
+    let p = prepare(&d, "diplomacy exchange report segment");
+    let ex = p["excerpts"].as_array().unwrap();
+    assert!(ex.len() <= 6, "MAX_EXCERPTS holds: {}", ex.len());
+    let user = p["messages"][1]["content"].as_str().unwrap();
+    assert!(user.len() <= 12 * 1024, "PROMPT_CAP holds");
+    for e in ex {
+        let loc = serde_json::to_string(&e["locator"]).unwrap();
+        assert!(d.resolve(&loc).is_ok());
+    }
+    // And the drilled top source never exceeds 3 windows when there is budget: a
+    // single-source shallow retrieval is capped at MAX_TOP_SOURCE_WINDOWS.
+    let (d2, rid2, _) = long_note_desk(false);
+    let p2 = prepare(&d2, "public diplomacy pillars");
+    let from_top = p2["excerpts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["source"].as_str().unwrap() == rid2)
+        .count();
+    assert!(from_top <= 3, "at most 3 windows from the top source");
+}

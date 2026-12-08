@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { ArrowLeft, Compass, LibraryBig, LockKeyhole, MessageSquare, MessageSquarePlus, ScrollText } from "lucide-react";
+import { ArrowLeft, Compass, LibraryBig, LockKeyhole, MessageSquare, MessageSquarePlus, ScrollText, Trash2 } from "lucide-react";
 import type { ChatApi, Thread } from "./chatState";
 
 // The only top-bar navigation: the top-left "Chat" switcher (sidebar glyph +
@@ -27,6 +27,7 @@ export function Drawer({
   chat,
   onSelectThread,
   onNewChat,
+  onDeleteThread,
   restoreFocusRef,
 }: {
   open: boolean;
@@ -36,6 +37,7 @@ export function Drawer({
   chat: ChatApi;
   onSelectThread: (id: number) => void;
   onNewChat: () => void;
+  onDeleteThread: (id: number) => void;
   restoreFocusRef: React.MutableRefObject<HTMLElement | null>;
 }) {
   const ref = useRef<HTMLElement>(null);
@@ -115,14 +117,23 @@ export function Drawer({
         </button>
         <div className="threadList" aria-label="Chat history">
           {threads.map((t) => (
-            <button
-              key={t.id}
-              className="threadItem"
-              aria-current={t.id === chat.active.id ? "true" : undefined}
-              onClick={() => onSelectThread(t.id)}
-            >
-              {t.title || "New chat"}
-            </button>
+            <div className="threadRow" key={t.id}>
+              <button
+                className="threadItem"
+                aria-current={t.id === chat.active.id ? "true" : undefined}
+                onClick={() => onSelectThread(t.id)}
+              >
+                {t.title || "New chat"}
+              </button>
+              <button
+                type="button"
+                className="threadDelete"
+                aria-label="Delete conversation"
+                onClick={() => onDeleteThread(t.id)}
+              >
+                <Trash2 size={15} aria-hidden="true" />
+              </button>
+            </div>
           ))}
           {threads.length === 0 && (
             <p className="drawerEmpty">Conversations in this vault appear here. Nothing is stored beyond this session.</p>

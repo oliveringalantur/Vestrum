@@ -61,6 +61,15 @@ export type ChatApi = {
   setEffort: (id: number, effort: Effort) => void;
   send: (id: number, text: string) => void;
   stop: (id: number) => void;
+  /** Re-run a completed turn's question at the thread's CURRENT effort setting,
+   * appending a fresh turn (same path as typing + Send). Vault state is never
+   * touched — only this thread's in-RAM transcript gains a turn. */
+  retry: (threadId: number, turnId: number) => void;
+  /** Delete one conversation thread. Any in-flight turn of it is cancelled so a
+   * late completion cannot repaint a deleted thread; when the active thread is
+   * deleted the chat switches to the next thread of this vault or creates a fresh
+   * empty landing thread — the UI is never left blank. */
+  deleteThread: (id: number) => void;
   busyTurn: (id: number) => Turn | undefined;
 };
 
@@ -290,6 +299,52 @@ export function useChat(vaultEpoch: number): ChatApi {
     [patch],
   );
 
+  const retry = useCallback(
+    (threadId: number, turnId: number) => {
+      const thread = threadsRef.current.find((t) => t.id === threadId);
+      const turn = thread?.turns.find((t) => t.id === turnId);
+      // Only a completed turn of the live vault's thread can be re-run, and it
+      // goes through the exact same send() path (current effort, bounded
+      // history, race-safe turn bookkeeping).
+      if (!thread || !turn || thread.vaultEpoch !== epochRef.current) return;
+      if (turn.phase !== "verified") return;
+      send(threadId, turn.question);
+    },
+    [send],
+  );
+
+  const deleteThread = useCallback((id: number) => {
+    const prev = threadsRef.current;
+    const victim = prev.find((t) => t.id === id);
+    if (!victim || victim.vaultEpoch !== epochRef.current) return;
+    // Cancel any in-flight turn of the deleted thread first, so a late engine
+    // completion can never repaint a thread that no longer exists.
+    for (const turn of victim.turns) {
+      cancelled.current.add(turn.id);
+      controllers.current.get(turn.id)?.abort();
+      controllers.current.delete(turn.id);
+    }
+    const remaining = prev.filter((t) => t.id !== id);
+    const kept = remaining.filter((t) => t.vaultEpoch === epochRef.current);
+    if (kept.length > 0) {
+      setThreads(remaining);
+      setActiveId((cur) => (cur === id ? kept[0].id : cur));
+    } else {
+      // No thread left for this vault: fresh empty landing thread, activated.
+      const t: Thread = {
+        id: nextId.current++,
+        title: "",
+        vaultEpoch: epochRef.current,
+        createdAt: Date.now(),
+        draft: "",
+        effort: DEFAULT_EFFORT,
+        turns: [],
+      };
+      setThreads([...remaining, t]);
+      setActiveId(t.id);
+    }
+  }, []);
+
   const busyTurn = useCallback(
     (threadId: number) =>
       threadsRef.current
@@ -303,5 +358,5 @@ export function useChat(vaultEpoch: number): ChatApi {
     threads.find((t) => t.vaultEpoch === vaultEpoch) ??
     ({ id: 0, title: "", vaultEpoch, createdAt: 0, draft: "", effort: DEFAULT_EFFORT, turns: [] } as Thread);
 
-  return { threads: threads.filter((t) => t.vaultEpoch === vaultEpoch), active, newChat, selectThread, setDraft, appendDraft, setEffort, send, stop, busyTurn };
+  return { threads: threads.filter((t) => t.vaultEpoch === vaultEpoch), active, newChat, selectThread, setDraft, appendDraft, setEffort, send, stop, retry, deleteThread, busyTurn };
 }

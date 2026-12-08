@@ -122,6 +122,9 @@ function App() {
     [selectQuery, setSelectQuery] = useState(false);
   const [audit, setAudit] = useState<AuditReport | null>(null);
   const [reviewOnly, setReviewOnly] = useState(false);
+  // Instant client-side filter over the displayed source list (Sources and Awaiting
+  // review alike): matches subject, sender name or address, never leaves the device.
+  const [sourceFilter, setSourceFilter] = useState("");
   const [asking, setAsking] = useState(false);
   // On-device Splash engine state: status plus the last verified ask.
   const [engine, setEngine] = useState<EngineStatus | null>(null);
@@ -388,6 +391,18 @@ function App() {
     file?.key === "reservations@example.test · ALP-204" &&
     file.title === "The Alpine passage";
   const reviewed = desk?.sources.filter((s) => !s.reviewed) ?? [];
+  // The source list currently on screen (reviewed view, awaiting-review view, or the
+  // server-search hits), before the local filter is applied.
+  const sourceListBase = reviewOnly ? reviewed : search.trim() ? hits : shown;
+  const sourceFilterQ = sourceFilter.trim().toLowerCase();
+  const sourceList = !sourceFilterQ
+    ? sourceListBase
+    : sourceListBase.filter(
+        (s) =>
+          s.subject.toLowerCase().includes(sourceFilterQ) ||
+          s.sender.toLowerCase().includes(sourceFilterQ) ||
+          s.address.toLowerCase().includes(sourceFilterQ),
+      );
   return (
     <>
       <div className="app">
@@ -813,11 +828,34 @@ function App() {
               </>
             ) : (
               <>
-                {(reviewOnly ? reviewed : search.trim() ? hits : shown).map(
-                  (s) => (
-                    <SourceRow key={s.id} meta={s} open={() => read(s.id)} />
-                  ),
+                <div className="sourceFilter">
+                  <Search size={14} aria-hidden="true" />
+                  <input
+                    aria-label="Filter sources"
+                    placeholder="Filter by subject or sender…"
+                    value={sourceFilter}
+                    maxLength={120}
+                    onChange={(e) => setSourceFilter(e.target.value)}
+                  />
+                  {sourceFilter && (
+                    <button
+                      type="button"
+                      className="filterClear"
+                      aria-label="Clear filter"
+                      onClick={() => setSourceFilter("")}
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
+                {sourceFilterQ && (
+                  <p className="filterCount" role="status">
+                    Showing {sourceList.length} of {sourceListBase.length}
+                  </p>
                 )}
+                {sourceList.map((s) => (
+                  <SourceRow key={s.id} meta={s} open={() => read(s.id)} />
+                ))}
                 {sourceResult?.error && (
                   <p role="alert">{sourceResult.error}</p>
                 )}
@@ -825,8 +863,7 @@ function App() {
                   <p role="status">Searching sources…</p>
                 )}
                 {(!sourceQuery || (sourceResult && !sourceResult.error)) &&
-                  !(reviewOnly ? reviewed : search.trim() ? hits : shown)
-                    .length && <p>No matching sources.</p>}
+                  !sourceList.length && <p>No matching sources.</p>}
               </>
             )}
           </section>
@@ -957,6 +994,14 @@ function App() {
         onNewChat={() => {
           chat.newChat();
           navigate("Chat");
+        }}
+        onDeleteThread={(id) => {
+          // Deleting the active thread switches cleanly to the next thread (or a
+          // fresh empty landing thread) inside the chat state; land back on Chat so the
+          // conversation column always shows a live thread, never a blank.
+          const wasActive = chat.active.id === id;
+          chat.deleteThread(id);
+          if (wasActive) navigate("Chat");
         }}
         restoreFocusRef={restoreFocusRef}
       />

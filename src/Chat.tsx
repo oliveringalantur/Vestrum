@@ -2,10 +2,13 @@ import { Fragment, useEffect, useRef, useState, type RefObject } from "react";
 import {
   ArrowUp,
   Camera,
+  Check,
+  Copy,
   ImagePlus,
   Mic,
   Paperclip,
   Plus,
+  RotateCcw,
   Square,
   X,
 } from "lucide-react";
@@ -57,6 +60,39 @@ function ellipsize(s: string, max: number): string {
   return s.length > max ? s.slice(0, max - 1).trimEnd() + "…" : s;
 }
 
+/** Subtle starter chips on the empty landing thread. Generic on purpose: they work
+ * for any vault (public archive, sample pack or the user's own reviewed mail) and
+ * are sent through the exact same path as typing + Send. */
+const STARTERS = [
+  "What's most important in my vault?",
+  "Summarize my recent messages",
+  "Any open requests?",
+] as const;
+
+/** Copy text to the clipboard with a graceful legacy fallback when the async
+ * clipboard API is unavailable (non-secure context, denied permission). */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove();
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+}
+
 /** A verified answer rendered as crisp, upright Spectral body text (no
  * italics, no surrounding quotes). Paragraph breaks the model returned
  * (blank-line separated) become separate <p> elements; single newlines
@@ -83,12 +119,36 @@ function TurnView({
   turn,
   desk,
   open,
+  onRetry,
 }: {
   turn: Turn;
   desk: Overview;
   open: (l: Locator) => void;
+  onRetry: () => void;
 }) {
   const cites = turn.citations ?? [];
+  // "Copied" confirmation for the Copy action (1.5s), per turn.
+  const [copied, setCopied] = useState(false);
+  const copyTimer = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
+    },
+    [],
+  );
+  // Only a verified, answered turn exposes Copy — nothing unverified is ever copied.
+  const answerText =
+    turn.phase === "verified" && turn.result?.status === "answered"
+      ? turn.result.answer
+      : undefined;
+  async function handleCopy() {
+    if (!answerText) return;
+    if (await copyText(answerText)) {
+      setCopied(true);
+      if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
+      copyTimer.current = window.setTimeout(() => setCopied(false), 1500);
+    }
+  }
   return (
     // Transport/timing telemetry lives ONLY in data-* attributes on the
     // turn (data-transport, data-first-event-ms, data-verified-ms,
@@ -165,6 +225,28 @@ function TurnView({
                 })}
               </div>
             )}
+            <div className="turnActions">
+              {answerText && (
+                <button
+                  type="button"
+                  className="turnAction"
+                  aria-label="Copy answer"
+                  onClick={() => void handleCopy()}
+                >
+                  {copied ? <Check size={14} /> : <Copy size={14} />}
+                  {copied ? "Copied" : "Copy"}
+                </button>
+              )}
+              <button
+                type="button"
+                className="turnAction"
+                aria-label="Retry answer"
+                onClick={onRetry}
+              >
+                <RotateCcw size={14} />
+                Retry
+              </button>
+            </div>
           </>
         )}
         {turn.phase === "error" && <p role="alert">{turn.error}</p>}
@@ -438,13 +520,35 @@ export function Chat({
     <section className="conversation" aria-label="Conversation">
       <div className="turns" ref={turnsRef}>
         {active.turns.length === 0 ? (
-          <div className="entryWrap">
-            <LandingEntry />
+          <div className="landingWrap">
+            <div className="entryWrap">
+              <LandingEntry />
+            </div>
+            {desk.sources.some((s) => s.reviewed) && !busy && (
+              <div className="starterChips" aria-label="Starter questions">
+                {STARTERS.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    className="starterChip"
+                    onClick={() => chat.send(active.id, s)}
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         ) : (
           <div className="chatTurns" aria-live="polite">
             {active.turns.map((t) => (
-              <TurnView key={t.id} turn={t} desk={desk} open={open} />
+              <TurnView
+                key={t.id}
+                turn={t}
+                desk={desk}
+                open={open}
+                onRetry={() => chat.retry(active.id, t.id)}
+              />
             ))}
           </div>
         )}
