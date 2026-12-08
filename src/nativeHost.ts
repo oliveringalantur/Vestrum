@@ -55,7 +55,9 @@ export type NativeEngineState = {
 // on-device SQLCipher store through these six members; each returns a clean
 // JSON envelope and never throws. Absent in a plain browser, where every
 // vault* call is a no-op and the desk keeps its 100% web behavior.
-// - vaultStatus(): JSON {ready, schemaVersion, counts}.
+// - vaultStatus(): JSON {ready, schemaVersion, counts, accounts} where
+//   accounts maps each encrypted account id ("local-owner",
+//   "bundled-clinton") to its live occurrence count.
 // - vaultLoadPersisted(): JSON {ready, items: [{occurrence_id, external_id,
 //   reviewed, raw_eml_base64}]} — all non-deleted persisted mail, ordered by
 //   created_at. On boot, items.length > 0 restores the user's vault instead
@@ -69,13 +71,19 @@ export type NativeEngineState = {
 // - vaultClear(): wipes the whole encrypted local account (Clear session);
 //   returns {ok, removed}.
 // - vaultSearchHybrid(query, limit): hybrid (lexical + on-device semantic)
-//   search over the encrypted vault of REVIEWED user-imported mail
-//   (ING-598 / VADR-018). Returns JSON {ready, encoderId?, hits:
+//   search over the encrypted vault of REVIEWED mail (ING-598 / VADR-018).
+//   Returns JSON {ready, encoderId?, hits:
 //   [{external_id, occurrence_id, start, end, text, rrf_score}]}, or
 //   {ready:false, hits:[]} when unavailable. The hits' external_ids are the
 //   exact Rust-assigned source ids and are only ever used as retrieval hints
 //   to Rust prepare; Rust remains the sole authority for evidence and
 //   citation verification.
+// - vaultSeedBundled(itemsJson): seeds the bundled archive account
+//   ("bundled-clinton") inside the encrypted vault with a JSON array of
+//   {external_id, raw_eml_base64, reviewed}. Idempotent: already-present
+//   external ids are skipped. Returns {ok, seeded, total} or {ok:false,
+//   error}. The bundled account is never returned by vaultLoadPersisted and
+//   never wiped by vaultClear (Clear session only clears user-imported mail).
 // Device-only speech-to-text bridge (Android 13+ ON-DEVICE SpeechRecognizer
 // only — never the network recognizer; audio never leaves the device through
 // this app). startDictation begins a session and returns JSON {started,
@@ -106,6 +114,7 @@ export type NativeHost = {
     vaultDeleteSource?: (externalId: string) => string;
     vaultClear?: () => string;
     vaultSearchHybrid?: (query: string, limit: number) => string;
+    vaultSeedBundled?: (itemsJson: string) => string;
   };
 };
 export function nativeHost(): NativeHost["vestrumAndroid"] {

@@ -11,7 +11,10 @@
 // its SQLCipher-encrypted `vault.db` (StrongBox/TEE-wrapped DEK) using the
 // exact Rust-assigned source id as the external id, so review flags,
 // deletions and `Clear session` persist encrypted at rest across app
-// restarts. Bundled demo/sample sources are NEVER written to the vault.
+// restarts. Bundled demo/sample sources are NEVER written to that local
+// user account; on Android they are only mirrored into the separate
+// "bundled-clinton" account via vaultSeedBundled (never returned by
+// vaultLoadPersisted, never wiped by Clear session).
 import { nativeHost, parseJson } from "./nativeHost";
 
 export type PersistedEmlItem = {
@@ -36,6 +39,9 @@ export type VaultStatus = {
   ready: boolean;
   schemaVersion?: string | null;
   counts?: Record<string, unknown>;
+  /** Per-account live occurrence counts, e.g. {"local-owner":N, "bundled-clinton":M}. */
+  accounts?: Record<string, number>;
+  embedding?: Record<string, unknown>;
 };
 
 /** True when the native host exposes the full vault* persistence surface. */
@@ -179,4 +185,53 @@ export function decodeBase64(b64: string): Uint8Array {
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
+}
+
+// --- bundled archive seeding (Android only, ING-598 / VADR-018) -----------
+//
+// When the default boot loaded the bundled archive (vaultKind "clinton") and
+// the native host exposes vaultSeedBundled, the desk mirrors the booted
+// archive sources' exact raw .eml bytes into the native "bundled-clinton"
+// account of the encrypted vault (in bounded batches, once). That account is
+// never returned by vaultLoadPersisted and never wiped by Clear session, so
+// user-import semantics are untouched; the on-device hybrid search then
+// covers the bundled archive too. In a plain browser every function here is
+// a no-op and behavior is 100% unchanged.
+
+export type BundledSeedItem = {
+  external_id: string;
+  raw_eml_base64: string;
+  reviewed: boolean;
+};
+export type BundledSeedResult = { ok: boolean; seeded: number; total: number };
+
+/** True when the native host can seed the bundled archive account. */
+export function bundledSeedingAvailable(): boolean {
+  return Boolean(nativeHost()?.vaultSeedBundled);
+}
+
+/** Live occurrence count of the bundled account from vaultStatus, or null
+ *  when the host does not report per-account counts. */
+export function bundledAccountCount(): number | null {
+  const st = vaultStatus();
+  const n = st?.accounts?.["bundled-clinton"];
+  return typeof n === "number" ? n : null;
+}
+
+/**
+ * Seed one bounded batch of bundled archive items into the encrypted
+ * "bundled-clinton" account via `vaultSeedBundled`. Returns the parsed
+ * `{ok, seeded, total}` envelope, or null when the bridge is absent or the
+ * call failed (a plain browser is a zero-overhead no-op).
+ */
+export function seedBundledBatch(items: BundledSeedItem[]): BundledSeedResult | null {
+  const h = nativeHost();
+  if (!h?.vaultSeedBundled || items.length === 0) return null;
+  try {
+    const r = parseJson<BundledSeedResult>(h.vaultSeedBundled(JSON.stringify(items)));
+    if (r && typeof r.ok === "boolean") return r;
+    return null;
+  } catch {
+    return null;
+  }
 }

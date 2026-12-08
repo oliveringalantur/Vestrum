@@ -1,13 +1,16 @@
 // Encrypted on-device vault persistence (VADR-002 / VADR-005 / VADR-013):
-// an in-memory mock of `window.vestrumAndroid`'s six vault* members (backed
+// an in-memory mock of `window.vestrumAndroid`'s vault* members (backed
 // by localStorage, so it survives page.reload() exactly like the Android
 // SQLCipher store survives an app restart) drives the full loop —
 // boot → Clear session → import synthetic .eml → mirror with reviewed:false
 // → Include in answers → ask (mocked engine) → reload → persisted mail
 // restored as REVIEWED (not the demo archive) with the verified chat turn
 // and clickable citations → Clear session wipes it → reload restores nothing.
+// The last test additionally covers bundled archive seeding (vaultSeedBundled
+// into the separate "bundled-clinton" account) on a default (clinton) boot.
 // Synthetic fixtures only; the bundled public archive is never loaded here
-// beyond the sample pack the other specs use.
+// beyond the sample pack the other specs use — and the seeding test only
+// observes bridge call structure/counts, never message bodies.
 import { test as base, expect, type Page } from "@playwright/test";
 import { watchLoopback } from "./loopback";
 import { nav, waitLanding } from "./nav";
@@ -139,10 +142,13 @@ async function mockEngine(page: Page, answer: string = ANSWER) {
 /** Install the in-memory mock of the Android vault bridge. localStorage
  *  survives page.reload(), so the mock state persists across reloads exactly
  *  like the on-device encrypted store across app restarts. Call recording
- *  lives on `window.__vaultCalls` (per page load). */
+ *  lives on `window.__vaultCalls` (per page load). The bundled archive
+ *  account ("bundled-clinton") is kept in a separate localStorage key, like
+ *  the native store keeps it in a separate account. */
 async function installVaultMock(page: Page) {
   await page.addInitScript(() => {
     const KEY = "mock.vault.v1";
+    const BKEY = "mock.vault.bundled.v1";
     type Item = { external_id: string; raw_eml_base64: string; reviewed: boolean };
     const readItems = (): Item[] => {
       try {
@@ -152,11 +158,27 @@ async function installVaultMock(page: Page) {
       }
     };
     const writeItems = (items: Item[]) => localStorage.setItem(KEY, JSON.stringify(items));
+    const readBundled = (): Item[] => {
+      try {
+        return JSON.parse(localStorage.getItem(BKEY) ?? "[]");
+      } catch {
+        return [];
+      }
+    };
+    const writeBundled = (items: Item[]) => localStorage.setItem(BKEY, JSON.stringify(items));
     const calls = () => ((window as unknown as Record<string, unknown>).__vaultCalls ??= []) as unknown[][];
     (window as unknown as Record<string, unknown>).vestrumAndroid = {
       vaultStatus: () => {
         calls().push(["vaultStatus"]);
-        return JSON.stringify({ ready: true, schemaVersion: "2", counts: { occurrences: readItems().length } });
+        return JSON.stringify({
+          ready: true,
+          schemaVersion: "2",
+          counts: { occurrences: readItems().length + readBundled().length },
+          accounts: {
+            "local-owner": readItems().length,
+            "bundled-clinton": readBundled().length,
+          },
+        });
       },
       vaultLoadPersisted: () => {
         calls().push(["vaultLoadPersisted"]);
@@ -197,6 +219,7 @@ async function installVaultMock(page: Page) {
         calls().push(["vaultClear"]);
         const removed = readItems().length;
         writeItems([]);
+        // The bundled account is never wiped by Clear session.
         return JSON.stringify({ ok: true, removed });
       },
       // Hybrid (lexical + on-device semantic) vault search mock (ING-598 /
@@ -216,6 +239,26 @@ async function installVaultMock(page: Page) {
           };
         });
         return JSON.stringify({ ready: true, encoderId: "mock-encoder@256d", hits });
+      },
+      // Bundled archive seeding mock: idempotent by external_id, stored in
+      // the separate bundled account (never in the local one).
+      vaultSeedBundled: (itemsJson: string) => {
+        calls().push(["vaultSeedBundled", itemsJson]);
+        try {
+          const items = JSON.parse(itemsJson) as Item[];
+          const bundled = readBundled();
+          let seeded = 0;
+          for (const it of items) {
+            if (it && typeof it.external_id === "string" && !bundled.some((b) => b.external_id === it.external_id)) {
+              bundled.push({ external_id: it.external_id, raw_eml_base64: it.raw_eml_base64, reviewed: it.reviewed });
+              seeded++;
+            }
+          }
+          writeBundled(bundled);
+          return JSON.stringify({ ok: true, seeded, total: bundled.length });
+        } catch (e) {
+          return JSON.stringify({ ok: false, error: String(e) });
+        }
       },
     };
   });
@@ -454,4 +497,90 @@ test("a hybrid vault hint pointing at an unreviewed source fails closed", async 
   const hybridCalls = await vaultCalls(page, "vaultSearchHybrid");
   expect(hybridCalls.length).toBeGreaterThan(0);
   expect(hybridCalls[0][1]).toBe("What did the courier say?");
+});
+
+// Bundled archive seeding (ING-598 / VADR-018): when the default boot loads
+// the bundled archive (vaultKind "clinton") and the native host exposes
+// vaultSeedBundled, the desk mirrors every booted source's exact raw .eml
+// into the separate "bundled-clinton" account in bounded batches (24 per
+// call), exactly once per population — and skips re-seeding entirely when
+// vaultStatus already reports the bundled account as fully populated. The
+// test only observes bridge call structure and counts, never message bodies.
+test("bundled archive boot seeds the native vault once and skips re-seeding when already populated", async ({
+  page,
+}) => {
+  await installVaultMock(page);
+  await mockEngine(page);
+  // Default boot (no ?fixture=sample): vaultKind "clinton".
+  await page.goto(APP);
+  await waitLanding(page);
+  await page.evaluate(() => document.fonts.ready);
+  // Bundled sources are NOT mirrored into the local user account.
+  expect(await vaultCalls(page, "vaultSaveEml")).toEqual([]);
+  // The booted source count, read from the page chrome (a number only).
+  await nav(page, "Vault");
+  const countText = await page.locator(".edition span").textContent();
+  const sourceCount = Number((countText ?? "").match(/(\d+)/)?.[1] ?? "0");
+  expect(sourceCount).toBeGreaterThan(0);
+  // Seeding runs in the background; wait until the bounded batches have
+  // covered every booted source exactly once.
+  await expect
+    .poll(
+      async () => {
+        const cs = await vaultCalls(page, "vaultSeedBundled");
+        return cs.reduce((n, c) => n + (JSON.parse(c[1] as string) as unknown[]).length, 0);
+      },
+      { timeout: 20000 },
+    )
+    .toBe(sourceCount);
+  // Every seed call is a JSON array of at most 24 {external_id,
+  // raw_eml_base64, reviewed} items; together they cover each booted source
+  // exactly once (ceil(count / 24) calls).
+  const seedCalls = await vaultCalls(page, "vaultSeedBundled");
+  expect(seedCalls.length).toBe(Math.ceil(sourceCount / 24));
+  let totalItems = 0;
+  for (const c of seedCalls) {
+    const items = JSON.parse(c[1] as string) as {
+      external_id: string;
+      raw_eml_base64: string;
+      reviewed: boolean;
+    }[];
+    expect(Array.isArray(items)).toBe(true);
+    expect(items.length).toBeLessThanOrEqual(24);
+    expect(items.length).toBeGreaterThan(0);
+    for (const it of items) {
+      expect(typeof it.external_id).toBe("string");
+      expect(it.external_id.length).toBeGreaterThan(0);
+      expect(typeof it.raw_eml_base64).toBe("string");
+      expect(it.raw_eml_base64.length).toBeGreaterThan(0);
+      expect(it.reviewed).toBe(true);
+    }
+    totalItems += items.length;
+  }
+  expect(totalItems).toBe(sourceCount);
+  // The mock's bundled account now holds exactly the booted sources.
+  const bundledStored = await page.evaluate(
+    () => JSON.parse(localStorage.getItem("mock.vault.bundled.v1") ?? "[]").length,
+  );
+  expect(bundledStored).toBe(sourceCount);
+
+  // Reload (an Android app restart): the bundled account is already fully
+  // populated (vaultStatus accounts), so seeding is skipped completely.
+  await page.reload();
+  await waitLanding(page);
+  await page.evaluate(() => document.fonts.ready);
+  // Give any (incorrect) seeding pass time to fire before asserting absence.
+  await page.waitForTimeout(2000);
+  expect(await vaultCalls(page, "vaultSeedBundled")).toEqual([]);
+  expect(await vaultCalls(page, "vaultSaveEml")).toEqual([]);
+  // Clear session only wipes the local account; the bundled account survives.
+  await nav(page, "Vault");
+  await page.getByRole("button", { name: "Clear session" }).click();
+  await page.getByRole("button", { name: "Confirm clear session" }).click();
+  await expect(page.getByRole("status")).toHaveText("Session cleared.");
+  expect((await vaultCalls(page, "vaultClear")).length).toBe(1);
+  const bundledAfterClear = await page.evaluate(
+    () => JSON.parse(localStorage.getItem("mock.vault.bundled.v1") ?? "[]").length,
+  );
+  expect(bundledAfterClear).toBe(sourceCount);
 });

@@ -114,27 +114,64 @@ object EmbeddingManifest {
         "title: " + (if (subject.isBlank()) "none" else subject) + " | text: " + text
 
     /**
-     * Pick the best staged manifest entry in [dir]: an NPU-specialized entry
-     * when [nativeLibraryDir] is available, otherwise the generic text-only
+     * Whether Qualcomm NPU dispatch is actually available at runtime: the
+     * NPU-specialized `.litertlm` builds need the QNN dispatch native library
+     * (`libLiteRtDispatch_Qualcomm.so`) inside the app's native library dir.
+     * Our APK does not bundle it, so when it is absent the NPU-specialized
+     * file cannot load and the generic GPU/CPU build must be preferred
+     * instead (measured on the physical Fold: generic loads cleanly on the
+     * Adreno GPU while the NPU-only file fails).
+     */
+    fun npuDispatchAvailable(nativeLibraryDir: String?): Boolean =
+        nativeLibraryDir != null &&
+            File(nativeLibraryDir, "libLiteRtDispatch_Qualcomm.so").isFile
+
+    /**
+     * Priority rank of one entry under [preferNpu]: 0 = the preferred build
+     * (NPU-specialized text when [preferNpu], generic text otherwise), 1 =
+     * the other text build, 2 = anything else (vision variants). Stable for
+     * equal ranks via the manifest declaration order in [entries].
+     */
+    private fun priorityOf(entry: Entry, preferNpu: Boolean): Int = when {
+        entry.modality == Modality.TEXT &&
+            (if (preferNpu) entry.npuTarget != null else entry.npuTarget == null) -> 0
+        entry.modality == Modality.TEXT -> 1
+        else -> 2
+    }
+
+    /** Order [list] into load-priority order (see [priorityOf]). */
+    fun orderEntries(list: List<Entry>, preferNpu: Boolean): List<Entry> = list.sortedWith(
+        compareBy({ priorityOf(it, preferNpu) }, { entries.indexOf(it) }),
+    )
+
+    /**
+     * ALL staged manifest files in [dir] (present with the exact pinned byte
+     * size) in load-priority order — the multi-candidate fallback chain. When
+     * [preferNpu] is true the NPU-specialized text build comes first, then
+     * the generic text build, then anything else; otherwise the generic
+     * build comes first (it is the one that actually loads when the QNN
+     * dispatch library is not bundled in the APK). Returns an empty list when
+     * nothing pinned is staged. The digest itself is verified later, before
+     * load, by [EmbeddingRunner.verifyAndLoad].
+     */
+    fun orderedStaged(dir: File, preferNpu: Boolean): List<Entry> {
+        val present = entries.filter { entry ->
+            val f = File(dir, entry.fileName)
+            f.isFile && f.length() == entry.bytes
+        }
+        return orderEntries(present, preferNpu)
+    }
+
+    /**
+     * Pick the best staged manifest entry in [dir]: the first element of
+     * [orderedStaged] under the actual NPU dispatch availability
+     * ([npuDispatchAvailable]) — an NPU-specialized entry only when the QNN
+     * dispatch library is really present, otherwise the generic text-only
      * entry. Files that are absent or not exactly the pinned byte size are
      * skipped (the digest itself is verified later, before load, by
      * [EmbeddingRunner.verifyAndLoad]). Returns null when nothing pinned is
      * staged — the runtime then stays unavailable and never loads anything.
      */
-    fun pickStaged(dir: File, nativeLibraryDir: String?): Entry? {
-        val present = entries.filter { entry ->
-            val f = File(dir, entry.fileName)
-            f.isFile && f.length() == entry.bytes
-        }
-        if (present.isEmpty()) return null
-        return if (nativeLibraryDir != null) {
-            present.firstOrNull { it.npuTarget != null && it.modality == Modality.TEXT }
-                ?: present.firstOrNull { it.modality == Modality.TEXT }
-                ?: present.first()
-        } else {
-            present.firstOrNull { it.npuTarget == null && it.modality == Modality.TEXT }
-                ?: present.firstOrNull { it.modality == Modality.TEXT }
-                ?: present.first()
-        }
-    }
+    fun pickStaged(dir: File, nativeLibraryDir: String?): Entry? =
+        orderedStaged(dir, npuDispatchAvailable(nativeLibraryDir)).firstOrNull()
 }

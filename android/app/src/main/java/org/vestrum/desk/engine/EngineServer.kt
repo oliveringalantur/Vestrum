@@ -3,6 +3,7 @@ package org.vestrum.desk.engine
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
+import org.vestrum.desk.store.VaultRuntime
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.OutputStream
@@ -61,8 +62,10 @@ interface EngineApi {
  * The on-device engine endpoint, bound to 127.0.0.1:8000 only — the fixed
  * address the product transport policy already allows (src/splashPolicy.ts
  * SPLASH_BASE) and the app CSP already permits. It serves exactly
- * `GET /v1/models` and `POST /v1/chat/completions`, CORS-limited to the app
- * origins in APP_ORIGINS (the Android shell serves the app on
+ * `GET /v1/models`, `GET /v1/bench/embedding` (loopback-only on-device
+ * embedding benchmark; never exposed through HostBridge) and
+ * `POST /v1/chat/completions`, CORS-limited to the app origins in APP_ORIGINS
+ * (the Android shell serves the app on
  * http://127.0.0.1:5173), refuses foreign Host/Origin headers, caps
  * request bodies, and runs one completion at a time. Backed solely by the
  * manifest-verified on-device engine (LiteRT-LM or llama.cpp) that
@@ -154,6 +157,20 @@ class EngineServer(
                     return respond(out, if (cors) corsHeaders(origin) else null, 503, "application/json", errorJson("no verified on-device model loaded").toByteArray())
                 }
                 return respond(out, if (cors) corsHeaders(origin) else null, 200, "application/json", listing.toByteArray(StandardCharsets.UTF_8), head = method == "HEAD")
+            }
+            // Loopback-only on-device embedding benchmark (diagnostics for the
+            // physical Fold via `adb shell curl http://127.0.0.1:8000/v1/bench/embedding`).
+            // This server binds 127.0.0.1 only, so the endpoint is unreachable
+            // from any other interface; it is deliberately NOT exposed through
+            // HostBridge / window.vestrumAndroid.
+            if (path == "/v1/bench/embedding") {
+                val body = try {
+                    VaultRuntime.benchmarkEmbeddingJson()
+                } catch (t: Throwable) {
+                    Log.w(TAG, "embedding bench failed: ${t.message}")
+                    errorJson("embedding bench failed: ${t.message}")
+                }
+                return respond(out, if (cors) corsHeaders(origin) else null, 200, "application/json", body.toByteArray(StandardCharsets.UTF_8), head = method == "HEAD")
             }
             return respond(out, if (cors) corsHeaders(origin) else null, 404, "application/json", errorJson("not found").toByteArray())
         }

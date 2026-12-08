@@ -1006,7 +1006,7 @@ fn hybrid_zero_overlap_semantic_paraphrase_resolves_via_locator() {
     assert!(hits[0].lexical_rank.is_none());
     assert_eq!(hits[0].vector_rank, Some(1));
     assert!(hits[0].vector_score.unwrap() > 0.99);
-    assert!((hits[0].rrf_score - 1.0 / 61.0).abs() < 1e-12);
+    assert!((hits[0].rrf_score - (1.2 / 61.0 + 0.05)).abs() < 1e-12);
     // The hit's passage locator resolves cleanly against the occurrence.
     let resolved = store
         .resolve_locator(&occ_a, &hits[0].passage.locator)
@@ -1079,13 +1079,16 @@ fn hybrid_rrf_promotes_dual_channel_match_over_distractors() {
         .search_hybrid("personal", "refund", "enc-256", Some(&q), 8)
         .unwrap();
     assert_eq!(hits.len(), 3);
-    // The doc matched by BOTH channels wins via RRF.
+    // The doc matched by BOTH channels wins via weighted RRF + top-rank bonus.
     assert_eq!(hits[0].occurrence_id, occ_both);
     assert!(hits[0].lexical_rank.is_some());
     assert_eq!(hits[0].vector_rank, Some(1));
     assert!(hits[0].vector_score.unwrap() > cosine(&q, &v_vec));
+    // qmd-style fusion: lexical weight 1.0, vector weight 1.2, +0.05 top-rank
+    // bonus (best channel rank is 1 here).
     let both_rrf = 1.0 / (60.0 + hits[0].lexical_rank.unwrap() as f64)
-        + 1.0 / (60.0 + hits[0].vector_rank.unwrap() as f64);
+        + 1.2 / (60.0 + hits[0].vector_rank.unwrap() as f64)
+        + 0.05;
     assert!((hits[0].rrf_score - both_rrf).abs() < 1e-12);
     // RRF ordering is strictly by fused score.
     for w in hits.windows(2) {

@@ -23,9 +23,12 @@
 //!   identifier (e.g. `HX-7028`), a semantic vector hit whose span does not
 //!   contain that exact compound token is dropped — semantic similarity never
 //!   fabricates or promotes wrong-ID evidence.
-//! - Lexical and vector ranks are fused with deterministic reciprocal rank
-//!   fusion (`1 / (RRF_K + rank)`), and every returned passage carries a
-//!   versioned locator that resolves via [`NativeStore::resolve_locator`].
+//! - Lexical and vector ranks are fused with `tobi/qmd`-style weighted
+//!   reciprocal rank fusion: `base = sum(w_i / (60 + rank_i))` over the
+//!   channels (lexical weight 1.0, dense vector weight 1.2) plus qmd's
+//!   top-rank bonus (`+0.05` when the best channel rank is 1, `+0.02` for
+//!   ranks 2-3), and every returned passage carries a versioned locator that
+//!   resolves via [`NativeStore::resolve_locator`].
 use super::{NativeStore, Result, StoreError, now_nanos, now_unix};
 use crate::locator::{Locator, ProjectionId, sha256_hex};
 use crate::passages::{self, Passage};
@@ -37,8 +40,38 @@ use std::collections::{BTreeMap, BTreeSet};
 /// EmbeddingGemma-2 Matryoshka profiles are 256/512/768).
 pub const MAX_EMBEDDING_DIM: usize = 4096;
 
-/// Reciprocal rank fusion constant: `rrf = sum over channels of 1 / (RRF_K + rank)`.
+/// Reciprocal rank fusion constant: `rrf = sum over channels of w / (RRF_K + rank)`.
 pub const RRF_K: f64 = 60.0;
+
+/// Channel weight of the relaxed-BM25 lexical channel in the qmd-style fusion.
+pub const LEXICAL_CHANNEL_WEIGHT: f64 = 1.0;
+
+/// Channel weight of the dense vector channel (slightly favored, so semantic
+/// recall wins when the lexical channel only has partial word matches).
+pub const VECTOR_CHANNEL_WEIGHT: f64 = 1.2;
+
+/// qmd top-rank bonus for a rank-1 hit on any channel.
+pub const TOP_RANK_BONUS: f64 = 0.05;
+
+/// qmd top-rank bonus for a best-channel rank of 2 or 3.
+pub const TOP3_RANK_BONUS: f64 = 0.02;
+
+/// `tobi/qmd`-style fused score: weighted RRF base plus the top-rank bonus.
+/// `ranks` is the non-empty list of `(channel_weight, 1-based rank)` pairs a
+/// hit earned; `min_rank` is its best (smallest) channel rank.
+fn rrf_fuse(ranks: &[(f64, usize)]) -> f64 {
+    debug_assert!(!ranks.is_empty());
+    let base: f64 = ranks.iter().map(|(w, r)| w / (RRF_K + *r as f64)).sum();
+    let min_rank = ranks.iter().map(|(_, r)| *r).min().unwrap_or(usize::MAX);
+    let bonus = if min_rank == 1 {
+        TOP_RANK_BONUS
+    } else if min_rank <= 3 {
+        TOP3_RANK_BONUS
+    } else {
+        0.0
+    };
+    base + bonus
+}
 
 /// Job states in `embedding_jobs`.
 pub const JOB_PENDING: &str = "pending";
@@ -864,22 +897,27 @@ impl NativeStore {
             .collect())
     }
 
-    /// Hybrid retrieval for one account: FTS5 lexical retrieval (the same
-    /// exact-span window ranker as [`NativeStore::search_passages`]) fused with
-    /// exact cosine similarity over eligible persisted vectors via
-    /// deterministic RRF (`1 / (RRF_K + rank)`, `k = 60`).
+    /// Hybrid retrieval for one account: relaxed-BM25 FTS5 lexical retrieval
+    /// (qmd-style OR over content soft tokens, exact AND over hard tokens —
+    /// the same exact-span window ranker as [`NativeStore::search_passages`])
+    /// fused with exact cosine similarity over eligible persisted vectors via
+    /// `tobi/qmd`-style weighted RRF plus top-rank bonus.
     ///
     /// - Scoped strictly to `account_id`, `reviewed = 1`, `deleted = 0` and
     ///   current `body_sha256 == blobs.body_sha256`.
+    /// - Fusion: `rrf_score = sum(w_i / (60 + rank_i)) + bonus` with lexical
+    ///   weight 1.0, vector weight 1.2, and bonus `+0.05` when the best
+    ///   channel rank is 1, `+0.02` for ranks 2-3 (qmd top-rank bonus).
     /// - `query_vec == None`, or no eligible embeddings for `encoder_id`,
-    ///   degrades gracefully to pure FTS5 (`vector_rank`/`vector_score` are
-    ///   `None`).
+    ///   degrades gracefully to pure relaxed FTS5 (`vector_rank`/`vector_score`
+    ///   are `None`).
     /// - `query_vec == Some(v)` is validated fail-closed (finite, non-zero,
     ///   L2-normalized) and enables zero-lexical-overlap semantic retrieval
     ///   when the query has no digit-bearing hard token.
     /// - **Hard-token safety:** when the query contains a digit-bearing
-    ///   compound identifier, vector hits whose span lacks the exact token are
-    ///   dropped — semantic similarity never pulls in wrong-ID evidence.
+    ///   compound identifier, hits whose span lacks the exact token are
+    ///   dropped on BOTH channels — semantic similarity never pulls in
+    ///   wrong-ID evidence.
     /// - Every hit's `passage.locator` resolves via
     ///   [`NativeStore::resolve_locator`].
     ///
@@ -907,10 +945,10 @@ impl NativeStore {
                 "encoder_id must not be empty.".into(),
             ));
         }
-        // Lexical channel: same ranker as search_passages, over a wider pool
-        // so RRF sees the candidates the lexical ranker produced.
+        // Lexical channel: qmd-style relaxed BM25 (OR over content soft tokens)
+        // over a wider pool so RRF sees the candidates the ranker produced.
         let pool = limit.saturating_mul(4).clamp(8, 64);
-        let lexical_hits = self.search_passages(account_id, query, pool)?;
+        let lexical_hits = self.search_passages_bm25_relaxed(account_id, query, pool)?;
         let mut lexical: BTreeMap<String, (usize, Passage)> = BTreeMap::new();
         for (i, h) in lexical_hits.into_iter().enumerate() {
             lexical.insert(h.occurrence_id, (i + 1, h.passage));
@@ -928,7 +966,7 @@ impl NativeStore {
             }
         }
 
-        // Deterministic RRF fusion over the union of channels, keyed by
+        // Weighted RRF fusion over the union of channels, keyed by
         // occurrence. The lexical passage keeps the passage slot when both
         // channels hit (it is the window the ranker chose); otherwise the
         // vector chunk's span is used.
@@ -943,7 +981,7 @@ impl NativeStore {
                     lexical_rank: Some(*rank),
                     vector_rank: None,
                     vector_score: None,
-                    rrf_score: 1.0 / (RRF_K + *rank as f64),
+                    rrf_score: 0.0,
                 },
             );
         }
@@ -957,12 +995,22 @@ impl NativeStore {
                 vector_score: None,
                 rrf_score: 0.0,
             });
-            entry.rrf_score += 1.0 / (RRF_K + *rank as f64);
             entry.vector_rank = Some(*rank);
             entry.vector_score = Some(cand.score);
             if entry.lexical_rank.is_none() {
                 entry.passage = cand.passage();
             }
+        }
+        // qmd-style fused score: weighted RRF base + top-rank bonus.
+        for hit in fused.values_mut() {
+            let mut ranks: Vec<(f64, usize)> = Vec::with_capacity(2);
+            if let Some(r) = hit.lexical_rank {
+                ranks.push((LEXICAL_CHANNEL_WEIGHT, r));
+            }
+            if let Some(r) = hit.vector_rank {
+                ranks.push((VECTOR_CHANNEL_WEIGHT, r));
+            }
+            hit.rrf_score = rrf_fuse(&ranks);
         }
         let mut hits: Vec<HybridHit> = fused.into_values().collect();
         hits.sort_by(|a, b| {
@@ -1383,5 +1431,271 @@ mod tests {
         // And the hybrid vector channel sees the chunks.
         let hits = store.search_vectors("acct", enc, &vec256(9), 8).unwrap();
         assert!(!hits.is_empty());
+    }
+
+    // -----------------------------------------------------------------------
+    // qmd-style hybrid fusion: relaxed BM25 NL questions, weighted RRF +
+    // top-rank bonus, hard-token safety, unreviewed/deleted isolation.
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn relaxed_bm25_nl_question_gets_dual_channel_ranks() {
+        // A full-sentence natural-language question must now produce BOTH a
+        // lexical rank (relaxed BM25 OR over content soft tokens) AND a
+        // vector rank in search_hybrid — the strict AND used to return zero
+        // lexical hits on prose.
+        let t = TempStore::new("nl-dual");
+        let mut store = t.open();
+        let enc = "embeddinggemma-2-text-270m@256d";
+        let body_right = "The courier will say what happens with the parcel on Tuesday.\n";
+        let body_other = "Garden tools and a bicycle note about the weather.\n";
+        let occ_right = occurrence_id_for("acct", "nl-r");
+        let occ_other = occurrence_id_for("acct", "nl-o");
+        store
+            .ingest_eml("acct", "nl-r", &mail("nl-r", "Courier", body_right), true)
+            .unwrap();
+        store
+            .ingest_eml("acct", "nl-o", &mail("nl-o", "Other", body_other), true)
+            .unwrap();
+        let v_right = vec256(1);
+        let v_other = vec256(50);
+        store
+            .put_embedding(&occ_right, 0, enc, 0, body_right.len(), &v_right)
+            .unwrap();
+        store
+            .put_embedding(&occ_other, 0, enc, 0, body_other.len(), &v_other)
+            .unwrap();
+        let query = "What did the courier say about the parcel?";
+        // The relaxed lexical helper alone already finds the right passage.
+        let relaxed = store
+            .search_passages_bm25_relaxed("acct", query, 8)
+            .unwrap();
+        assert_eq!(relaxed.len(), 1);
+        assert_eq!(relaxed[0].occurrence_id, occ_right);
+        assert!(relaxed[0].passage.text.to_lowercase().contains("courier"));
+        // The strict search_passages is untouched (still AND semantics: zero
+        // hits on this full-sentence question).
+        assert!(store.search_passages("acct", query, 8).unwrap().is_empty());
+        // search_hybrid fuses both channels: the right doc carries BOTH ranks.
+        let q = v_right.clone();
+        let hits = store
+            .search_hybrid("acct", query, enc, Some(&q), 8)
+            .unwrap();
+        assert_eq!(hits[0].occurrence_id, occ_right);
+        assert_eq!(hits[0].lexical_rank, Some(1));
+        assert_eq!(hits[0].vector_rank, Some(1));
+        // qmd-style fused score: 1.0/61 + 1.2/61 + 0.05 top-rank bonus.
+        let expected = LEXICAL_CHANNEL_WEIGHT / (RRF_K + 1.0)
+            + VECTOR_CHANNEL_WEIGHT / (RRF_K + 1.0)
+            + TOP_RANK_BONUS;
+        assert!((hits[0].rrf_score - expected).abs() < 1e-12);
+        // Every hit resolves via resolve_locator.
+        for h in &hits {
+            assert!(
+                store
+                    .resolve_locator(&h.occurrence_id, &h.passage.locator)
+                    .is_ok()
+            );
+        }
+    }
+
+    #[test]
+    fn qmd_top_rank_bonus_outranks_mediocre_overlap() {
+        // Pure fusion math (tobi/qmd formula): a rank-1 hit on either channel
+        // outranks a mediocre rank-5/rank-5 overlap.
+        let rank1_dual = rrf_fuse(&[(LEXICAL_CHANNEL_WEIGHT, 1), (VECTOR_CHANNEL_WEIGHT, 1)]);
+        let rank1_lex = rrf_fuse(&[(LEXICAL_CHANNEL_WEIGHT, 1)]);
+        let rank1_vec = rrf_fuse(&[(VECTOR_CHANNEL_WEIGHT, 1)]);
+        let overlap_5_5 = rrf_fuse(&[(LEXICAL_CHANNEL_WEIGHT, 5), (VECTOR_CHANNEL_WEIGHT, 5)]);
+        assert!(rank1_dual > overlap_5_5);
+        assert!(rank1_lex > overlap_5_5);
+        assert!(rank1_vec > overlap_5_5);
+        // Exact values: base = sum(w / (60 + rank)), bonus +0.05 at rank 1,
+        // +0.02 at ranks 2-3, none beyond.
+        assert!(
+            (rank1_dual - (1.0 / 61.0 + 1.2 / 61.0 + 0.05)).abs() < 1e-12,
+            "rank1_dual={rank1_dual}"
+        );
+        assert!((overlap_5_5 - (1.0 / 65.0 + 1.2 / 65.0)).abs() < 1e-12);
+        let top3 = rrf_fuse(&[(LEXICAL_CHANNEL_WEIGHT, 2), (VECTOR_CHANNEL_WEIGHT, 3)]);
+        assert!((top3 - (1.0 / 62.0 + 1.2 / 63.0 + 0.02)).abs() < 1e-12);
+        let rank4 = rrf_fuse(&[(VECTOR_CHANNEL_WEIGHT, 4)]);
+        assert!((rank4 - 1.2 / 64.0).abs() < 1e-12);
+
+        // Integration: in search_hybrid the dual rank-1 hit sorts first with
+        // the bonus applied, ahead of lower-ranked channel overlaps.
+        let t = TempStore::new("bonus-order");
+        let mut store = t.open();
+        let enc = "embeddinggemma-2-text-270m@256d";
+        let body_top = "Refund approved for the account.\n";
+        let body_mid = "Refund question from the customer.\n";
+        let occ_top = occurrence_id_for("acct", "bo-top");
+        let occ_mid = occurrence_id_for("acct", "bo-mid");
+        store
+            .ingest_eml("acct", "bo-top", &mail("bo-t", "Top", body_top), true)
+            .unwrap();
+        store
+            .ingest_eml("acct", "bo-mid", &mail("bo-m", "Mid", body_mid), true)
+            .unwrap();
+        let q = vec256(7);
+        let v_top = {
+            let mut v = vec256(7);
+            v[0] += 0.5; // cosine ~1 with the query
+            v
+        };
+        store
+            .put_embedding(&occ_top, 0, enc, 0, body_top.len(), &v_top)
+            .unwrap();
+        store
+            .put_embedding(&occ_mid, 0, enc, 0, body_mid.len(), &vec256(31))
+            .unwrap();
+        let hits = store
+            .search_hybrid("acct", "refund account", enc, Some(&q), 8)
+            .unwrap();
+        assert!(!hits.is_empty());
+        assert_eq!(hits[0].occurrence_id, occ_top);
+        assert_eq!(hits[0].lexical_rank, Some(1));
+        assert_eq!(hits[0].vector_rank, Some(1));
+        let expected = 1.0 / 61.0 + 1.2 / 61.0 + 0.05;
+        assert!((hits[0].rrf_score - expected).abs() < 1e-12);
+        // Strictly non-increasing fused scores.
+        for w in hits.windows(2) {
+            assert!(w[0].rrf_score >= w[1].rrf_score);
+        }
+    }
+
+    #[test]
+    fn hard_tokens_exclude_wrong_id_on_both_channels() {
+        // V2-CLM-9902 (right) vs V2-CLM-9903 (wrong distractor): the hard
+        // token must strictly exclude the wrong-ID doc on BOTH the relaxed
+        // lexical channel and the vector channel, even when the query vector
+        // is closest to the wrong doc's embedding.
+        let t = TempStore::new("hard-dual");
+        let mut store = t.open();
+        let enc = "embeddinggemma-2-text-270m@256d";
+        let body_right = "Claim V2-CLM-9902 details were filed for the shipment.\n";
+        let body_wrong = "Claim V2-CLM-9903 details were filed for the shipment.\n";
+        let occ_right = occurrence_id_for("acct", "h-r");
+        let occ_wrong = occurrence_id_for("acct", "h-w");
+        store
+            .ingest_eml("acct", "h-r", &mail("h-r", "Right", body_right), true)
+            .unwrap();
+        store
+            .ingest_eml("acct", "h-w", &mail("h-w", "Wrong", body_wrong), true)
+            .unwrap();
+        let mut v_right = vec256(9);
+        v_right[0] += 0.5;
+        let v_wrong = vec256(9); // query vector equals the WRONG doc's vector
+        store
+            .put_embedding(&occ_right, 0, enc, 0, body_right.len(), &v_right)
+            .unwrap();
+        store
+            .put_embedding(&occ_wrong, 0, enc, 0, body_wrong.len(), &v_wrong)
+            .unwrap();
+        let query = "V2-CLM-9902 details";
+        // Relaxed lexical: only the right doc (the wrong one lacks the exact
+        // compound phrase in the AND clause and fails the window_terms check).
+        let relaxed = store
+            .search_passages_bm25_relaxed("acct", query, 8)
+            .unwrap();
+        assert!(!relaxed.is_empty());
+        assert!(relaxed.iter().all(|h| h.occurrence_id == occ_right));
+        // Hybrid with the query vector closest to the WRONG embedding: the
+        // wrong doc is still dropped by the hard-token filter on the vector
+        // channel.
+        let q = v_wrong.clone();
+        let hits = store
+            .search_hybrid("acct", query, enc, Some(&q), 8)
+            .unwrap();
+        assert!(!hits.is_empty());
+        assert!(
+            !hits.iter().any(|h| h.occurrence_id == occ_wrong),
+            "wrong-ID semantic neighbor must never be returned"
+        );
+        assert!(hits.iter().any(|h| h.occurrence_id == occ_right));
+        assert!(
+            hits.iter()
+                .all(|h| h.passage.text.to_lowercase().contains("v2-clm-9902")),
+            "every returned passage must contain the exact hard token"
+        );
+        let right = hits.iter().find(|h| h.occurrence_id == occ_right).unwrap();
+        assert!(right.lexical_rank.is_some());
+        assert!(right.vector_rank.is_some());
+        for h in &hits {
+            assert!(
+                store
+                    .resolve_locator(&h.occurrence_id, &h.passage.locator)
+                    .is_ok()
+            );
+        }
+    }
+
+    #[test]
+    fn unreviewed_and_deleted_never_leak_through_relaxed_or_hybrid() {
+        let t = TempStore::new("leak-guard");
+        let mut store = t.open();
+        let enc = "embeddinggemma-2-text-270m@256d";
+        let body_r = "needle-iso-9 reviewed body alpha\n";
+        let body_u = "needle-iso-9 unreviewed body beta\n";
+        let body_d = "needle-iso-9 deleted body gamma\n";
+        let occ_r = occurrence_id_for("acct", "l-r");
+        store
+            .ingest_eml("acct", "l-r", &mail("l-r", "R", body_r), true)
+            .unwrap();
+        let occ_u = occurrence_id_for("acct", "l-u");
+        store
+            .ingest_eml("acct", "l-u", &mail("l-u", "U", body_u), false)
+            .unwrap();
+        let occ_d = occurrence_id_for("acct", "l-d");
+        store
+            .ingest_eml("acct", "l-d", &mail("l-d", "D", body_d), true)
+            .unwrap();
+        // An embedding row can exist for the unreviewed occurrence (the op
+        // only rejects deleted ones) — the SEARCH must still exclude it.
+        let v = vec256(4);
+        store
+            .put_embedding(&occ_r, 0, enc, 0, body_r.len(), &v)
+            .unwrap();
+        store
+            .put_embedding(&occ_u, 0, enc, 0, body_u.len(), &v)
+            .unwrap();
+        store
+            .put_embedding(&occ_d, 0, enc, 0, body_d.len(), &v)
+            .unwrap();
+        store.delete_occurrence(&occ_d).unwrap();
+        assert_eq!(store.embedding_count_for(&occ_d).unwrap(), 0);
+        // Hard-token query (needle-iso-9) plus a soft word: relaxed lexical
+        // and hybrid both return ONLY the reviewed occurrence.
+        for query in ["needle-iso-9", "needle-iso-9 alpha question"] {
+            let relaxed = store
+                .search_passages_bm25_relaxed("acct", query, 8)
+                .unwrap();
+            assert!(!relaxed.is_empty(), "query {query:?} should hit");
+            assert!(
+                relaxed.iter().all(|h| h.occurrence_id == occ_r),
+                "unreviewed/deleted leaked into relaxed search for {query:?}"
+            );
+            let hits = store
+                .search_hybrid("acct", query, enc, Some(&v), 8)
+                .unwrap();
+            assert!(!hits.is_empty());
+            assert!(
+                hits.iter().all(|h| h.occurrence_id == occ_r),
+                "unreviewed/deleted leaked into hybrid for {query:?}"
+            );
+            assert!(
+                hits.iter()
+                    .all(|h| h.passage.text.to_lowercase().contains("needle-iso-9")),
+                "hard token missing from a returned passage"
+            );
+        }
+        // Other account isolation still holds for the relaxed channel too.
+        store
+            .ingest_eml("other", "l-x", &mail("l-x", "X", body_r), true)
+            .unwrap();
+        let relaxed = store
+            .search_passages_bm25_relaxed("acct", "needle-iso-9 alpha", 8)
+            .unwrap();
+        assert!(relaxed.iter().all(|h| h.account_id == "acct"));
     }
 }

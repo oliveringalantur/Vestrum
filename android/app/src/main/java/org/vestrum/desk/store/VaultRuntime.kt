@@ -38,20 +38,40 @@ import java.util.Base64
  *
  * On-device semantic retrieval (ING-598 / VADR-018): once the store opens,
  * a single daemon thread (`vestrum-embedding-boot`) stages, SHA-256-verifies
- * and loads a pinned EmbeddingGemma 2 model via [ModelStore.findOrStageEmbeddingModel]
- * + [EmbeddingRunner.verifyAndLoad] — never blocking `MainActivity.onCreate` —
- * and then starts [EmbeddingIndexer], which embeds every reviewed
- * user-imported email into encrypted `occurrence_embeddings` in the background.
+ * and loads a pinned EmbeddingGemma 2 model — trying EVERY staged candidate
+ * from [ModelStore.findOrStageEmbeddingModels] in priority order and loading
+ * the first one whose `verifyAndLoad` succeeds, so an NPU-specialized file
+ * that cannot load (QNN dispatch libs not bundled in the APK) automatically
+ * falls back to the generic build that runs on the Adreno GPU — and then
+ * starts [EmbeddingIndexer], which embeds every reviewed mail of BOTH
+ * accounts into encrypted `occurrence_embeddings` in the background.
  * [searchHybridJson] then serves the web desk a hybrid (lexical + semantic)
  * search over reviewed mail only. When no pinned embedding model is staged,
  * everything stays cleanly unavailable (`{"ready":false,"hits":[]}`).
+ *
+ * Two isolated encrypted accounts live inside `vault.db`:
+ * - [LOCAL_ACCOUNT] (`"local-owner"`): user-imported persistent mail; this is
+ *   the only account `loadPersistedEmlsJson` ever returns and the only one
+ *   `clearAccountJson` ("Clear session") wipes.
+ * - [BUNDLED_ACCOUNT] (`"bundled-clinton"`): the active bundled archive when
+ *   seeded via [seedBundledJson]; never returned by `loadPersistedEmlsJson`,
+ *   never wiped by Clear session, and never mistaken for user-imported mail.
+ * `searchHybridJson` searches the account that currently has live
+ * occurrences: LOCAL_ACCOUNT when the user has persisted mail, otherwise
+ * BUNDLED_ACCOUNT.
  */
 object VaultRuntime {
     private const val TAG = "vestrum-vaultruntime"
     private const val DB_FILE = "vault.db"
 
     /** Fixed account id for the on-device owner's imported mail. */
-    private const val LOCAL_ACCOUNT = "local-owner"
+    const val LOCAL_ACCOUNT = "local-owner"
+
+    /** Fixed account id for the active bundled archive (seeded, never user-imported). */
+    const val BUNDLED_ACCOUNT = "bundled-clinton"
+
+    /** All encrypted accounts the embedding indexer drains. */
+    private val EMBEDDING_ACCOUNTS = listOf(LOCAL_ACCOUNT, BUNDLED_ACCOUNT)
 
     private val lock = Any()
     private var activeActivities = 0
@@ -61,8 +81,8 @@ object VaultRuntime {
     @Volatile private var schemaVersion: String? = null
     @Volatile private var ready = false
     @Volatile private var initError: String? = null
-    /** In-memory external_id -> occurrence_id map for [LOCAL_ACCOUNT],
-     * hydrated on open and on every mutation; guarded by [lock]. */
+    /** In-memory `"$accountId/$externalId"` -> occurrence_id map, hydrated on
+     * open and on every mutation; guarded by [lock]. */
     private val externalToOccurrence = HashMap<String, String>()
     /** Inverse map (occurrence_id -> external_id) for [searchHybridJson];
      * maintained alongside [externalToOccurrence]; guarded by [lock]. */
@@ -71,6 +91,8 @@ object VaultRuntime {
     private var modelStore: ModelStore? = null
     /** Loaded embedding engine (null until the boot daemon finishes). */
     private var embeddingRunner: EmbeddingRunner? = null
+    /** Name of the model file the boot daemon actually loaded (telemetry). */
+    private var embeddingModelFile: String? = null
     /** Background indexer over the open store handle (null when unavailable). */
     private var embeddingIndexer: EmbeddingIndexer? = null
     /** Boot generation: bumped on every close/init so a stale boot thread can
@@ -133,9 +155,11 @@ object VaultRuntime {
     }
 
     /**
-     * Clean status snapshot: `{ ready, schemaVersion, counts, embedding }`
-     * where `counts` comes from the store's `counts` op when ready and is an
-     * empty object otherwise, and `embedding` is the indexer's telemetry
+     * Clean status snapshot: `{ ready, schemaVersion, counts, accounts,
+     * embedding }` where `counts` comes from the store's `counts` op when
+     * ready and is an empty object otherwise, `accounts` maps each account id
+     * to its live (non-deleted) occurrence count (`{"local-owner":N,
+     * "bundled-clinton":M}`), and `embedding` is the indexer's telemetry
      * (`{available:false,…}` when no pinned embedding model is staged/loaded).
      * Never throws.
      */
@@ -154,13 +178,45 @@ object VaultRuntime {
                     Log.w(TAG, "vault counts failed: ${t.message}")
                     out.put("counts", JSONObject())
                 }
+                val accounts = JSONObject()
+                for (account in EMBEDDING_ACCOUNTS) {
+                    accounts.put(account, liveOccurrenceCountLocked(account))
+                }
+                out.put("accounts", accounts)
             } else {
                 out.put("counts", JSONObject())
+                val accounts = JSONObject()
+                for (account in EMBEDDING_ACCOUNTS) accounts.put(account, 0)
+                out.put("accounts", accounts)
             }
             out.put("embedding", embeddingStatusLocked())
             return out.toString()
         }
     }
+
+    /** Live (non-deleted) occurrence count of one account; 0 on any error.
+     *  Caller must hold [lock]. Never throws. */
+    private fun liveOccurrenceCountLocked(account: String): Int {
+        val s = store ?: return 0
+        if (handle == 0L) return 0
+        return try {
+            val arr = s.listOccurrences(handle, account)
+            var n = 0
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                if (!o.optBoolean("deleted", true)) n++
+            }
+            n
+        } catch (t: Throwable) {
+            Log.w(TAG, "liveOccurrenceCount failed for $account: ${t.message}")
+            0
+        }
+    }
+
+    /** True when [account] currently has at least one live occurrence.
+     *  Caller must hold [lock]. Never throws. */
+    private fun hasLiveOccurrencesLocked(account: String): Boolean =
+        liveOccurrenceCountLocked(account) > 0
 
     /** Embedding telemetry for [statusJson]: the indexer's snapshot when
      * running, else a clean `{available:false,…}`. Caller must hold [lock]. */
@@ -228,6 +284,7 @@ object VaultRuntime {
         }
         val runner = embeddingRunner
         embeddingRunner = null
+        embeddingModelFile = null
         if (runner != null) {
             try {
                 runner.close()
@@ -262,6 +319,14 @@ object VaultRuntime {
      * stage → SHA-256-verify → load the pinned EmbeddingGemma 2 model, then
      * start [EmbeddingIndexer] against the open store. Runs entirely off the
      * caller's thread; caller must hold [lock]. Never throws.
+     *
+     * Multi-candidate fallback: every file from
+     * [ModelStore.findOrStageEmbeddingModels] is tried in priority order and
+     * the FIRST one whose [EmbeddingRunner.verifyAndLoad] succeeds is loaded.
+     * When the NPU-specialized `.litertlm` fails (its QNN dispatch library is
+     * not bundled in the APK), the generic `embeddinggemma-2-text-270m.litertlm`
+     * is loaded next and runs on the Adreno GPU — instead of giving up after
+     * the first file.
      */
     private fun startEmbeddingBootLocked(ctx: Context) {
         val ms = ModelStore(ctx)
@@ -269,25 +334,42 @@ object VaultRuntime {
         embeddingBootGen += 1
         val gen = embeddingBootGen
         val t = Thread({
-            val runner = EmbeddingRunner()
             try {
-                val file = ms.findOrStageEmbeddingModel()
-                if (file == null) {
+                val candidates = ms.findOrStageEmbeddingModels()
+                if (candidates.isEmpty()) {
                     Log.i(TAG, "no pinned embedding model staged; hybrid vault search stays unavailable")
                     return@Thread
                 }
-                val ok = runner.verifyAndLoad(
-                    file,
-                    ms.cacheDir,
-                    ctx.applicationInfo?.nativeLibraryDir,
-                    EmbeddingManifest.DEFAULT_DIM,
-                )
-                if (!ok) {
-                    Log.w(TAG, "embedding model failed verify/load: ${file.name}")
+                // Try every staged candidate in priority order; first success wins.
+                var loaded: EmbeddingRunner? = null
+                var loadedFile: File? = null
+                for (file in candidates) {
+                    val runner = EmbeddingRunner()
+                    val ok = try {
+                        runner.verifyAndLoad(
+                            file,
+                            ms.cacheDir,
+                            ctx.applicationInfo?.nativeLibraryDir,
+                            EmbeddingManifest.DEFAULT_DIM,
+                        )
+                    } catch (t: Throwable) {
+                        Log.w(TAG, "verifyAndLoad threw for ${file.name}: ${t.message}")
+                        false
+                    }
+                    if (ok) {
+                        loaded = runner
+                        loadedFile = file
+                        break
+                    }
+                    Log.w(TAG, "embedding candidate failed verify/load, trying next: ${file.name}")
                     try {
                         runner.close()
                     } catch (_: Throwable) {
                     }
+                }
+                val runner = loaded
+                if (runner == null || loadedFile == null) {
+                    Log.w(TAG, "all ${candidates.size} embedding candidates failed verify/load")
                     return@Thread
                 }
                 synchronized(lock) {
@@ -302,20 +384,17 @@ object VaultRuntime {
                         return@synchronized
                     }
                     embeddingRunner = runner
-                    val idx = EmbeddingIndexer(store!!, handle, runner, LOCAL_ACCOUNT)
+                    embeddingModelFile = loadedFile.name
+                    val idx = EmbeddingIndexer(store!!, handle, runner, EMBEDDING_ACCOUNTS)
                     embeddingIndexer = idx
                     idx.start()
                     Log.i(
                         TAG,
-                        "embedding runtime ready (encoder=${runner.encoderId}, backend=${runner.backendName})",
+                        "embedding runtime ready (file=${loadedFile.name}, encoder=${runner.encoderId}, backend=${runner.backendName})",
                     )
                 }
             } catch (t: Throwable) {
                 Log.w(TAG, "embedding boot failed fail-safe: ${t.message}")
-                try {
-                    runner.close()
-                } catch (_: Throwable) {
-                }
             }
         }, "vestrum-embedding-boot")
         t.isDaemon = true
@@ -324,8 +403,13 @@ object VaultRuntime {
 
     /**
      * Hybrid (FTS5 lexical + on-device EmbeddingGemma 2 semantic) search over
-     * the encrypted vault of REVIEWED user-imported mail, exposed to the web
-     * desk as `window.vestrumAndroid.vaultSearchHybrid`.
+     * the encrypted vault of REVIEWED mail, exposed to the web desk as
+     * `window.vestrumAndroid.vaultSearchHybrid`.
+     *
+     * The searched account is the currently active one: [LOCAL_ACCOUNT] when
+     * the user has persisted (live) mail, otherwise [BUNDLED_ACCOUNT] (the
+     * seeded bundled archive). The JS signature `vaultSearchHybrid(query,
+     * limit)` is unchanged.
      *
      * Returns `{"ready":true,"encoderId":…,"hits":[{external_id,
      * occurrence_id, start, end, text, rrf_score}, …]}` — or
@@ -357,10 +441,13 @@ object VaultRuntime {
                 out.put("hits", JSONArray())
                 return out.toString()
             }
+            // Active scope: user-persisted mail wins; otherwise the bundled archive.
+            val account =
+                if (hasLiveOccurrencesLocked(LOCAL_ACCOUNT)) LOCAL_ACCOUNT else BUNDLED_ACCOUNT
             return try {
                 val hits = store!!.searchHybrid(
                     handle,
-                    LOCAL_ACCOUNT,
+                    account,
                     query,
                     encoder,
                     vec,
@@ -404,36 +491,38 @@ object VaultRuntime {
 
     // --- user-imported mail persistence (web desk mirror) --------------------
 
-    /** Rebuild the external_id -> occurrence_id map from the store. Caller
-     *  must hold [lock]. Never throws. */
+    /** Rebuild the `"$account/$external_id"` -> occurrence_id maps for every
+     *  account from the store. Caller must hold [lock]. Never throws. */
     private fun hydrateMapLocked() {
         externalToOccurrence.clear()
         occurrenceToExternal.clear()
         val s = store ?: return
         if (handle == 0L) return
-        try {
-            val arr = s.listOccurrences(handle, LOCAL_ACCOUNT)
-            for (i in 0 until arr.length()) {
-                val o = arr.getJSONObject(i)
-                if (!o.optBoolean("deleted", true)) {
-                    val external = o.getString("external_id")
-                    val occ = o.getString("occurrence_id")
-                    externalToOccurrence[external] = occ
-                    occurrenceToExternal[occ] = external
+        for (account in EMBEDDING_ACCOUNTS) {
+            try {
+                val arr = s.listOccurrences(handle, account)
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    if (!o.optBoolean("deleted", true)) {
+                        val external = o.getString("external_id")
+                        val occ = o.getString("occurrence_id")
+                        externalToOccurrence["$account/$external"] = occ
+                        occurrenceToExternal[occ] = external
+                    }
                 }
+            } catch (t: Throwable) {
+                Log.w(TAG, "vault map hydration failed for $account: ${t.message}")
             }
-        } catch (t: Throwable) {
-            Log.w(TAG, "vault map hydration failed: ${t.message}")
         }
     }
 
-    /** Resolve an external id to its occurrence id, lazily re-hydrating the
-     *  map once if the id is missing (e.g. after a process restart before
-     *  the first load). Caller must hold [lock]. */
+    /** Resolve a LOCAL_ACCOUNT external id to its occurrence id, lazily
+     *  re-hydrating the maps once if the id is missing (e.g. after a process
+     *  restart before the first load). Caller must hold [lock]. */
     private fun occurrenceForLocked(externalId: String): String? {
-        externalToOccurrence[externalId]?.let { return it }
+        externalToOccurrence["$LOCAL_ACCOUNT/$externalId"]?.let { return it }
         hydrateMapLocked()
-        return externalToOccurrence[externalId]
+        return externalToOccurrence["$LOCAL_ACCOUNT/$externalId"]
     }
 
     private fun isReadyLocked(): Boolean = ready && store != null && handle != 0L
@@ -442,7 +531,9 @@ object VaultRuntime {
      * Persisted user-imported mail as a clean JSON envelope:
      * `{"ready":true,"items":[{occurrence_id, external_id, reviewed,
      * raw_eml_base64}, …]}` — or `{"ready":false,"items":[]}` when the
-     * encrypted store is unavailable. Never throws.
+     * encrypted store is unavailable. ONLY ever returns [LOCAL_ACCOUNT]
+     * occurrences — the bundled archive account is never exported here and
+     * can never be mistaken for user-imported mail. Never throws.
      */
     @JvmStatic
     fun loadPersistedEmlsJson(): String {
@@ -465,7 +556,8 @@ object VaultRuntime {
                             .put("reviewed", o.getBoolean("reviewed"))
                             .put("raw_eml_base64", o.getString("raw_eml_base64")),
                     )
-                    externalToOccurrence[o.getString("external_id")] = o.getString("occurrence_id")
+                    externalToOccurrence["$LOCAL_ACCOUNT/${o.getString("external_id")}"] =
+                        o.getString("occurrence_id")
                     occurrenceToExternal[o.getString("occurrence_id")] = o.getString("external_id")
                 }
                 out.put("ready", true)
@@ -497,7 +589,7 @@ object VaultRuntime {
                 val bytes = Base64.getDecoder().decode(rawEmlBase64)
                 val res = store!!.ingestEml(handle, LOCAL_ACCOUNT, externalId, bytes, reviewed)
                 val occ = res.getString("occurrence_id")
-                externalToOccurrence[externalId] = occ
+                externalToOccurrence["$LOCAL_ACCOUNT/$externalId"] = occ
                 occurrenceToExternal[occ] = externalId
                 out.put("ok", true).put("occurrence_id", occ)
                 out.toString()
@@ -558,7 +650,7 @@ object VaultRuntime {
             }
             return try {
                 store!!.deleteOccurrence(handle, occ)
-                externalToOccurrence.remove(externalId)
+                externalToOccurrence.remove("$LOCAL_ACCOUNT/$externalId")
                 occurrenceToExternal.remove(occ)
                 out.put("ok", true)
                 out.toString()
@@ -571,10 +663,14 @@ object VaultRuntime {
     }
 
     /**
-     * Permanently wipe the whole local account (user-imported mail, review
-     * flags, deletions) from the encrypted store in one atomic transaction
-     * and clear the in-memory id map. Returns `{"ok":true,"removed":N}` or
-     * `{"ok":false,"error":…}`. Never throws.
+     * Permanently wipe the whole LOCAL account (user-imported mail, review
+     * flags, deletions) from the encrypted store in one atomic transaction.
+     * ONLY [LOCAL_ACCOUNT] is cleared — the bundled archive account
+     * ([BUNDLED_ACCOUNT]) is never touched, so Clear session semantics and
+     * user-import persistence stay 100% intact and bundled re-seeding is
+     * never broken. The in-memory id maps are re-hydrated afterwards.
+     * Returns `{"ok":true,"removed":N}` or `{"ok":false,"error":…}`.
+     * Never throws.
      */
     @JvmStatic
     fun clearAccountJson(): String {
@@ -586,8 +682,8 @@ object VaultRuntime {
             }
             return try {
                 val removed = store!!.clearAccount(handle, LOCAL_ACCOUNT)
-                externalToOccurrence.clear()
-                occurrenceToExternal.clear()
+                // Re-hydrate: LOCAL entries are gone, BUNDLED entries survive.
+                hydrateMapLocked()
                 out.put("ok", true).put("removed", removed)
                 out.toString()
             } catch (t: Throwable) {
@@ -595,6 +691,205 @@ object VaultRuntime {
                 out.put("ok", false).put("error", t.message ?: t.toString())
                 out.toString()
             }
+        }
+    }
+
+    // --- bundled archive account (seeded, never user-imported) ---------------
+
+    /**
+     * Seed the bundled archive account [BUNDLED_ACCOUNT]
+     * (`"bundled-clinton"`) inside the encrypted `vault.db`, exposed to the
+     * web desk as `window.vestrumAndroid.vaultSeedBundled`.
+     *
+     * [itemsJson] is a JSON array of `{external_id, raw_eml_base64,
+     * reviewed}` items. **Idempotent & fast:** any `external_id` already
+     * present (live) in [BUNDLED_ACCOUNT] is skipped; only missing ones are
+     * ingested into the encrypted store (same Rust ingest path as user mail,
+     * so FTS/review semantics are identical) and their embeddings are
+     * enqueued for the active encoder (the [EmbeddingIndexer] drains both
+     * accounts). Returns `{"ok":true,"seeded":N,"total":M}` where `total` is
+     * the live [BUNDLED_ACCOUNT] occurrence count after the call — or
+     * `{"ok":false,"error":…}`. Never throws.
+     */
+    @JvmStatic
+    fun seedBundledJson(itemsJson: String): String {
+        synchronized(lock) {
+            val out = JSONObject()
+            if (!isReadyLocked()) {
+                out.put("ok", false).put("error", "encrypted vault store unavailable")
+                return out.toString()
+            }
+            return try {
+                val arr = JSONArray(itemsJson)
+                val s = store!!
+                val existing = HashSet<String>()
+                try {
+                    val cur = s.listOccurrences(handle, BUNDLED_ACCOUNT)
+                    for (i in 0 until cur.length()) {
+                        val o = cur.optJSONObject(i) ?: continue
+                        if (!o.optBoolean("deleted", true)) existing.add(o.getString("external_id"))
+                    }
+                } catch (t: Throwable) {
+                    Log.w(TAG, "seedBundled existing-id probe failed: ${t.message}")
+                }
+                var seeded = 0
+                for (i in 0 until arr.length()) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    val externalId = item.optString("external_id")
+                    val rawB64 = item.optString("raw_eml_base64")
+                    if (externalId.isEmpty() || rawB64.isEmpty()) continue
+                    if (!existing.add(externalId)) continue // already present: skip
+                    val reviewed = item.optBoolean("reviewed", true)
+                    val bytes = Base64.getDecoder().decode(rawB64)
+                    val res = s.ingestEml(handle, BUNDLED_ACCOUNT, externalId, bytes, reviewed)
+                    val occ = res.getString("occurrence_id")
+                    externalToOccurrence["$BUNDLED_ACCOUNT/$externalId"] = occ
+                    occurrenceToExternal[occ] = externalId
+                    seeded++
+                }
+                // Enqueue embeddings for the newly seeded occurrences.
+                val runner = embeddingRunner
+                val encoder = if (runner != null && runner.isReady) runner.encoderId else null
+                if (encoder != null && seeded > 0) {
+                    EmbeddingIndexer.enqueueMissingEmbeddings(s, handle, BUNDLED_ACCOUNT, encoder)
+                }
+                out.put("ok", true)
+                    .put("seeded", seeded)
+                    .put("total", liveOccurrenceCountLocked(BUNDLED_ACCOUNT))
+                out.toString()
+            } catch (t: Throwable) {
+                Log.w(TAG, "seedBundled failed: ${t.message}")
+                out.put("ok", false).put("error", t.message ?: t.toString())
+                out.toString()
+            }
+        }
+    }
+
+    // --- loopback-only on-device embedding benchmark (diagnostics) -----------
+
+    /**
+     * On-device embedding benchmark, served ONLY through the loopback
+     * `GET /v1/bench/embedding` endpoint on `EngineServer` (127.0.0.1:8000) —
+     * never through `HostBridge` and never exposed to end-user UI copy
+     * (principle P12). Uses ONLY fixed synthetic test strings (8 synthetic
+     * Vestrum-style mails + 4 synthetic queries — never user mail) and returns
+     * clean JSON: `ready`, `modelFile`, `backend`, `encoderId`, `loadMs`,
+     * `singleQueryLatencyMs` (8 warm runs + median/p95), `batch8LatencyMs` +
+     * `docsPerSecond`, `dims` (active dim + query-vector norm check
+     * `minNorm`/`maxNorm`), and `vaultStatus` (`counts` + `embedding`
+     * telemetry). Synchronized on [lock], never throws.
+     */
+    @JvmStatic
+    fun benchmarkEmbeddingJson(): String {
+        synchronized(lock) {
+            val out = JSONObject()
+            val runner = embeddingRunner
+            val readyNow = isReadyLocked() && runner != null && runner.isReady
+            out.put("ready", readyNow)
+            val file = embeddingModelFile
+            if (file != null) out.put("modelFile", file) else out.put("modelFile", JSONObject.NULL)
+            out.put("backend", runner?.backendName ?: "none")
+            val enc = runner?.encoderId
+            if (enc != null) out.put("encoderId", enc) else out.put("encoderId", JSONObject.NULL)
+            out.put("loadMs", runner?.loadMs ?: 0L)
+            if (readyNow && runner != null) {
+                // Fixed synthetic corpus — never user mail.
+                val docs = listOf(
+                    "Synthetic benchmark note alpha: the morning delivery window moved to ten o'clock.",
+                    "Synthetic benchmark note bravo: invoice INV-0001 totals forty two euro and is due Friday.",
+                    "Synthetic benchmark note charlie: the meeting moved from room three to room five.",
+                    "Synthetic benchmark note delta: password rotation is scheduled for the first Monday.",
+                    "Synthetic benchmark note echo: the parcel pickup code changed to a new four digit value.",
+                    "Synthetic benchmark note foxtrot: lunch with the team is confirmed for next Wednesday.",
+                    "Synthetic benchmark note golf: the train to the harbor leaves at nine forty in the morning.",
+                    "Synthetic benchmark note hotel: please review the attached draft before the deadline.",
+                )
+                val queries = listOf(
+                    "When does the train leave?",
+                    "What is the parcel pickup code?",
+                    "Which room is the meeting in?",
+                    "How much is on the invoice?",
+                )
+                // One warm-up run, then 8 timed single-query runs.
+                try {
+                    runner.embedQuery(queries[0])
+                } catch (_: Throwable) {
+                }
+                val lat = JSONArray()
+                var failed = false
+                for (i in 0 until 8) {
+                    val t0 = System.nanoTime()
+                    val v = try {
+                        runner.embedQuery(queries[i % queries.size])
+                    } catch (_: Throwable) {
+                        null
+                    }
+                    val dt = (System.nanoTime() - t0) / 1_000_000
+                    if (v == null) failed = true
+                    lat.put(dt)
+                }
+                out.put("singleQueryLatencyMs", lat)
+                val sorted = LongArray(8) { lat.optLong(it) }.sortedArray()
+                out.put("singleMedianMs", sorted[3])
+                out.put("singleP95Ms", sorted[7])
+                // One batch of 8 synthetic documents.
+                val t0 = System.nanoTime()
+                val vecs = try {
+                    runner.embedDocumentsBatch("Synthetic benchmark", docs)
+                } catch (_: Throwable) {
+                    emptyList()
+                }
+                val batchMs = (System.nanoTime() - t0) / 1_000_000
+                val okVecs = vecs.count { it != null }
+                if (okVecs != docs.size) failed = true
+                out.put("batch8LatencyMs", batchMs)
+                out.put(
+                    "docsPerSecond",
+                    if (batchMs > 0) docs.size * 1000.0 / batchMs else 0.0,
+                )
+                // Dims: active Matryoshka dim + norm check over the query vectors.
+                var dim = 0
+                var minNorm = Double.MAX_VALUE
+                var maxNorm = 0.0
+                for (q in queries) {
+                    val v = try {
+                        runner.embedQuery(q)
+                    } catch (_: Throwable) {
+                        null
+                    } ?: continue
+                    dim = v.size
+                    var sum = 0.0
+                    for (x in v) sum += x.toDouble() * x.toDouble()
+                    val n = kotlin.math.sqrt(sum)
+                    if (n < minNorm) minNorm = n
+                    if (n > maxNorm) maxNorm = n
+                }
+                val dims = JSONObject()
+                    .put("active", runner.outputDim)
+                    .put("queryDim", dim)
+                if (minNorm != Double.MAX_VALUE) {
+                    dims.put("minNorm", minNorm).put("maxNorm", maxNorm)
+                } else {
+                    dims.put("minNorm", JSONObject.NULL).put("maxNorm", JSONObject.NULL)
+                }
+                out.put("dims", dims)
+                if (failed) out.put("ready", false)
+            }
+            // Live vault index status (counts + embedding telemetry).
+            val vs = JSONObject()
+            if (isReadyLocked()) {
+                try {
+                    vs.put("counts", store!!.counts(handle))
+                } catch (t: Throwable) {
+                    Log.w(TAG, "bench counts failed: ${t.message}")
+                    vs.put("counts", JSONObject())
+                }
+            } else {
+                vs.put("counts", JSONObject())
+            }
+            vs.put("embedding", embeddingStatusLocked())
+            out.put("vaultStatus", vs)
+            return out.toString()
         }
     }
 }

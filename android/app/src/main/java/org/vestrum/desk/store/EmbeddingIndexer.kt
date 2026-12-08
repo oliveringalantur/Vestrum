@@ -10,7 +10,8 @@ import org.json.JSONObject
 /**
  * Background encrypted indexing worker (ING-598 / VADR-018): a single
  * low-priority daemon thread that drains the store's `pending_embedding_jobs`
- * queue for the active [EmbeddingRunner] encoder, on-device, inside the
+ * queue for the active [EmbeddingRunner] encoder across ALL [accounts] (the
+ * local user account AND the bundled archive account), on-device, inside the
  * SQLCipher vault.
  *
  * Per pass (bounded to [BATCH_OCCURRENCES] occurrences, cooperative cancellation
@@ -42,7 +43,7 @@ class EmbeddingIndexer(
     private val store: VaultStore,
     private val handle: Long,
     private val runner: EmbeddingRunner,
-    private val accountId: String,
+    private val accounts: List<String>,
 ) : Closeable {
 
     private val threadLock = Any()
@@ -72,7 +73,7 @@ class EmbeddingIndexer(
             t.priority = Thread.MIN_PRIORITY
             worker = t
             t.start()
-            Log.i(TAG, "embedding indexer started (account=$accountId)")
+            Log.i(TAG, "embedding indexer started (accounts=$accounts)")
         }
     }
 
@@ -83,7 +84,12 @@ class EmbeddingIndexer(
     fun drainOnce(): Boolean {
         val encoder = runner.encoderId
         if (encoder == null || !runner.isReady) return false
-        enqueueMissingEmbeddings(store, handle, accountId, encoder)
+        // Arm the queue for EVERY drained account (local-owner user imports
+        // and the bundled archive account alike); the pending-jobs query below
+        // is per-encoder, so one drain pass covers all accounts' jobs.
+        for (accountId in accounts) {
+            enqueueMissingEmbeddings(store, handle, accountId, encoder)
+        }
         val jobs = try {
             store.call(
                 handle,

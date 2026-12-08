@@ -200,4 +200,15 @@ public final class HostBridge {
     public String vaultSearchHybrid(String query, int limit) {
         return VaultRuntime.searchHybridJson(query, limit);
     }
+
+    /** Seed the bundled archive account ("bundled-clinton") inside the
+     *  encrypted vault (ING-598 / VADR-018). itemsJson is a JSON array of
+     *  {external_id, raw_eml_base64, reviewed}; idempotent (already-present
+     *  external ids are skipped). Returns {ok:true, seeded, total} or
+     *  {ok:false, error}. The bundled account is never returned by
+     *  vaultLoadPersisted and never wiped by vaultClear. */
+    @JavascriptInterface
+    public String vaultSeedBundled(String itemsJson) {
+        return VaultRuntime.seedBundledJson(itemsJson);
+    }
 }

@@ -44,14 +44,18 @@ import { Drawer, type DrawerPage } from "./Drawer";
 import { useChat } from "./chatState";
 import { Vault } from "./Vault";
 import {
+  bundledAccountCount,
+  bundledSeedingAvailable,
   clearPersistedVault,
   decodeBase64,
   deletePersistedSource,
   loadPersistedEmls,
   markPersistedActive,
   savePersistedEml,
+  seedBundledBatch,
   setPersistedReviewed,
   vaultPersistenceActive,
+  type BundledSeedItem,
 } from "./vaultPersistence";
 import type {
   Answer,
@@ -104,6 +108,47 @@ const prompts: Record<string, string> = {
 // `vestrum.chat.v1` rehydrate automatically too. In a plain browser — or
 // with an empty persisted vault (fresh install / after Clear session) — the
 // boot is exactly the previous behavior.
+//
+// When the boot loaded the bundled archive instead (`vaultKind ===
+// "clinton"`) and the native host can seed the bundled account
+// (`vaultSeedBundled` present), the archive sources' exact raw .eml bytes are
+// mirrored into the native "bundled-clinton" account of the encrypted vault
+// in the background — non-blocking, in bounded batches, and only when
+// `vaultStatus` does not already report the account as fully populated — so
+// the on-device hybrid vault search covers the bundled archive too. That
+// account is never returned by `vaultLoadPersisted` and never wiped by
+// Clear session, so user-import semantics stay 100% intact; in a plain
+// browser nothing here runs and behavior is unchanged.
+const BUNDLED_SEED_BATCH = 24;
+async function seedBundledArchiveOnDevice(ov: Overview): Promise<void> {
+  if (!bundledSeedingAvailable()) return;
+  try {
+    const total = ov.sources.length;
+    if (total === 0) return;
+    // Skip seeding completely when the bundled account already holds every
+    // booted source (e.g. every launch after the first).
+    const already = bundledAccountCount();
+    if (already !== null && already >= total) return;
+    for (let start = 0; start < ov.sources.length; start += BUNDLED_SEED_BATCH) {
+      const batch: BundledSeedItem[] = [];
+      for (const s of ov.sources.slice(start, start + BUNDLED_SEED_BATCH)) {
+        try {
+          const orig = await call("read", s.id);
+          batch.push({
+            external_id: s.id,
+            raw_eml_base64: orig.eml,
+            reviewed: s.reviewed,
+          });
+        } catch {
+          // One unreadable source must not block the rest of the batch.
+        }
+      }
+      if (batch.length > 0) seedBundledBatch(batch);
+    }
+  } catch {
+    // Best-effort mirror; chat retrieval hints simply stay empty without it.
+  }
+}
 const boot: Promise<Overview> = (async () => {
   const mode =
     new URLSearchParams(window.location.search).get("fixture") === "sample"
@@ -126,7 +171,11 @@ const boot: Promise<Overview> = (async () => {
     markPersistedActive();
     return call("overview");
   }
-  return call("boot", mode);
+  const ov = await call("boot", mode);
+  // Bundled archive on the Android host: seed the encrypted bundled account
+  // in the background (non-blocking; after the boot has rendered).
+  if (ov.vaultKind === "clinton") void seedBundledArchiveOnDevice(ov);
+  return ov;
 })();
 const findSources = (query: string) => call("search", query);
 const findPassages = (query: string) => call("passages", query);

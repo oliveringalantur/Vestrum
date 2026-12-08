@@ -240,6 +240,8 @@ test("host bridge: only the documented vestrumAndroid members are exposed", () =
     "vaultSetReviewed", "vaultDeleteSource", "vaultClear",
     // Hybrid semantic vault search (ING-598 / VADR-018).
     "vaultSearchHybrid",
+    // Bundled archive seeding into the separate encrypted account.
+    "vaultSeedBundled",
   ];
   const exposed = [...hostBridge.matchAll(/@JavascriptInterface\s+public\s+[\w.<>\[\]]+\s+(\w+)\s*\(/g)]
     .map((m) => m[1])
@@ -251,16 +253,58 @@ test("host bridge: only the documented vestrumAndroid members are exposed", () =
     assert.ok(new RegExp(member).test(nativeHostTs), `nativeHost.ts documents ${member}`);
   }
   // The vault members forward to VaultRuntime and nothing else.
-  for (const member of ["vaultStatus", "vaultLoadPersisted", "vaultSaveEml", "vaultSetReviewed", "vaultDeleteSource", "vaultClear", "vaultSearchHybrid"])
+  for (const member of ["vaultStatus", "vaultLoadPersisted", "vaultSaveEml", "vaultSetReviewed", "vaultDeleteSource", "vaultClear", "vaultSearchHybrid", "vaultSeedBundled"])
     assert.ok(new RegExp(member + "\\([\\s\\S]*?VaultRuntime\\.").test(hostBridge),
       `${member} forwards to VaultRuntime`);
   // VaultRuntime exposes the fail-safe JSON envelope methods the bridge calls.
   const vaultRuntime = read("android/app/src/main/java/org/vestrum/desk/store/VaultRuntime.kt");
-  for (const m of ["loadPersistedEmlsJson", "saveEmlJson", "setReviewedByExternalIdJson", "deleteByExternalIdJson", "clearAccountJson", "searchHybridJson"])
+  for (const m of ["loadPersistedEmlsJson", "saveEmlJson", "setReviewedByExternalIdJson", "deleteByExternalIdJson", "clearAccountJson", "searchHybridJson", "seedBundledJson"])
     assert.ok(new RegExp("fun " + m + "\\(").test(vaultRuntime), `VaultRuntime has ${m}`);
   const vaultStore = read("android/app/src/main/java/org/vestrum/desk/store/VaultStore.kt");
   for (const m of ["exportAccountRawEmls", "clearAccount"])
     assert.ok(new RegExp("fun " + m + "\\(").test(vaultStore), `VaultStore has ${m}`);
+});
+
+test("bundled vault account, embedding fallback chain and loopback bench endpoint are audited", () => {
+  const vaultRuntime = read("android/app/src/main/java/org/vestrum/desk/store/VaultRuntime.kt");
+  const manifestKt = read("android/app/src/main/java/org/vestrum/desk/store/EmbeddingManifest.kt");
+  const modelStore = read("android/app/src/main/java/org/vestrum/desk/engine/ModelStore.kt");
+  const indexer = read("android/app/src/main/java/org/vestrum/desk/store/EmbeddingIndexer.kt");
+  // Two isolated encrypted accounts with fixed ids inside vault.db.
+  assert.ok(/LOCAL_ACCOUNT = "local-owner"/.test(vaultRuntime), "local-owner account");
+  assert.ok(/BUNDLED_ACCOUNT = "bundled-clinton"/.test(vaultRuntime), "bundled-clinton account");
+  // loadPersistedEmlsJson only ever exports the local account; clearAccountJson
+  // only clears it; seedBundledJson only writes the bundled account.
+  assert.ok(/exportAccountRawEmls\(handle, LOCAL_ACCOUNT\)/.test(vaultRuntime),
+    "persisted export stays local-account only");
+  assert.ok(/clearAccount\(handle, LOCAL_ACCOUNT\)/.test(vaultRuntime),
+    "Clear session only clears the local account");
+  assert.ok(/ingestEml\(handle, BUNDLED_ACCOUNT, externalId, bytes, reviewed\)/.test(vaultRuntime),
+    "seedBundledJson ingests into the bundled account only");
+  // The embedding indexer drains BOTH accounts.
+  assert.ok(/EMBEDDING_ACCOUNTS = listOf\(LOCAL_ACCOUNT, BUNDLED_ACCOUNT\)/.test(vaultRuntime));
+  assert.ok(/EmbeddingIndexer\(store!!, handle, runner, EMBEDDING_ACCOUNTS\)/.test(vaultRuntime));
+  assert.ok(/for \(accountId in accounts\)/.test(indexer), "indexer drains every account");
+  // searchHybridJson picks the active account without a JS signature change.
+  assert.ok(/hasLiveOccurrencesLocked\(LOCAL_ACCOUNT\)\) LOCAL_ACCOUNT else BUNDLED_ACCOUNT/.test(vaultRuntime),
+    "hybrid search falls back to the bundled account when local is empty");
+  // Multi-candidate embedding fallback with real NPU dispatch detection.
+  assert.ok(/fun orderedStaged\(dir: File, preferNpu: Boolean\): List<Entry>/.test(manifestKt),
+    "EmbeddingManifest.orderedStaged exists");
+  assert.ok(/libLiteRtDispatch_Qualcomm\.so/.test(manifestKt), "NPU dispatch lib probe");
+  assert.ok(/fun npuDispatchAvailable\(nativeLibraryDir: String\?\): Boolean/.test(manifestKt));
+  assert.ok(/fun findOrStageEmbeddingModels\(\): List<File>/.test(modelStore),
+    "ModelStore returns all candidates");
+  assert.ok(/fun findOrStageEmbeddingModel\(\): File\? = findOrStageEmbeddingModels\(\)\.firstOrNull\(\)/.test(modelStore),
+    "compat single-model getter stays the first candidate");
+  assert.ok(/for \(file in candidates\)/.test(vaultRuntime),
+    "boot daemon iterates all staged candidates until one loads");
+  // Loopback-only bench endpoint on the engine server, never via HostBridge.
+  assert.ok(/path == "\/v1\/bench\/embedding"/.test(engineServer), "bench route exists");
+  assert.ok(/VaultRuntime\.benchmarkEmbeddingJson\(\)/.test(engineServer), "bench served from VaultRuntime");
+  assert.ok(/InetAddress\.getByName\("127\.0\.0\.1"\)/.test(engineServer), "still loopback-bound");
+  assert.ok(!/bench|benchmark/i.test(hostBridge), "HostBridge stays clean: no bench surface");
+  assert.ok(/fun benchmarkEmbeddingJson\(\): String/.test(vaultRuntime), "VaultRuntime.benchmarkEmbeddingJson");
 });
 
 test("CSP: connect-src is exactly self + fixed loopback engine", () => {

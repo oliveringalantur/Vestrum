@@ -197,37 +197,48 @@ class ModelStore(private val context: Context) {
     }
 
     /**
-     * Locate a pinned EmbeddingGemma 2 embedding model for the on-device
-     * vector index (ING-598 / VADR-018) and stage it into app-private
-     * storage. Never requests new permissions and never downloads anything:
+     * Locate ALL pinned EmbeddingGemma 2 embedding model candidates for the
+     * on-device vector index (ING-598 / VADR-018), staged into app-private
+     * storage in load-priority order, so the runtime can fall back from an
+     * NPU-specialized build to the generic build (see
+     * [findOrStageEmbeddingModels]). Never requests new permissions and never
+     * downloads anything:
      *
      * 1. `modelsDir` (`filesDir/models`) is checked first via
-     *    [EmbeddingManifest.pickStaged]; an already-private copy is returned
-     *    as-is (its digest is re-verified by
+     *    [EmbeddingManifest.orderedStaged]; every already-private candidate is
+     *    returned as-is (its digest is re-verified by
      *    [org.vestrum.desk.store.EmbeddingRunner.verifyAndLoad] before load).
      * 2. Otherwise the already-granted SAF `treeUri` (and the direct
-     *    `Download/Vestrum` fallback, same as [listStaged]) is probed for a
-     *    file whose exact name AND byte size match an [EmbeddingManifest.Entry]
-     *    (an NPU-specialized entry is preferred when a native library dir is
-     *    available). The file is copied atomically (`*.tmp` -> rename) into
-     *    `modelsDir` while streaming SHA-256; a digest mismatch deletes the
-     *    partial copy and fails closed.
+     *    `Download/Vestrum` fallback, same as [listStaged]) is probed for
+     *    EVERY file whose exact name AND byte size match an
+     *    [EmbeddingManifest.Entry]. Each is copied atomically (`*.tmp` ->
+     *    rename) into `modelsDir` while streaming SHA-256; a digest mismatch
+     *    deletes the partial copy and skips that candidate (fail closed).
      *
-     * Returns the verified `File`, or null cleanly when no pinned embedding
-     * model is staged. Never throws.
+     * Priority order follows [EmbeddingManifest.orderEntries] with
+     * `preferNpu = EmbeddingManifest.npuDispatchAvailable(nativeLibraryDir)`:
+     * when the QNN dispatch library (`libLiteRtDispatch_Qualcomm.so`) is NOT
+     * bundled in the APK, the generic `embeddinggemma-2-text-270m.litertlm`
+     * comes FIRST so it loads immediately on the Adreno GPU instead of
+     * wasting time failing on an NPU-only `.litertlm`.
+     *
+     * Returns the verified staged `File`s in priority order (possibly empty,
+     * possibly more than one); never throws.
      */
-    fun findOrStageEmbeddingModel(): File? {
+    fun findOrStageEmbeddingModels(): List<File> {
         try {
             val nativeLibDir = context.applicationInfo?.nativeLibraryDir
-            // 1) already private
-            EmbeddingManifest.pickStaged(modelsDir, nativeLibDir)?.let { entry ->
-                val f = File(modelsDir, entry.fileName)
-                if (f.isFile) {
-                    Log.i(TAG, "embedding model already private: ${entry.fileName}")
-                    return f
+            val preferNpu = EmbeddingManifest.npuDispatchAvailable(nativeLibDir)
+            // 1) already private: every staged candidate in priority order
+            val privateOrdered = EmbeddingManifest.orderedStaged(modelsDir, preferNpu)
+            if (privateOrdered.isNotEmpty()) {
+                val out = privateOrdered.map { File(modelsDir, it.fileName) }.filter { it.isFile }
+                if (out.isNotEmpty()) {
+                    Log.i(TAG, "embedding models already private: ${out.map { it.name }}")
+                    return out
                 }
             }
-            // 2) discover staged candidates in the granted folder / direct path
+            // 2) discover ALL staged candidates in the granted folder / direct path
             val found = LinkedHashMap<String, EmbeddingManifest.Entry>()
             treeUri?.let { tree ->
                 try {
@@ -263,64 +274,67 @@ class ModelStore(private val context: Context) {
             } catch (t: Throwable) {
                 Log.i(TAG, "direct staging embedding probe refused (scoped storage, expected): ${t.message}")
             }
-            if (found.isEmpty()) return null
-            // Prefer the NPU build when a native library dir is available,
-            // mirroring EmbeddingManifest.pickStaged.
-            val entry = if (nativeLibDir != null) {
-                found.values.firstOrNull { it.npuTarget != null && it.modality == EmbeddingManifest.Modality.TEXT }
-                    ?: found.values.firstOrNull { it.modality == EmbeddingManifest.Modality.TEXT }
-                    ?: found.values.first()
-            } else {
-                found.values.firstOrNull { it.npuTarget == null && it.modality == EmbeddingManifest.Modality.TEXT }
-                    ?: found.values.firstOrNull { it.modality == EmbeddingManifest.Modality.TEXT }
-                    ?: found.values.first()
-            }
-            val src = documentUriFor(entry.fileName)
-            if (src == null) {
-                Log.w(TAG, "embedding model ${entry.fileName} vanished from the staging folder")
-                return null
-            }
-            // Copy atomically while hashing; reject and delete on digest mismatch.
-            val part = File(modelsDir, entry.fileName + ".tmp")
-            val digest = MessageDigest.getInstance("SHA-256")
-            try {
-                context.contentResolver.openInputStream(src).use { input ->
-                    checkNotNull(input) { "cannot open ${entry.fileName}" }
-                    part.outputStream().use { output ->
-                        val buf = ByteArray(1024 * 1024)
-                        while (true) {
-                            val n = input.read(buf)
-                            if (n < 0) break
-                            digest.update(buf, 0, n)
-                            output.write(buf, 0, n)
+            if (found.isEmpty()) return emptyList()
+            val ordered = EmbeddingManifest.orderEntries(found.values.toList(), preferNpu)
+            val out = mutableListOf<File>()
+            for (entry in ordered) {
+                val src = documentUriFor(entry.fileName)
+                if (src == null) {
+                    Log.w(TAG, "embedding model ${entry.fileName} vanished from the staging folder")
+                    continue
+                }
+                // Copy atomically while hashing; reject and delete on digest mismatch.
+                val part = File(modelsDir, entry.fileName + ".tmp")
+                val digest = MessageDigest.getInstance("SHA-256")
+                try {
+                    context.contentResolver.openInputStream(src).use { input ->
+                        checkNotNull(input) { "cannot open ${entry.fileName}" }
+                        part.outputStream().use { output ->
+                            val buf = ByteArray(1024 * 1024)
+                            while (true) {
+                                val n = input.read(buf)
+                                if (n < 0) break
+                                digest.update(buf, 0, n)
+                                output.write(buf, 0, n)
+                            }
                         }
                     }
+                } catch (t: Throwable) {
+                    part.delete()
+                    Log.w(TAG, "embedding staging copy failed for ${entry.fileName}: ${t.message}")
+                    continue
                 }
-            } catch (t: Throwable) {
-                part.delete()
-                Log.w(TAG, "embedding staging copy failed: ${t.message}")
-                return null
+                val sha = digest.digest().joinToString("") { "%02x".format(it) }
+                if (!sha.equals(entry.sha256, ignoreCase = true)) {
+                    part.delete()
+                    Log.w(TAG, "embedding sha256 mismatch for ${entry.fileName}: $sha")
+                    continue
+                }
+                val final = File(modelsDir, entry.fileName)
+                if (final.exists()) final.delete()
+                if (!part.renameTo(final)) {
+                    part.delete()
+                    Log.w(TAG, "could not promote ${entry.fileName}")
+                    continue
+                }
+                Log.i(TAG, "staged embedding model ${entry.fileName} (${final.length()} bytes) sha256=$sha")
+                out.add(final)
             }
-            val sha = digest.digest().joinToString("") { "%02x".format(it) }
-            if (!sha.equals(entry.sha256, ignoreCase = true)) {
-                part.delete()
-                Log.w(TAG, "embedding sha256 mismatch for ${entry.fileName}: $sha")
-                return null
-            }
-            val final = File(modelsDir, entry.fileName)
-            if (final.exists()) final.delete()
-            if (!part.renameTo(final)) {
-                part.delete()
-                Log.w(TAG, "could not promote ${entry.fileName}")
-                return null
-            }
-            Log.i(TAG, "staged embedding model ${entry.fileName} (${final.length()} bytes) sha256=$sha")
-            return final
+            return out
         } catch (t: Throwable) {
-            Log.w(TAG, "findOrStageEmbeddingModel failed fail-safe: ${t.message}")
-            return null
+            Log.w(TAG, "findOrStageEmbeddingModels failed fail-safe: ${t.message}")
+            return emptyList()
         }
     }
+
+    /**
+     * Locate a pinned EmbeddingGemma 2 embedding model for the on-device
+     * vector index (ING-598 / VADR-018) and stage it into app-private
+     * storage. Compatibility wrapper over [findOrStageEmbeddingModels]:
+     * returns the first (highest-priority) verified staged candidate, or
+     * null cleanly when no pinned embedding model is staged. Never throws.
+     */
+    fun findOrStageEmbeddingModel(): File? = findOrStageEmbeddingModels().firstOrNull()
 
     companion object {
         private const val TAG = "vestrum-modelstore"

@@ -68,8 +68,9 @@ pub use corrections::{Correction, RebuildStats};
 pub use ingest::{DeleteOutcome, ExportedEml, IngestOutcome, OccurrenceInfo, occurrence_id_for};
 pub use search::{Counts, SearchPassage};
 pub use vectors::{
-    CHUNK_OVERLAP_BYTES, CHUNK_TARGET_BYTES, EmbeddingJob, HybridHit, MAX_EMBEDDING_DIM,
-    MAX_OCCURRENCE_CHUNKS, OccurrenceChunk, OccurrenceChunks, RRF_K,
+    CHUNK_OVERLAP_BYTES, CHUNK_TARGET_BYTES, EmbeddingJob, HybridHit, LEXICAL_CHANNEL_WEIGHT,
+    MAX_EMBEDDING_DIM, MAX_OCCURRENCE_CHUNKS, OccurrenceChunk, OccurrenceChunks, RRF_K,
+    TOP_RANK_BONUS, TOP3_RANK_BONUS, VECTOR_CHANNEL_WEIGHT,
 };
 
 use rusqlite::{Connection, OpenFlags};

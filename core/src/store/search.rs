@@ -62,6 +62,55 @@ fn fts_match_expr(qseq: &[String]) -> String {
     clauses.join(" AND ")
 }
 
+/// Interrogative / function stopwords (English + Dutch) that carry no lexical
+/// signal in a natural-language question. Tokens are already lowercased by
+/// [`passages::tokenize`], so the list is lowercase too.
+const RELAXED_STOPWORDS: &[&str] = &[
+    "what", "when", "where", "which", "who", "why", "how", "the", "and", "for", "that", "this",
+    "with", "from", "about", "does", "did", "are", "was", "were", "have", "has", "can", "could",
+    "would", "should", "tell", "more", "most", "your", "my", "our", "wat", "waar", "wanneer",
+    "welke", "voor", "met", "van", "een", "het", "zijn", "over",
+];
+
+/// qmd-style relaxed FTS5 MATCH expression for natural-language questions:
+/// every hard (digit-bearing) token must still match as the exact compound
+/// phrase (AND — exact-ID safety is unchanged), while the content soft tokens
+/// (non-stopword, length >= 3, no digits) are joined with OR inside one group
+/// so a full-sentence question gets strong BM25 lexical ranks instead of the
+/// strict all-terms AND that returns zero hits on prose. Returns `None` when
+/// nothing matchable remains (all tokens stopwords/short/hard-less).
+fn fts_match_expr_relaxed(qseq: &[String]) -> Option<String> {
+    let mut clauses: Vec<String> = Vec::new();
+    let mut soft_alts: Vec<String> = Vec::new();
+    for tok in qseq {
+        if tok.bytes().any(|b| b.is_ascii_digit()) {
+            // Hard token: exact compound phrase only, ANDed.
+            clauses.push(phrase_expr(tok));
+            continue;
+        }
+        if tok.chars().count() < 3 || RELAXED_STOPWORDS.contains(&tok.as_str()) {
+            continue;
+        }
+        soft_alts.push(phrase_expr(tok));
+        let bare = passages::stripped(tok);
+        if !bare.is_empty() && bare != *tok {
+            soft_alts.push(format!("\"{bare}\""));
+        }
+        for p in passages::parts(tok) {
+            if p != *tok {
+                soft_alts.push(format!("\"{p}\""));
+            }
+        }
+    }
+    if !soft_alts.is_empty() {
+        clauses.push(format!("({})", soft_alts.join(" OR ")));
+    }
+    if clauses.is_empty() {
+        return None;
+    }
+    Some(clauses.join(" AND "))
+}
+
 impl NativeStore {
     /// Lexical passage search scoped to one account. Only reviewed,
     /// non-deleted occurrences of that account can ever be returned: the
@@ -88,6 +137,55 @@ impl NativeStore {
             return Ok(Vec::new());
         }
         let expr = fts_match_expr(&qseq);
+        self.search_passages_expr(account_id, query, limit, &expr)
+    }
+
+    /// qmd-style relaxed BM25 lexical search used by
+    /// [`super::vectors::NativeStore::search_hybrid`]: the FTS5 MATCH joins the
+    /// content soft tokens with OR (hard digit-bearing tokens stay exact AND
+    /// phrases), so a full-sentence natural-language question produces strong
+    /// BM25 candidates instead of the strict all-terms AND that returns zero
+    /// rows on prose. Everything else is identical to
+    /// [`NativeStore::search_passages`]: scoped to `account_id` with
+    /// `reviewed = 1 AND deleted = 0`, one passage per distinct blob, ranked
+    /// by the same window ranker — which still runs the
+    /// [`passages::window_terms`] hard-token check and fails closed on
+    /// unreviewed/deleted rows (they are not even in the FTS index). Over-limit
+    /// queries fail closed to an empty result.
+    pub(super) fn search_passages_bm25_relaxed(
+        &self,
+        account_id: &str,
+        query: &str,
+        limit: usize,
+    ) -> Result<Vec<SearchPassage>> {
+        let limit = if limit == 0 {
+            passages::MAX_RESULTS
+        } else {
+            limit
+        };
+        let Some(qseq) = passages::tokenize(query, passages::QUERY_CAP, passages::MAX_TERMS) else {
+            return Ok(Vec::new());
+        };
+        if qseq.is_empty() {
+            return Ok(Vec::new());
+        }
+        let Some(expr) = fts_match_expr_relaxed(&qseq) else {
+            return Ok(Vec::new());
+        };
+        self.search_passages_expr(account_id, query, limit, &expr)
+    }
+
+    /// Shared FTS5 candidate scan + window ranking behind both
+    /// [`NativeStore::search_passages`] (strict AND) and
+    /// [`NativeStore::search_passages_bm25_relaxed`] (relaxed OR for soft
+    /// tokens). `expr` is the pre-built FTS5 MATCH expression.
+    fn search_passages_expr(
+        &self,
+        account_id: &str,
+        query: &str,
+        limit: usize,
+        expr: &str,
+    ) -> Result<Vec<SearchPassage>> {
         let cand_limit = limit.saturating_mul(8).clamp(32, 256) as i64;
         let mut stmt = self.conn.prepare(
             "SELECT o.occurrence_id, o.account_id, o.blob_hash, b.body,
