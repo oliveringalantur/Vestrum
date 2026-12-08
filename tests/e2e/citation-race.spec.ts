@@ -92,7 +92,7 @@ const settle = (page: Page) =>
 
 test.beforeEach(async ({ page }) => {
   await installResolveDelay(page);
-  await page.goto("/");
+  await page.goto("/?fixture=sample");
   await waitLanding(page);
   await nav(page, "Intelligence");
   await expect(

@@ -69,6 +69,8 @@ export type Meta = {
 };
 export type Overview = {
   sampleCount: number;
+  /** Which vault is actually loaded on boot/last vault action. */
+  vaultKind: "clinton" | "sample" | "session";
   sources: Meta[];
   files: FileRecord[];
   version: 1;
@@ -125,7 +127,7 @@ export type SplashExcerpt = {
   text: string;
   locator: Locator;
 };
-// Prepared request built by Rust: filtered question, bounded eligible
+// Prepared request built by Rust: validated question, bounded eligible
 // excerpts, exact prompt, sampling params and the desk epoch (staleness).
 export type SplashPrepared = {
   version: 1;
@@ -179,7 +181,9 @@ export type EngineStatus = {
   detail?: string;
 };
 export type Commands = {
-  boot: [[], Overview];
+  /** boot(mode): "clinton" (default) loads the bundled Clinton archive;
+   *  "sample" loads the synthetic fixture pack (?fixture=sample). */
+  boot: [[mode?: string], Overview];
   overview: [[], Overview];
   query: [[string, string, string], Answer];
   read: [[string], Original];

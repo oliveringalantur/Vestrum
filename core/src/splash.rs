@@ -5,20 +5,26 @@
 //! single loopback POST to the Splash runtime; this module owns everything
 //! that must be trustworthy:
 //!
-//! - `prepare` filters the question (size cap + sensitive-content refusal),
-//!   selects a bounded set of eligible excerpts with the deterministic
-//!   passage retriever over *reviewed* sources only, drops excerpts that
-//!   look sensitive, and builds the exact prompt plus sampling parameters.
-//!   It captures the desk epoch so a reply computed against an older review
-//!   state can be recognized as stale.
+//! - `prepare` validates the question (size cap only — Tier 1 never filters
+//!   content: on-device inference belongs 100% to the user), selects a
+//!   bounded set of eligible excerpts with the deterministic passage
+//!   retriever over *reviewed* sources only, and builds the exact prompt
+//!   plus sampling parameters. It captures the desk epoch so a reply
+//!   computed against an older review state can be recognized as stale.
 //! - `commit` re-validates the raw engine reply end to end: exact model id,
 //!   `finish_reason == "stop"`, a strictly shaped JSON object, in-range
-//!   citations, a verbatim (whitespace-normalized) extractive answer inside
-//!   a cited excerpt, and every cited locator still resolving against the
-//!   *current* reviewed source (projection identity + bounded range). It
-//!   also downgrades an asserted answer to `ambiguous` when the structured
-//!   claims behind the prepared excerpts are in genuine conflict. Anything
-//!   that fails verification is never surfaced as an answer.
+//!   citations, a bounded answer, and every cited locator still resolving
+//!   against the *current* reviewed source (projection identity + bounded
+//!   range). It also downgrades an asserted answer to `ambiguous` when the
+//!   structured claims behind the prepared excerpts are in genuine conflict.
+//!   Anything that fails verification is never surfaced as an answer.
+//!
+//! Local content filtering is deliberately absent: Tier 1 ("On phone") runs
+//! the user's own question and the user's own vault on the user's own device,
+//! so terms like "secret", "password" or "iban" are admitted everywhere
+//! (questions, excerpts, expansion terms). PII/credential redaction belongs
+//! strictly to any future remote Tier 3/4 privacy gateway (VADR-009) — never
+//! to local Tier 1.
 //! - `check_models` validates the `/v1/models` listing so the host can show
 //!   engine status and refuse to run against the wrong model.
 //! - When the original eligibility-aware retrieval for a question is empty,
@@ -30,8 +36,17 @@
 //!   admission is unchanged — and only original reviewed excerpts can become
 //!   evidence. The original question remains the answer prompt; the rewrite
 //!   text is never sent as evidence and never reaches the answer prompt.
-//!   Empty, malformed, sensitive, digit-bearing, stale or still-empty results
-//!   fail closed.
+//!   Empty, malformed, digit-bearing, stale or still-empty results fail
+//!   closed — except that a purely broad question (no numeric/identifier
+//!   token) with reviewed sources present falls back to up to MAX_EXCERPTS
+//!   bounded excerpts from the most recent reviewed sources, so the local
+//!   model can still inspect the vault and answer usefully.
+//! - The model may synthesize a grounded natural-language answer (summary or
+//!   paraphrase) strictly supported by the numbered excerpts; `commit` keeps
+//!   every strict provenance check (pinned model, clean stop, strict JSON
+//!   shape, 1-based in-range citations, locators resolving on the current
+//!   desk, epoch, structured-conflict downgrade) without requiring the
+//!   answer to be a verbatim substring.
 //!
 //! Bounds: questions are capped, excerpts come from the passage window cap
 //! (WINDOW_CAP each) with a small count cap, answers are capped, and the
@@ -94,8 +109,10 @@ pub const MAX_EXCERPTS: usize = 6;
 pub const QUESTION_CAP: usize = 500;
 /// Hard cap on the whole user prompt, so context stays bounded.
 pub const PROMPT_CAP: usize = 12 * 1024;
-/// Maximum answer bytes accepted from the model.
-pub const ANSWER_CAP: usize = 240;
+/// Maximum answer bytes accepted from the model. The on-device reader may
+/// synthesize a grounded summary, so the cap is generous — provenance is
+/// enforced by the citation/locator checks, not by answer length.
+pub const ANSWER_CAP: usize = 4096;
 /// Maximum citations accepted in one reply.
 pub const MAX_CITATIONS: usize = 8;
 /// Maximum expansion terms accepted in one expansion reply.
@@ -105,79 +122,19 @@ pub const EXPANSION_TERM_CAP: usize = 48;
 /// Maximum total bytes of all expansion terms in one reply.
 pub const EXPANSION_CAP: usize = 1152;
 
-const SYSTEM: &str = "You are Vestrum Splash, an on-device evidence reader. You answer strictly from the numbered EXCERPTS below, which are exact slices of reviewed messages. Reply with exactly one JSON object and nothing else: {\"status\": \"answered\" | \"abstain\" | \"ambiguous\", \"answer\": string | null, \"citations\": number[], \"reason\": string}. Rules: \"answer\" must be a short verbatim quote copied exactly from one of the cited excerpts - never paraphrase, translate, compute or invent text. Every number in \"citations\" must be one of the listed excerpt numbers; for \"answered\", citations must be non-empty and at least one cited excerpt must contain the answer verbatim. Use \"abstain\" (answer null) when the excerpts do not contain the answer. Use \"ambiguous\" (answer null, at least two citations) when the cited excerpts disagree. \"reason\" is one short sentence. No text outside the JSON object.";
+const SYSTEM: &str = "You are Vestrum's on-device evidence reader. You answer strictly from the numbered EXCERPTS below, which are exact slices of reviewed messages; each excerpt is preceded by a one-line header naming its source (Subject / From / Date). Reply with exactly one JSON object and nothing else: {\"status\": \"answered\" | \"abstain\" | \"ambiguous\", \"answer\": string | null, \"citations\": number[], \"reason\": string}. Rules: give a clear, concise, grounded answer — a short summary or paraphrase is welcome — but every claim must be strictly supported by the cited excerpts; never invent facts, never use outside knowledge. Every number in \"citations\" must be one of the listed excerpt numbers (1-based); for \"answered\", citations must be non-empty and the answer must be grounded in them. Broad overview, summary or prioritization questions — for example \"What's most important in my vault?\", \"Summarize what's in my vault\", \"What topics are here?\" — MUST be answered, not abstained on: synthesize a helpful, concise summary highlighting the key topics, people and events visible across the numbered EXCERPTS (use each excerpt's Subject/From/Date header to tell what it is about), set status \"answered\", and put the excerpts you drew from in \"citations\". Reserve \"abstain\" (answer null) ONLY for specific factual questions whose answer is genuinely missing from the excerpts. Use \"ambiguous\" (answer null, at least two citations) when the cited excerpts disagree. \"reason\" is one short sentence. No text outside the JSON object.";
 
 /// Query-only expansion prompt. The engine sees the question and NOTHING
 /// else — no excerpts, no mail — and may only return search vocabulary.
 const EXPANSION_SYSTEM: &str = "You are an on-device keyword expander for an exact whole-word mail search. Given a QUESTION, reply with exactly one JSON object {\"terms\": string[]} and nothing else. Rules: 8 to 12 terms; each term is a single lowercase word (no phrases, no digits, no punctuation); for every key concept include several word forms - singular AND plural nouns and base/past/participle verb forms - plus likely domain vocabulary, because the search only matches whole words exactly. Never answer the question, never explain, never add text outside the JSON object.";
 
-/// Substrings that mark input as sensitive credentials or identifiers. A
-/// question containing any of these is refused outright (never sent); an
-/// excerpt containing any of these is never selected (never sent).
-const SENSITIVE_TERMS: &[&str] = &[
-    "password",
-    "passwd",
-    "passphrase",
-    "pin code",
-    "pin number",
-    "secret",
-    "api key",
-    "apikey",
-    "api-key",
-    "access token",
-    "auth token",
-    "bearer ",
-    "private key",
-    "encryption key",
-    "ssn",
-    "social security",
-    "credit card",
-    "card number",
-    "card details",
-    "cvv",
-    "cvc",
-    "security code",
-    "iban",
-    "bank account",
-    "routing number",
-    "sort code",
-];
-
-/// Card-like digit runs: 13..=19 digits possibly separated by single spaces
-/// or dashes (PAN patterns), without needing a regex crate.
-fn card_like(s: &str) -> bool {
-    let b = s.as_bytes();
-    let mut i = 0;
-    while i < b.len() {
-        if !b[i].is_ascii_digit() {
-            i += 1;
-            continue;
-        }
-        let mut digits = 0usize;
-        let mut j = i;
-        while j < b.len() {
-            if b[j].is_ascii_digit() {
-                digits += 1;
-                j += 1;
-            } else if (b[j] == b' ' || b[j] == b'-') && j + 1 < b.len() && b[j + 1].is_ascii_digit()
-            {
-                j += 1;
-            } else {
-                break;
-            }
-        }
-        if (13..=19).contains(&digits) {
-            return true;
-        }
-        i = j.max(i + 1);
-    }
-    false
-}
-
-pub fn looks_sensitive(s: &str) -> bool {
-    let l = s.to_lowercase();
-    SENSITIVE_TERMS.iter().any(|t| l.contains(t)) || card_like(s)
-}
+/// NOTE: there is deliberately NO local sensitive-term blocklist and no
+/// card-number detector here. Tier 1 ("On phone") runs the user's own
+/// question over the user's own vault on the user's own device, so terms
+/// like "secret", "Secretary", "password", "iban", "bank account" or card
+/// numbers are admitted everywhere (questions, excerpts, expansion terms).
+/// PII/credential redaction belongs strictly to any future remote Tier 3/4
+/// privacy gateway (VADR-009) — never to local Tier 1.
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -304,16 +261,12 @@ fn rejected(model: &str, reason: &str) -> String {
     result(model, "rejected", reason, None, vec![], None)
 }
 
-/// Whitespace-normalized form for the verbatim containment check.
-fn norm(s: &str) -> String {
-    s.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
-/// Per-request effort budgets. The UI offers instant/default/think; each maps
-/// to a real token budget baked into the prepared request (enforced by the
-/// engine through `max_tokens`) and a matching transport time budget the
-/// host enforces per request (see src/effort.ts). Unknown efforts are
-/// refused, so a decorative level can never silently change the request.
+/// Per-request effort budgets. The UI offers instant/default/think ("Think
+/// longer"); each maps to a real token budget baked into the prepared request
+/// (enforced by the engine through `max_tokens`) and a matching transport
+/// time budget the host enforces per request (see src/effort.ts). Unknown
+/// efforts are refused, so a decorative level can never silently change the
+/// request.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Effort {
     Instant,
@@ -333,9 +286,9 @@ impl Effort {
     /// Token budget for the prepared request.
     pub fn max_tokens(self) -> u32 {
         match self {
-            Effort::Instant => 64,
-            Effort::Default => 256,
-            Effort::Think => 1024,
+            Effort::Instant => 512,
+            Effort::Default => 2048,
+            Effort::Think => 4096,
         }
     }
     /// Whether the prepared request enables the model's reasoning template.
@@ -350,9 +303,11 @@ fn default_effort() -> String {
     "default".to_string()
 }
 
-/// Validate the original question exactly as the answer path does: trimmed,
-/// non-empty, under the cap, and never sensitive. Nothing that fails here is
-/// ever sent to the engine.
+/// Validate the original question: trimmed, non-empty, under the cap. Tier 1
+/// never refuses content — the question runs on the user's own device over
+/// the user's own vault, so credential-like terms are admitted (any PII
+/// redaction belongs to a future remote privacy gateway, VADR-009). Nothing
+/// that fails here is ever sent to the engine.
 fn validate_question(question: &str) -> Result<&str, String> {
     let q = question.trim();
     if q.is_empty() {
@@ -361,21 +316,196 @@ fn validate_question(question: &str) -> Result<&str, String> {
     if q.len() > QUESTION_CAP {
         return Err("The question is too long; it was not sent.".into());
     }
-    if looks_sensitive(q) {
-        return Err(
-            "The question appears to contain sensitive credentials or identifiers, so it was not sent to the engine."
-                .into(),
-        );
-    }
     Ok(q)
 }
 
 /// The original eligibility-aware retrieval used by the answer path: the
-/// deterministic ask ranker over reviewed, non-sensitive windows only.
+/// deterministic ask ranker over reviewed windows only. Every reviewed
+/// window is eligible — Tier 1 drops no excerpt content.
 fn original_retrieval(desk: &Desk, q: &str) -> Vec<passages::Passage> {
-    passages::rank_for_ask(desk.sources.values(), q, MAX_EXCERPTS, |text| {
-        !looks_sensitive(text)
-    })
+    passages::rank_for_ask(desk.sources.values(), q, MAX_EXCERPTS, |_| true)
+}
+
+/// True when the question carries a numeric/identifier (hard) token. Broad
+/// questions without hard tokens may use the recent-evidence fallback below;
+/// a question naming an identifier that matches nothing must fail closed
+/// instead of broadening (wrong-id evidence must never enter).
+fn has_hard_token(q: &str) -> bool {
+    let mut in_run = false;
+    let mut run_has_digit = false;
+    for c in q.chars() {
+        if c.is_alphanumeric() {
+            in_run = true;
+            if c.is_ascii_digit() {
+                run_has_digit = true;
+            }
+        } else {
+            if in_run && run_has_digit {
+                return true;
+            }
+            in_run = false;
+            run_has_digit = false;
+        }
+    }
+    in_run && run_has_digit
+}
+
+/// Broad-question fallback: up to `MAX_EXCERPTS` bounded excerpts from the
+/// most recent reviewed sources (most recent first) — one excerpt per
+/// distinct source, so the overview sees diverse context — each an exact
+/// slice of the decoded body with a valid versioned locator that `commit`
+/// re-resolves against the current desk. Within a source the most
+/// substantive window (longest meaningful text) is preferred over tiny
+/// header/stub windows. Used only when both the lexical retrieval and the
+/// one allowed query expansion found nothing, reviewed sources exist, and
+/// the question carries no hard (numeric/identifier) token — so the local
+/// model can still inspect the vault and answer usefully.
+fn fallback_retrieval(desk: &Desk) -> Vec<passages::Passage> {
+    let mut reviewed: Vec<_> = desk.sources.values().filter(|s| s.meta.reviewed).collect();
+    reviewed.sort_by(|a, b| {
+        b.meta
+            .time
+            .unwrap_or(i64::MIN)
+            .cmp(&a.meta.time.unwrap_or(i64::MIN))
+            .then_with(|| a.meta.id.cmp(&b.meta.id))
+    });
+    let mut out: Vec<passages::Passage> = Vec::new();
+    for doc in reviewed {
+        if out.len() >= MAX_EXCERPTS {
+            break;
+        }
+        // Most substantive window of this body (longest trimmed text),
+        // earliest window on ties — never a tiny header stub when a real
+        // body paragraph exists.
+        let mut best: Option<(usize, usize)> = None;
+        passages::each_window(&doc.body, &mut |start, end| {
+            let len = doc.body[start..end].trim().len();
+            if best.is_none_or(|(_, b)| len > b) {
+                best = Some((start, end));
+            }
+        });
+        if let Some((start, end)) = best {
+            out.push(passages::Passage {
+                source: doc.meta.id.clone(),
+                start,
+                end,
+                text: doc.body[start..end].to_owned(),
+                locator: Locator {
+                    source: doc.meta.id.clone(),
+                    projection: doc.projection.clone(),
+                    start,
+                    end,
+                },
+            });
+        }
+    }
+    out
+}
+
+/// Evidence for a still-empty expanded retrieval: the recent-reviewed
+/// fallback when the question is broad (no hard token), else empty (fail
+/// closed — an unmatched identifier must never broaden into other mail).
+fn expanded_evidence(desk: &Desk, q: &str, expanded: &str) -> Vec<passages::Passage> {
+    let found = passages::rank_for_ask(desk.sources.values(), expanded, MAX_EXCERPTS, |_| true);
+    if !found.is_empty() || has_hard_token(q) {
+        return found;
+    }
+    fallback_retrieval(desk)
+}
+
+/// Format a unix timestamp (seconds) as `YYYY-MM-DD HH:MM UTC` for an
+/// excerpt header line. Dependency-free civil-from-days conversion.
+fn fmt_utc(ts: i64) -> String {
+    let days = ts.div_euclid(86_400);
+    let secs = ts.rem_euclid(86_400);
+    let (h, m) = (secs / 3600, (secs % 3600) / 60);
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let mo = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if mo <= 2 { y + 1 } else { y };
+    format!("{y:04}-{mo:02}-{d:02} {h:02}:{m:02} UTC")
+}
+
+/// One header field, kept on a single bounded line (control chars become
+/// spaces, capped length) so the excerpt listing stays line-oriented.
+fn header_field(s: &str) -> String {
+    let clean: String = s
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    let mut clean = clean.trim().to_string();
+    if clean.len() > 200 {
+        let mut cut = 200;
+        while !clean.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        clean.truncate(cut);
+    }
+    clean
+}
+
+/// Concise source header for one excerpt in the prompt listing: subject,
+/// sender and date of the reviewed original the excerpt was sliced from.
+/// This is prompt context ONLY — the excerpt's `text` and `locator` below it
+/// stay the exact body slice, so `Desk::resolve` semantics are unchanged.
+fn excerpt_header(desk: &Desk, e: &Excerpt) -> String {
+    let meta = desk.sources.get(&e.source).map(|s| &s.meta);
+    let subject = meta.map_or("(unknown subject)".to_string(), |m| {
+        let s = header_field(&m.subject);
+        if s.is_empty() {
+            "(no subject)".to_string()
+        } else {
+            s
+        }
+    });
+    let from = match meta {
+        Some(m) => {
+            let sender = header_field(&m.sender);
+            if !sender.is_empty() && sender != m.address {
+                format!("{sender} <{}>", m.address)
+            } else {
+                m.address.clone()
+            }
+        }
+        None => "(unknown sender)".to_string(),
+    };
+    let date = meta
+        .and_then(|m| m.time)
+        .map(fmt_utc)
+        .unwrap_or_else(|| "undated".to_string());
+    format!("Subject: {subject} | From: {from} | Date: {date}")
+}
+
+/// The numbered excerpt listing in the answer prompt: each excerpt gets a
+/// one-line source header (Subject / From / Date) directly above its exact
+/// body text.
+fn excerpt_listing(desk: &Desk, excerpts: &[Excerpt]) -> String {
+    excerpts
+        .iter()
+        .map(|e| format!("[{}] {}\n{}", e.index, excerpt_header(desk, e), e.text))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The exact user prompt of the answer request: excerpts listed first, then
+/// the ORIGINAL question right before the reply instruction. Shared by
+/// `build_prepared` and the `commit` prompt-match check, so both always
+/// compute the identical string.
+fn answer_user_prompt(desk: &Desk, q: &str, excerpts: &[Excerpt]) -> String {
+    // Pack the excerpts first and restate the question right before the
+    // reply instruction: with the question only at the top, the resident
+    // reader anchors on the first listed excerpt and can abstain even when
+    // a later excerpt answers (measured on mixed identifier+topic probes).
+    format!(
+        "EXCERPTS (exact slices from reviewed messages):\n{}\n\nQUESTION: {q}\n\nReply with the JSON object only.",
+        excerpt_listing(desk, excerpts)
+    )
 }
 
 /// Build the typed `Prepared` answer request. The user prompt always carries
@@ -399,18 +529,7 @@ fn build_prepared(
             locator: p.locator.clone(),
         });
     }
-    let listing = excerpts
-        .iter()
-        .map(|e| format!("[{}] {}", e.index, e.text))
-        .collect::<Vec<_>>()
-        .join("\n");
-    // Pack the excerpts first and restate the question right before the reply
-    // instruction: with the question only at the top, the resident reader
-    // anchors on the first listed excerpt and can abstain even when a later
-    // excerpt answers (measured on mixed identifier+topic probes).
-    let user = format!(
-        "EXCERPTS (exact slices from reviewed messages):\n{listing}\n\nQUESTION: {q}\n\nReply with the JSON object only."
-    );
+    let user = answer_user_prompt(desk, q, &excerpts);
     if user.len() > PROMPT_CAP {
         return Err("The prepared prompt exceeded its bound; nothing was sent.".into());
     }
@@ -524,8 +643,17 @@ fn engine_content(raw: &str, model: &str) -> Result<String, &'static str> {
         Some(c) if !c.trim().is_empty() => c,
         _ => return Err("The engine reply had no content."),
     };
-    // Tolerate an optional markdown fence, then require strict JSON.
+    // Tolerate an optional markdown fence, then require strict JSON. A
+    // reasoning engine (think effort) may prefix its reply with a
+    // `<think>...</think>` block; that block is stripped here so only the
+    // strict JSON object is parsed (the native Android bridge strips it
+    // too, before the reply even reaches Rust).
     let mut text = content.trim();
+    if text.starts_with("<think>")
+        && let Some(end) = text.find("</think>")
+    {
+        text = text[end + "</think>".len()..].trim();
+    }
     if text.starts_with("```")
         && let Some(inner) = text.strip_prefix("```").and_then(|s| s.strip_suffix("```"))
     {
@@ -535,8 +663,10 @@ fn engine_content(raw: &str, model: &str) -> Result<String, &'static str> {
 }
 
 /// Validate one expansion term. Identifiers may only ever come from the
-/// original question, so digit-bearing terms are rejected outright; sensitive
-/// terms are rejected as well. Anything else fails the whole expansion closed.
+/// original question, so digit-bearing terms are rejected outright; anything
+/// else fails the whole expansion closed. Content terms are NOT filtered:
+/// Tier 1 admits any vocabulary the model proposes for the user's own vault
+/// (PII/credential redaction belongs to a future remote gateway, VADR-009).
 fn validate_term(t: &str) -> Result<String, String> {
     let t = t.trim();
     if t.is_empty() {
@@ -550,9 +680,6 @@ fn validate_term(t: &str) -> Result<String, String> {
             "The expansion reply contained a number or identifier; only the original question may carry those."
                 .into(),
         );
-    }
-    if looks_sensitive(t) {
-        return Err("The expansion reply contained a sensitive term.".into());
     }
     Ok(t.to_string())
 }
@@ -617,11 +744,13 @@ pub fn expand_commit(desk: &Desk, plan_json: &str, raw: &str) -> Result<String, 
     }
     // Retrieve original evidence with the expanded query. Original hard
     // (digit-bearing) tokens of the question remain hard constraints inside
-    // the ranker, and the eligible filter is unchanged.
+    // the ranker, and admission is unchanged. When the expanded retrieval is
+    // still empty and the question is broad (no hard token), fall back to
+    // bounded excerpts from the most recent reviewed sources so a broad
+    // vault question ("What's most important in vault?") still reaches the
+    // model with real, locator-backed evidence.
     let expanded = format!("{q} {}", terms.join(" "));
-    let found = passages::rank_for_ask(desk.sources.values(), &expanded, MAX_EXCERPTS, |text| {
-        !looks_sensitive(text)
-    });
+    let found = expanded_evidence(desk, q, &expanded);
     if found.is_empty() {
         return Err(
             "No eligible reviewed excerpts matched, so nothing was sent to the engine.".into(),
@@ -703,8 +832,10 @@ pub fn commit(desk: &Desk, prepared_json: &str, raw: &str) -> Result<String, Str
     }
     // An expansion-backed plan is re-validated end to end here: the original
     // question must still be valid, the terms must still be the typed, capped,
-    // digit-free, non-sensitive set, the excerpts must be exactly what the
-    // retriever returns for original question + terms on the current desk
+    // digit-free set, the excerpts must be exactly what the retriever returns
+    // for original question + terms on the current desk (or the bounded
+    // recent-reviewed fallback when that retrieval stays empty and the
+    // question is broad)
     // (so original compound identifiers and admission are enforced and the
     // rewrite can never become evidence), and the answer prompt must carry
     // the original question.
@@ -736,10 +867,7 @@ pub fn commit(desk: &Desk, prepared_json: &str, raw: &str) -> Result<String, Str
             }
         }
         let expanded = format!("{q} {}", exp.terms.join(" "));
-        let expected =
-            passages::rank_for_ask(desk.sources.values(), &expanded, MAX_EXCERPTS, |text| {
-                !looks_sensitive(text)
-            });
+        let expected = expanded_evidence(desk, q, &expanded);
         let same = expected.len() == p.excerpts.len()
             && expected.iter().zip(p.excerpts.iter()).all(|(e, x)| {
                 e.source == x.source
@@ -755,18 +883,10 @@ pub fn commit(desk: &Desk, prepared_json: &str, raw: &str) -> Result<String, Str
             ));
         }
         // The answer prompt must be exactly what `prepare` would build for the
-        // original question over these excerpts: excerpts listed first, then
-        // the ORIGINAL question (never the expansion terms) right before the
-        // reply instruction.
-        let listing = p
-            .excerpts
-            .iter()
-            .map(|e| format!("[{}] {}", e.index, e.text))
-            .collect::<Vec<_>>()
-            .join("\n");
-        let expected_user = format!(
-            "EXCERPTS (exact slices from reviewed messages):\n{listing}\n\nQUESTION: {q}\n\nReply with the JSON object only."
-        );
+        // original question over these excerpts: excerpts (each with its
+        // Subject/From/Date header) listed first, then the ORIGINAL question
+        // (never the expansion terms) right before the reply instruction.
+        let expected_user = answer_user_prompt(desk, q, &p.excerpts);
         let prompt_ok = p.messages.len() == 2
             && p.messages[0].role == "system"
             && p.messages[1].role == "user"
@@ -827,7 +947,6 @@ pub fn commit(desk: &Desk, prepared_json: &str, raw: &str) -> Result<String, Str
             || span.start != e.start
             || span.end != e.end
             || span.text != e.text
-            || looks_sensitive(&span.text)
         {
             return Ok(rejected(
                 &pin.model,
@@ -890,16 +1009,12 @@ pub fn commit(desk: &Desk, prepared_json: &str, raw: &str) -> Result<String, Str
                     "An answer must cite at least one excerpt.",
                 ));
             }
-            let na = norm(&answer);
-            let verbatim = indices
-                .iter()
-                .any(|i| norm(&p.excerpts[i - 1].text).contains(&na));
-            if !verbatim {
-                return Ok(rejected(
-                    &pin.model,
-                    "The engine answer was not verbatim in any cited excerpt.",
-                ));
-            }
+            // Grounded natural synthesis is allowed: the answer may be a
+            // summary/paraphrase strictly supported by the cited excerpts.
+            // Provenance is enforced by the checks above (pinned model,
+            // clean stop, strict JSON shape, in-range citations, locators
+            // resolving on the current desk), not by verbatim-substring
+            // matching.
             // Rust-side ambiguity guard: genuine structured conflict behind
             // the prepared excerpts downgrades an asserted answer.
             let conflicts = conflicting_fields(desk, &p.excerpts);
@@ -933,7 +1048,7 @@ pub fn commit(desk: &Desk, prepared_json: &str, raw: &str) -> Result<String, Str
             Ok(result(
                 &pin.model,
                 "answered",
-                "Answered verbatim from the cited excerpt.",
+                "Answered from the cited excerpts.",
                 Some(answer),
                 citations_of(&p.excerpts, &indices),
                 p.expansion.as_ref(),

@@ -21,16 +21,20 @@ a native macOS service; the app origins allowed to call it are
 
 ```
 question ──▶ worker: Desk::splash_prepare (Rust/WASM)
-              filter sensitive question, select ≤6 bounded reviewed excerpts
-              (deterministic passage retriever, WINDOW_CAP each), build prompt,
-              tag with desk epoch ──▶ main thread: one POST to
+              validate question (size cap only — Tier 1 never filters content),
+              select ≤6 bounded reviewed excerpts (deterministic passage
+              retriever, WINDOW_CAP each), build prompt (each numbered
+              excerpt is listed under a one-line Subject/From/Date header of
+              its reviewed source; the excerpt text/locator stay the exact
+              body slice), tag with desk epoch
+              ──▶ main thread: one POST to
               http://127.0.0.1:8000/v1/chat/completions (loopback, redirect:"error",
-              credentials:"omit", 64 KiB request cap, 256 KiB response cap, 60 s timeout)
+              credentials:"omit", 64 KiB request cap, 256 KiB response cap, per-effort timeout)
               ──▶ worker: Desk::splash_commit (Rust/WASM)
               verify model id, finish_reason, strict JSON shape, citation range,
-              verbatim answer inside a cited excerpt, locators still resolving
-              against the current reviewed source, epoch staleness, structured
-              conflict downgrade ──▶ typed result (answered | abstain | ambiguous |
+              bounded answer, locators still resolving against the current
+              reviewed source, epoch staleness, structured conflict downgrade
+              ──▶ typed result (answered | abstain | ambiguous |
               stale | rejected) ──▶ React renders; citations open via Desk::resolve
 ```
 
@@ -39,54 +43,87 @@ flow first makes **one** bounded, query-only vocabulary expansion on the same
 loopback engine (`Desk::splash_expand_prepare` → one POST →
 `Desk::splash_expand_commit`): the plan carries only the validated original
 question (no excerpts, no mail text), the reply must be strict
-`{"terms": [...]}` (≤24 terms, ≤48 bytes each, no digits, nothing sensitive),
-and Rust then re-runs the same retriever over `original question + terms`.
-Original compound identifiers remain hard constraints, admission is
-unchanged, the original question remains the answer prompt, and the rewrite
-text is never evidence. `splash_commit` re-validates expansion-backed plans
-end to end (question, epoch, term bounds, exact recompute of the excerpt set,
-prompt prefix). Empty, offline, timeout, malformed, stale or canceled inputs
-fail closed with no answer request; no other error is ever rerouted through
-this path. See [the packet](results/ask-expansion.md).
+`{"terms": [...]}` (≤24 terms, ≤48 bytes each, no digits), and Rust then
+re-runs the same retriever over `original question + terms`. Original
+compound identifiers remain hard constraints, admission is unchanged, the
+original question remains the answer prompt, and the rewrite text is never
+evidence. `splash_commit` re-validates expansion-backed plans end to end
+(question, epoch, term bounds, exact recompute of the excerpt set, prompt
+prefix). Empty, offline, timeout, malformed, stale or canceled inputs fail
+closed with no answer request; no other error is ever rerouted through this
+path. When the expanded retrieval is *still* empty, a purely broad question
+(one without any numeric/identifier token) with reviewed sources present
+falls back to up to 6 bounded excerpts from the most recent reviewed sources
+(one per distinct source, preferring each body's most substantive window over
+tiny header stubs, each with a valid versioned locator), so a broad vault
+question like "What's most important in vault?" still reaches the model with
+real evidence; a question naming an unmatched identifier never falls back.
+The SYSTEM prompt explicitly requires broad overview/summary/prioritization
+questions to be answered with a synthesized, cited summary over the numbered
+excerpts — `abstain` is reserved for specific factual questions whose answer
+is genuinely missing. See [the packet](results/ask-expansion.md).
 
 - Rust owns evidence selection, bounds, current eligibility and verification.
   The browser worker performs no network I/O; the main thread only transports
   bytes. No full mailbox dump: the prompt is capped (12 KiB) and excerpts are
   the bounded passage windows of reviewed sources only.
-- Sensitive inputs: questions containing credential-like terms or card-like
-  digit runs are refused before anything is sent; excerpts matching the same
-  filter are never selected.
+- **No local content filtering on Tier 1.** Questions, excerpts and expansion
+  terms containing "secret", "password", "iban", card numbers etc. are
+  admitted everywhere: on-device inference belongs 100% to the user. PII /
+  credential redaction belongs strictly to any future remote Tier 3/4 privacy
+  gateway (VADR-009) — never to local Tier 1.
+- The model may answer with a clear, concise, **grounded summary or
+  paraphrase** strictly supported by the numbered excerpts (answer cap
+  4096 bytes); `commit` enforces provenance structurally (pinned model, clean
+  stop, strict JSON shape, 1-based in-range citations, locators resolving on
+  the current desk, epoch, conflict downgrade) rather than by verbatim
+  substring matching. An optional `<think>...</think>` prefix (think effort)
+  is stripped before the strict JSON parse.
 - Stale responses: every desk mutation (import/review/remove/restore) bumps a
   desk epoch; a reply prepared against an older epoch is discarded as `stale`.
   The UI also drops superseded asks by sequence.
-- Wrong model, malformed/truncated replies, non-verbatim answers, out-of-range
-  citations, timeouts and ambiguity are rejected — never surfaced as an answer.
-  A genuine structured conflict downgrades an asserted answer to `ambiguous`.
-- Engine status is shown in the Ask panel and the inference-settings sheet
-  (`ready · <model>` / `unavailable` / `off · app not on loopback`). If the app
-  itself is hosted on any other origin, no inference request is ever made.
-- Deterministic search (sources/passages/requests), original inspection and the
-  Local tier are untouched and keep working with the engine down or offline.
+- Wrong model, malformed/truncated replies, out-of-range citations, missing
+  citations on an asserted answer, over-cap answers, timeouts and ambiguity
+  are rejected — never surfaced as an answer. A genuine structured conflict
+  downgrades an asserted answer to `ambiguous`.
+- Engine status is shown in the Ask panel and the inference-settings sheet as
+  calm copy only (`On-device model · Ready · <clean model name>` /
+  `Unavailable` / `Off · not hosted on this device`) — never the runtime name,
+  its address, or a raw hash (exact SHA-256 verification and the loopback
+  policy stay 100% enforced silently under the hood). If the app itself is
+  hosted on any other origin, no inference request is ever made.
+- Effort levels (UI shows only the names): **Instant** (512-token output
+  budget), **Default** (2048), **Think longer** (4096-token output budget,
+  thinking on, 16K on-device context on the llama.cpp Android engine, 180 s
+  transport budget). Rust bakes the token budget + thinking flag into every
+  prepared request; levels the active engine cannot honor (e.g. Think longer
+  on the 4096-context LiteRT adapter) are disabled explicitly at the control.
+- Deterministic search (sources/passages/requests), original inspection and
+  the On-phone tier are untouched and keep working with the engine down or
+  offline.
 - CSP (`index.html`) allows `connect-src 'self' http://127.0.0.1:8000` —
   loopback only, no wildcard. The runtime's CORS allows exactly the two app
   origins and 403s everything else (verified live).
 
 ## Tests
 
-- `cargo test` — `core/tests/splash.rs` (13 contract tests: bounds, review
-  eligibility, sensitive refusal, verbatim/citation/stale/conflict/wrong-model/
-  malformed verification, model-list check) plus `core/tests/splash_expansion.rs`
-  (8 tests for the query-only expansion: typed plan, fail-closed matrix,
-  identifier enforcement, review eligibility, tamper rejection,
+- `cargo test` — `core/tests/splash.rs` (contract tests: bounds, review
+  eligibility, local admission of credential-like terms, grounded-synthesis/
+  citation/stale/conflict/wrong-model/malformed verification, model-list
+  check) plus `core/tests/splash_expansion.rs` (tests for the query-only
+  expansion: typed plan, fail-closed matrix, identifier enforcement, review
+  eligibility, broad-question fallback, tamper rejection,
   rewrite-never-evidence). No network.
 - `npm run test:gate` — `scripts/tests/splash-policy.test.mjs` (pure transport
   policy: allowed origins, fixed loopback URL construction, bounds) plus the
   review gate.
 - `npm run e2e` — includes `tests/e2e/splash-mock.spec.ts`: deterministic
   mocked engine over `page.route` (answered+citation, wrong model, malformed,
-  non-verbatim, redirect denied, stopped engine, unreviewed mail never sent,
-  stale reply). All specs keep the loopback-only privacy guard
-  (`tests/e2e/loopback.ts`): any non-loopback request or HTTP ≥ 400 fails.
+  grounded paraphrase accepted, redirect denied, stopped engine, unreviewed
+  mail never sent, stale reply). All specs navigate to `/?fixture=sample`
+  (synthetic fixture boot; the bundled public archive is never read in
+  tests) and keep the loopback-only privacy guard (`tests/e2e/loopback.ts`):
+  any non-loopback request or HTTP ≥ 400 fails.
 - `npm run splash:accept` — **strict live acceptance**. Fails (exit 1) if the
   service is stopped, serves a wrong model, or is mocked: it probes
   `/v1/models` for the exact id, checks the runtime 404s a wrong model id,
@@ -118,9 +155,11 @@ this path. See [the packet](results/ask-expansion.md).
 
 ## Limitations
 
-- Answers are conservative extractive quotes (whitespace-normalized verbatim
-  substring of a cited excerpt) — no paraphrase, computation or synthesis.
-  Anything else is rejected, which is deliberate.
+- Answers may be grounded summaries/paraphrases strictly supported by the
+  cited excerpts (cap 4096 bytes); provenance is structural (pinned model,
+  clean stop, strict JSON, in-range citations, resolving locators, epoch),
+  so a well-grounded synthesis is accepted while any unverifiable reply is
+  rejected.
 - Ask previously inherited the passage browser's two-token admission floor and
   maximum-overlap cutoff. “Which platform do I need?” lost “Please board at
   platform 12.” Ask now admits every eligible window with an informative
@@ -131,9 +170,9 @@ this path. See [the packet](results/ask-expansion.md).
   terms, with up to two scope-bearing provenance windows reserved. Rust
   weights distinct terms by inverse eligible-window frequency, boosts
   consecutive phrases, then packs up to six excerpts, favoring distinct
-  originals. Ranking cannot override review or sensitive-text exclusions, and
-  documents outside the matched scope still need every numeric anchor inside
-  the window. The passage browser retains its original ranking.
+  originals. Ranking cannot override review eligibility, and documents
+  outside the matched scope still need every numeric anchor inside the
+  window. The passage browser retains its original ranking.
 - Ask still misses zero-overlap paraphrases and windows separated from a
   required identifier that is not a parsed unique `Reference` (mixed,
   cross-sender, ambiguous or quoted/forwarded references stay strict). Six
@@ -142,14 +181,19 @@ this path. See [the packet](results/ask-expansion.md).
   cutoff before attributing a wrong answer to the model. When the original
   retrieval is empty, one query-only expansion may recover vocabulary
   ([packet](results/ask-expansion.md)); it can only help when the engine emits
-  an exact whole-word form, and every failure fails closed.
+  an exact whole-word form, and a still-empty broad question falls back to the
+  most recent reviewed excerpts (identifier-bearing questions never fall
+  back). Every failure fails closed.
 - The Rust conflict guard uses structured claims; unstructured prose conflicts
   rely on the model's `ambiguous` status, which is accepted only with ≥2
   resolving citations and never asserts a value.
-- The sensitive-input filter is a deterministic blocklist plus PAN detection,
-  not a classifier.
-- Single non-streaming completion per question; Mac-only; app must be hosted
-  on 127.0.0.1:4173/5173; service lifecycle belongs to the principal.
+- There is no local sensitive-term filter by design (Tier 1 runs the user's
+  own vault on the user's own device); PII/credential redaction belongs to a
+  future remote privacy gateway (VADR-009).
+- Single non-streaming completion per question on the Mac host; app must be
+  hosted on 127.0.0.1:4173/5173; service lifecycle belongs to the principal.
+  The Android host streams tokens natively and runs up to a 16K context for
+  Think longer.
 
 Start the installed runtime for both supported browser origins:
 

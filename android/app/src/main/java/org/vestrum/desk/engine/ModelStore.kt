@@ -8,7 +8,14 @@ import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
 
-data class StagedModel(val name: String, val size: Long, val pinned: Boolean, val active: Boolean)
+data class StagedModel(
+    val name: String,
+    /** Clean product name from the pinned manifest. */
+    val display: String,
+    val size: Long,
+    val pinned: Boolean,
+    val active: Boolean,
+)
 
 /**
  * Staging folder access for the model picker. Zero storage permissions: the
@@ -78,7 +85,7 @@ class ModelStore(private val context: Context) {
                         if (!isModelFile(name)) continue
                         val size = c.getLong(2)
                         val pinned = PinnedManifest.find(name)?.let { it.bytes == size } == true
-                        out[name] = StagedModel(name, size, pinned, name == activeName())
+                        out[name] = StagedModel(name, PinnedManifest.displayName(name), size, pinned, name == activeName())
                     }
                 }
             } catch (t: Throwable) {
@@ -91,7 +98,7 @@ class ModelStore(private val context: Context) {
                 ?.forEach { f ->
                     if (!out.containsKey(f.name)) {
                         val pinned = PinnedManifest.find(f.name)?.let { it.bytes == f.length() } == true
-                        out[f.name] = StagedModel(f.name, f.length(), pinned, f.name == activeName())
+                        out[f.name] = StagedModel(f.name, PinnedManifest.displayName(f.name), f.length(), pinned, f.name == activeName())
                     }
                 }
         } catch (t: Throwable) {
@@ -103,7 +110,7 @@ class ModelStore(private val context: Context) {
                 ?.forEach { f ->
                     if (!out.containsKey(f.name)) {
                         val pinned = PinnedManifest.find(f.name)?.let { it.bytes == f.length() } == true
-                        out[f.name] = StagedModel(f.name, f.length(), pinned, f.name == activeName())
+                        out[f.name] = StagedModel(f.name, PinnedManifest.displayName(f.name), f.length(), pinned, f.name == activeName())
                     }
                 }
         } catch (t: Throwable) {

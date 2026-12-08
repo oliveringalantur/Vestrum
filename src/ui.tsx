@@ -257,9 +257,33 @@ export function RequestsPanel({
   );
 }
 
-// On-device Splash engine panel: engine status plus the verified result of
+// Clean, human-facing model name for any pinned engine id. End users never
+// see raw runtime identifiers: the `litertlm/`/`llamacpp/` prefix, the file
+// name and the `@sha256:<64 hex>` provenance digest are stripped (the exact
+// SHA-256 verification still runs silently under the hood in Rust and the
+// native manifest). Known checkpoints get their product names.
+export function modelDisplayName(model: string): string {
+  if (!model) return "";
+  let name = model;
+  const at = name.indexOf("@sha256:");
+  if (at >= 0) name = name.slice(0, at);
+  const slash = name.lastIndexOf("/");
+  if (slash >= 0) name = name.slice(slash + 1);
+  if (/LFM3-1\.7B-QAD-Q4_0/i.test(name)) return "LFM-3-1.7B-QAT";
+  if (/LFM3-1\.7B_int8_ekv4096/i.test(name)) return "LFM3-1.7B-q8";
+  if (/LFM3-1\.7B_mixed_int4/i.test(name)) return "LFM3-1.7B-int4";
+  if (name.endsWith(".gguf")) name = name.slice(0, -".gguf".length);
+  else if (name.endsWith(".litertlm")) name = name.slice(0, -".litertlm".length);
+  const colon = name.indexOf(":");
+  if (colon >= 0) name = name.slice(0, colon);
+  return name;
+}
+
+// On-device engine panel: engine status plus the verified result of
 // the last question. Citations open through the epoch-guarded resolve path,
-// exactly like every other evidence-bearing action in the app.
+// exactly like every other evidence-bearing action in the app. The status
+// line shows calm copy only — never the runtime name, its address, or any
+// raw hash.
 export function SplashPanel({
   engine,
   splash,
@@ -280,18 +304,21 @@ export function SplashPanel({
 }) {
   const statusText =
     engine?.state === "ready"
-      ? "ready · " + engine.model
+      ? "Ready · " + modelDisplayName(engine.model ?? "")
       : engine?.state === "disabled"
-        ? "off · app is not hosted on loopback, no inference runs"
+        ? "Off · the app is not hosted on this device, so no inference runs"
         : engine
-          ? "unavailable" + (engine.detail ? " · " + engine.detail : "")
-          : "checking…";
+          ? "Unavailable" + (engine.detail ? " · " + engine.detail : "")
+          : "Checking…";
   const result = splash?.result;
   return (
     <>
-      <p className="splashStatus" role="status">
+      {/* Visible text stays clean and human-readable (never the runtime
+          name, address or hash); the exact pinned model identity is exposed
+          only through data-model for strict automated verification. */}
+      <p className="splashStatus" role="status" data-model={engine?.model ?? ""}>
         <span className="rule" />
-        On-device engine · Splash http://127.0.0.1:8000 — {statusText}
+        On-device model · {statusText}
         <button className="textLink" onClick={onRecheck}>
           Recheck
         </button>
@@ -307,12 +334,16 @@ export function SplashPanel({
             "answer panel splashResult" + (result ? " " + result.status : "")
           }
           aria-live="polite"
+          data-model={result?.model ?? ""}
         >
           <div className="eyebrow">
             <span className="dot" />
             {result
-              ? "On-device engine · Splash " + result.model + " · " + result.status
-              : "On-device engine · Splash · no result"}
+              ? "On-device model · " +
+                modelDisplayName(result.model) +
+                " · " +
+                result.status
+              : "On-device model · no result"}
           </div>
           <h2>{splash.q}</h2>
           {splash.phase === "error" ? (
@@ -328,7 +359,7 @@ export function SplashPanel({
                 )}
                 {result.status === "abstain" && (
                   <p>
-                    The on-device engine could not establish that from the
+                    The on-device model could not establish that from the
                     reviewed excerpts. {result.reason}
                   </p>
                 )}
@@ -378,11 +409,13 @@ export function SplashPanel({
   );
 }
 
-// Native on-device model picker (Android debug shell only). Renders only
-// when the host exposes the LiteRT-LM engine bridge; in a browser this is
-// inert and nothing below appears. The host lists staged model files (.litertlm
-// and .gguf), verifies each against its provenance manifest (SHA-256) before loading,
-// and reports the pinned identity the Rust core then trusts.
+// Native on-device model picker (Android host only). Renders only when the
+// host exposes the on-device engine bridge; in a browser this is inert and
+// nothing below appears. The host lists staged model files (.litertlm and
+// .gguf), verifies each against its provenance manifest (SHA-256) before
+// loading, and reports the pinned identity the Rust core then trusts. The
+// picker shows clean model names only (raw file names and hashes stay off
+// the UI); "Choose model folder" stays as the secondary action.
 export function NativeModelPicker({
   onEngineChanged,
 }: {
@@ -425,12 +458,12 @@ export function NativeModelPicker({
       <h2>On-device model</h2>
       <p className="splashStatus">
         {state?.state === "ready"
-          ? "ready · " + (state.model ?? "") + (state.sha256 ? " · sha256 " + state.sha256.slice(0, 12) + "…" : "")
+          ? "Ready · " + modelDisplayName(state.model ?? "")
           : state?.state === "loading"
-            ? "loading " + (state.file ?? "model") + "…"
+            ? "Loading " + modelDisplayName(state.file ?? "model") + "…"
             : state?.state === "error"
-              ? "error · " + (state.error ?? "engine failed to load")
-              : "no model loaded"}
+              ? "Error · " + (state.error ?? "the on-device model failed to load")
+              : "No model loaded"}
       </p>
       <button
         className="textLink"
@@ -442,33 +475,42 @@ export function NativeModelPicker({
         Choose model folder (e.g. Download/Vestrum)
       </button>
       {models && models.length === 0 && (
-        <p>No model files (.litertlm or .gguf) in the granted folder yet.</p>
+        <p>No model files in the granted folder yet.</p>
       )}
-      {models?.map((m) => (
-        <div className="tierRow" key={m.name}>
-          <span className="dot" />
-          <b>{m.name}</b>
-          <small>
-            {(m.size / 1048576).toFixed(0)} MB
-            {m.pinned ? " · pinned digest match" : " · not in the pinned manifest"}
-            {m.active ? " · active" : ""}
-          </small>
-          <button
-            className="textLink"
-            disabled={loading || (m.active && state?.state === "ready")}
-            onClick={() => {
-              setNote("");
-              const r = parseJson<{ started?: boolean; error?: string }>(
-                host.selectModel!(m.name),
-              );
-              if (r?.error) setNote(r.error);
-              else if (!r?.started) setNote("The host did not start the load.");
-            }}
-          >
-            Load
-          </button>
+      {models && models.length > 0 && (
+        <div role="radiogroup" aria-label="On-device model">
+          {models.map((m) => {
+            const label = m.display ?? modelDisplayName(m.name);
+            const active = m.active && state?.state === "ready";
+            return (
+              <button
+                key={m.name}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                className="tierRow modelRow"
+                disabled={loading || active}
+                onClick={() => {
+                  setNote("");
+                  const r = parseJson<{ started?: boolean; error?: string }>(
+                    host.selectModel!(m.name),
+                  );
+                  if (r?.error) setNote(r.error);
+                  else if (!r?.started) setNote("The host did not start the load.");
+                }}
+              >
+                <span className="dot" />
+                <b>{label}</b>
+                <small>
+                  {(m.size / 1048576).toFixed(0)} MB
+                  {m.pinned ? " · verified" : " · not in the pinned manifest"}
+                  {active ? " · active" : ""}
+                </small>
+              </button>
+            );
+          })}
         </div>
-      ))}
+      )}
       {note && <p role="alert">{note}</p>}
     </div>
   );

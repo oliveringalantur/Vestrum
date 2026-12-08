@@ -176,7 +176,7 @@ async function send(page: Page, text: string) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?fixture=sample");
   await waitLanding(page);
   await page.evaluate(() => document.fonts.ready);
 });
@@ -190,7 +190,7 @@ test("landing shows the centered dictionary entry and only the two top-bar contr
   await expect(
     page.getByRole("button", { name: "Open chat history and workspaces" }),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Local" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "On phone" })).toBeVisible();
   // no legacy brand/nav row
   await expect(page.getByRole("navigation")).toHaveCount(0);
   // composer at the bottom, above the (zero-height) IME, 44px targets
@@ -237,8 +237,16 @@ test("top-left trigger is a chatbot menu switcher (sidebar glyph + Chat + chevro
   await expect(btn).toHaveAttribute("aria-expanded", "true");
   const d = (await drawer.boundingBox())!;
   expect(d.x).toBeLessThanOrEqual(1); // flush left
+  // Chat is the FIRST tab, highlighted while the chat page is active
+  const chatTab = drawer.getByRole("button", { name: "Chat", exact: true });
+  await expect(chatTab).toBeVisible();
+  await expect(chatTab).toHaveAttribute("aria-current", "page");
   await expect(drawer.getByRole("button", { name: "Vault", exact: true })).toBeVisible();
   await expect(drawer.getByRole("button", { name: /Return to chat/ })).toBeVisible();
+  // clicking the Chat tab keeps/returns to chat and closes the drawer
+  await chatTab.click();
+  await expect(page.getByRole("dialog", { name: "Chat history and workspaces" })).toHaveCount(0);
+  await waitLanding(page);
   await closeDrawer(page);
   await expect(btn).toHaveAttribute("aria-expanded", "false");
 });
@@ -296,7 +304,7 @@ test("composer rides above the real IME exactly once (native container shrink an
       real.dispatchEvent(new Event("resize"));
     };
   });
-  await page.goto("/");
+  await page.goto("/?fixture=sample");
   await waitLanding(page);
   await page.evaluate(() => (window as unknown as { __shrinkVv: (px: number) => void }).__shrinkVv(300));
   await page.waitForTimeout(120);
@@ -317,7 +325,10 @@ test("drawer opens from the left, traps focus, and every close path keeps the dr
   await page.getByRole("textbox", { name: "Message Vestrum" }).fill("draft stays");
   await openDrawer(page);
   const drawer = page.getByRole("dialog", { name: "Chat history and workspaces" });
-  // tabs on top, new chat + threads, return at the bottom right
+  // tabs on top, Chat first and highlighted, then the workspaces
+  const chatTab = drawer.getByRole("button", { name: "Chat", exact: true });
+  await expect(chatTab).toBeVisible();
+  await expect(chatTab).toHaveAttribute("aria-current", "page");
   await expect(drawer.getByRole("button", { name: "Vault", exact: true })).toBeVisible();
   await expect(drawer.getByRole("button", { name: "Knowledge", exact: true })).toBeVisible();
   await expect(drawer.getByRole("button", { name: "Life", exact: true })).toBeVisible();
@@ -362,17 +373,20 @@ test("an unavailable tier explains itself at the control and transmits nothing",
   context.on("request", (r) => {
     if (r.url().startsWith(SPLASH)) posts.push(r.method() + " " + r.url());
   });
-  await page.getByRole("button", { name: "Local" }).click();
+  await page.getByRole("button", { name: "On phone" }).click();
   const sheet = page.getByRole("dialog", { name: "Inference settings" });
-  await expect(sheet.getByText("Other BYOK")).toBeVisible();
-  await expect(sheet.getByText("EU cloud")).toBeVisible();
-  await expect(sheet.getByText("Home")).toBeVisible();
+  await expect(sheet.getByRole("button", { name: /^Other/ })).toBeVisible();
+  await expect(sheet.getByRole("button", { name: /^EU cloud/ })).toBeVisible();
+  await expect(sheet.getByRole("button", { name: /^Home/ })).toBeVisible();
+  // the inline guide explains Home and Other in plain words
+  await expect(sheet.getByText(/www\.ingalantur\.eu/)).toBeVisible();
+  await expect(sheet.getByText(/bring your own key \(BYOK\)/)).toBeVisible();
   await sheet.getByRole("button", { name: /EU cloud/ }).click();
   await expect(sheet.getByRole("status")).toContainText(/Nothing was sent/);
-  await expect(sheet.getByRole("status")).toContainText(/engine stays Local/);
+  await expect(sheet.getByRole("status")).toContainText(/engine stays On phone/);
   // the top-bar selector still shows Local
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: "Local" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "On phone" })).toBeVisible();
   expect(posts.filter((p) => p.startsWith("POST"))).toEqual([]);
 });
 
@@ -397,7 +411,7 @@ test("send shows the prefill entry, then a verified cited answer with transport 
   let release: () => void = () => {};
   const gate = new Promise<void>((r) => (release = r));
   const posts = await mockEngine(page, { hold: gate });
-  await page.goto("/");
+  await page.goto("/?fixture=sample");
   await waitLanding(page);
   await send(page, "When is the revised departure?");
   // waiting state: the second dictionary entry in the assistant turn
@@ -409,13 +423,18 @@ test("send shows the prefill entry, then a verified cited answer with transport 
   const turn = page.locator(".turn.phase-verified");
   await expect(turn).toBeVisible({ timeout: 15000 });
   await expect(turn.locator(".verifiedAnswer")).toHaveText("“" + ANSWER + "”");
-  await expect(turn.locator(".turnMeta")).toContainText("transport stream · verified reveal");
-  await expect(turn.locator(".turnMeta")).toContainText(/first event \d+ ms · verified \d+ ms/);
+  // Real transport streaming is verified through the turn's data attributes
+  // (never as telemetry text inside the visible bubble).
+  expect(await turn.getAttribute("data-transport")).toBe("stream");
+  const firstEventMs = Number(await turn.getAttribute("data-first-event-ms"));
+  const verifiedMs = Number(await turn.getAttribute("data-verified-ms"));
+  expect(Number.isFinite(firstEventMs)).toBe(true);
+  expect(Number.isFinite(verifiedMs)).toBe(true);
   // Honest transport timing: first SSE event no later than the verified ms.
-  const meta = (await turn.locator(".turnMeta").textContent())!;
-  const m = meta.match(/first event (\d+) ms · verified (\d+) ms/);
-  expect(m).toBeTruthy();
-  expect(Number(m![1])).toBeLessThanOrEqual(Number(m![2]));
+  expect(firstEventMs).toBeLessThanOrEqual(verifiedMs);
+  // The visible bubble carries no developer telemetry strings.
+  await expect(turn.locator(".turnMeta")).toHaveCount(0);
+  expect((await turn.textContent()) ?? "").not.toMatch(/first event|verified \d+ ms|transport stream/);
   // The prefill was replaced in place by the verified answer, and the raw
   // streamed JSON was never rendered at any point.
   await expect(page.getByText("Vestrum est …")).toHaveCount(0);
@@ -426,7 +445,7 @@ test("send shows the prefill entry, then a verified cited answer with transport 
   // the request carried the default effort budget
   const body = JSON.parse(posts[0]);
   expect(body.stream).toBe(true);
-  expect(body.max_tokens).toBe(256);
+  expect(body.max_tokens).toBe(2048);
   // citation opens the original with the validated highlight
   await turn.locator(".reqCite").first().click();
   await expect(page.locator("dialog mark")).toContainText(ANSWER);
@@ -493,8 +512,12 @@ test("an engine without transport streaming is labelled a single verified reply"
   const turn = page.locator(".turn.phase-verified");
   await expect(turn).toBeVisible({ timeout: 15000 });
   await expect(turn.locator(".verifiedAnswer")).toHaveText("“" + ANSWER + "”");
-  await expect(turn.locator(".turnMeta")).toContainText("single request · verified reveal");
-  await expect(turn.locator(".turnMeta")).not.toContainText("first event");
+  // A non-streaming engine is one buffered verified reply: transport says so
+  // via the data attribute, with no first-event timing and no telemetry text.
+  expect(await turn.getAttribute("data-transport")).toBe("buffered");
+  expect(await turn.getAttribute("data-first-event-ms")).toBeNull();
+  expect(Number(await turn.getAttribute("data-verified-ms"))).toBeGreaterThan(0);
+  await expect(turn.locator(".turnMeta")).toHaveCount(0);
 });
 
 test("stop cancels the turn and a late completion cannot repaint it", async ({ page }) => {
@@ -541,16 +564,24 @@ test("two threads keep separate drafts and answers never cross threads", async (
   expect(posts.length).toBe(2);
 });
 
-test("effort levels put their real budgets on the wire", async ({ page }) => {
+test("effort levels put their real budgets on the wire, UI shows names only", async ({ page }) => {
   const posts = await mockEngine(page);
   const effortBtn = page.getByRole("button", { name: /Effort:/ });
+  // The visible control shows ONLY the level name — no token counts or
+  // seconds anywhere in the effort UI.
+  await expect(effortBtn).toHaveText(/^(Instant|Default|Think longer)$/);
   for (const [label, tokens, thinking] of [
-    ["Instant", 64, false],
-    ["Default", 256, false],
-    ["Think", 1024, true],
+    ["Instant", 512, false],
+    ["Default", 2048, false],
+    ["Think longer", 4096, true],
   ] as const) {
     await effortBtn.click();
-    await page.getByRole("menuitemradio", { name: new RegExp(label) }).click();
+    const item = page.getByRole("menuitemradio", { name: new RegExp("^" + label) });
+    await expect(item).toBeVisible();
+    // no numbers rendered inside the menu item
+    expect((await item.textContent()) ?? "").not.toMatch(/\d/);
+    await item.click();
+    await expect(effortBtn).toHaveText(label);
     await send(page, "When is the revised departure?");
     await expect(page.locator(".turn.phase-verified")).toBeVisible({ timeout: 15000 });
     const body = JSON.parse(posts[posts.length - 1]);
@@ -562,27 +593,64 @@ test("effort levels put their real budgets on the wire", async ({ page }) => {
   }
 });
 
-test("the Android adapter cap disables Think explicitly at the control", async ({ page }) => {
+test("the small-context on-device adapter disables Think longer explicitly at the control", async ({ page }) => {
   await page.addInitScript(() => {
     (window as unknown as Record<string, unknown>).vestrumAndroid = {
       log: () => {},
       engineIdentity: () => "",
       engineState: () =>
-        JSON.stringify({ state: "ready", model: "litertlm/x@sha256:y", maxOutputCap: 256, thinking: false }),
+        JSON.stringify({
+          state: "ready",
+          model: "litertlm/x@sha256:y",
+          maxOutputCap: 256,
+          maxContextCap: 4096,
+          thinking: false,
+        }),
       listModels: () => "[]",
       selectModel: () => "{}",
       pickModelFolder: () => {},
     };
   });
-  await page.goto("/");
+  await page.goto("/?fixture=sample");
   await waitLanding(page);
   await page.getByRole("button", { name: /Effort:/ }).click();
-  const think = page.getByRole("menuitemradio", { name: /Think/ });
+  const think = page.getByRole("menuitemradio", { name: /Think longer/ });
   await expect(think).toBeDisabled();
-  await expect(page.getByText(/caps one reply at 256 tokens/)).toBeVisible();
-  // default still selectable
+  // the reason is plain English without any numbers
+  await expect(page.getByText(/larger on-device context|does not support/)).toBeVisible();
+  expect((await page.locator(".effortMenu").textContent()) ?? "").not.toMatch(/\d/);
+  // the other levels stay selectable
   await page.getByRole("menuitemradio", { name: /Default/ }).click();
   await expect(page.getByRole("button", { name: /Effort: Default/ })).toBeVisible();
+});
+
+test("the 16K-context thinking adapter (llama.cpp QAT) enables every level", async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as unknown as Record<string, unknown>).vestrumAndroid = {
+      log: () => {},
+      engineIdentity: () => "",
+      engineState: () =>
+        JSON.stringify({
+          state: "ready",
+          model: "llamacpp/LFM3-1.7B-QAD-Q4_0.gguf@sha256:abc",
+          maxOutputCap: 4096,
+          maxContextCap: 16384,
+          thinking: true,
+        }),
+      listModels: () => "[]",
+      selectModel: () => "{}",
+      pickModelFolder: () => {},
+    };
+  });
+  await page.goto("/?fixture=sample");
+  await waitLanding(page);
+  await page.getByRole("button", { name: /Effort:/ }).click();
+  for (const label of ["Instant", "Default", "Think longer"]) {
+    const item = page.getByRole("menuitemradio", { name: new RegExp("^" + label) });
+    await expect(item).toBeEnabled();
+  }
+  await page.getByRole("menuitemradio", { name: /^Think longer/ }).click();
+  await expect(page.getByRole("button", { name: "Effort: Think longer" })).toBeVisible();
 });
 
 test("plus menu imports permitted mail and discloses unsupported files", async ({
@@ -621,7 +689,7 @@ test("mic never touches the browser Web Speech API; without a device-only bridge
     w.SpeechRecognition = Poison;
     w.webkitSpeechRecognition = Poison;
   });
-  await page.goto("/");
+  await page.goto("/?fixture=sample");
   await waitLanding(page);
   const mic = page.getByRole("button", { name: "Dictate (device-only speech-to-text)" });
   await mic.click();
@@ -664,7 +732,7 @@ test("device-only dictation appends to the live draft and stop uses the native b
       },
     };
   });
-  await page.goto("/");
+  await page.goto("/?fixture=sample");
   await waitLanding(page);
   const box = page.getByRole("textbox", { name: "Message Vestrum" });
   await box.fill("hello");
@@ -707,4 +775,80 @@ test("history is bound to the owning vault", async ({ page }) => {
   // the old thread is gone with the vault that owned it
   await openDrawer(page);
   await expect(page.locator(".threadItem")).toHaveCount(0);
+});
+
+test("clear session never freezes chat: fresh thread is created and sending works after re-import", async ({
+  page,
+}) => {
+  const posts = await mockEngine(page);
+  // Replace the owning vault: clear the session from Vault.
+  await nav(page, "Vault");
+  await page.getByRole("button", { name: "Clear session" }).click();
+  await page.getByRole("button", { name: "Confirm clear session" }).click();
+  await expect(page.getByText(/0 sources in memory/)).toBeVisible();
+  // Import synthetic mail into the fresh vault and review it.
+  await page.getByLabel("Import mail").setInputFiles("fixtures/mail/rail-booking.eml");
+  await expect(page.getByRole("status")).toContainText(/1 new source/);
+  await page.getByLabel("Import mail").setInputFiles("fixtures/mail/rail-update.eml");
+  await expect(page.getByRole("status")).toContainText(/1 new source/);
+  await nav(page, "Knowledge");
+  await page.getByRole("button", { name: /Awaiting review \(2\)/ }).click();
+  await page.getByRole("button", { name: /Your Alpine passage is booked/ }).click();
+  await page.getByRole("button", { name: "Include in answers" }).click();
+  await expect(page.locator("dialog")).toHaveCount(0);
+  // still in review mode, the second imported source is listed
+  await page.getByRole("button", { name: /A new departure for Chur/ }).click();
+  await page.getByRole("button", { name: "Include in answers" }).click();
+  await expect(page.locator("dialog")).toHaveCount(0);
+  await page.getByRole("button", { name: "Show reviewed sources" }).click();
+  // Return to Chat: a fresh thread for the new vault epoch exists, so typing
+  // lands in a live draft and the Send button enables.
+  await nav(page, "Chat");
+  await waitLanding(page);
+  const box = page.getByRole("textbox", { name: "Message Vestrum" });
+  const sendBtn = page.getByRole("button", { name: "Send message" });
+  await expect(sendBtn).toBeDisabled();
+  await box.fill("When is the revised departure?");
+  await expect(sendBtn).toBeEnabled();
+  await sendBtn.click();
+  // Sending works end to end: the verified cited answer appears in the new
+  // epoch's thread.
+  const turn = page.locator(".turn.phase-verified");
+  await expect(turn).toBeVisible({ timeout: 15000 });
+  await expect(turn.locator(".verifiedAnswer")).toHaveText("“" + ANSWER + "”");
+  expect(await turn.getAttribute("data-transport")).toBe("stream");
+  expect(posts.length).toBe(1);
+  // The composer is usable again (draft was consumed by the send).
+  await expect(box).toHaveValue("");
+  await expect(sendBtn).toBeDisabled();
+});
+
+test("Intelligence and Life stay truthful when the vault has sources but no structured bookings", async ({
+  page,
+}) => {
+  // Clear the session, then import one synthetic mail that is still awaiting
+  // review: the vault has a source, but no structured booking reference.
+  await nav(page, "Vault");
+  await page.getByRole("button", { name: "Clear session" }).click();
+  await page.getByRole("button", { name: "Confirm clear session" }).click();
+  await expect(page.getByText(/0 sources in memory/)).toBeVisible();
+  await page.getByLabel("Import mail").setInputFiles("fixtures/challenge/invoice.eml");
+  await expect(page.getByRole("status")).toContainText(/1 new source/);
+  // Intelligence must not claim "an empty desk" while a source sits there.
+  await nav(page, "Intelligence");
+  await expect(
+    page.getByRole("heading", { name: "Your vault is ready in Chat" }),
+  ).toBeVisible();
+  await expect(page.locator(".featureCopy p")).toContainText(
+    /1 sources in session — no structured booking references detected yet/,
+  );
+  await expect(page.locator(".featureCopy p")).toContainText(/Ask about them in Chat/);
+  // The action jumps to Chat.
+  await page.getByRole("button", { name: "Ask in Chat" }).click();
+  await waitLanding(page);
+  // Life says the same truth instead of implying the vault is empty.
+  await nav(page, "Life");
+  await expect(page.locator(".fileTiles p")).toContainText(
+    /No structured journeys or bookings found across your 1 sources yet/,
+  );
 });

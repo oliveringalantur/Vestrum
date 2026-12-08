@@ -2,11 +2,12 @@
 //
 // The native side loads a manifest-verified GGUF (never renamed or
 // repackaged), renders each request with the model's own chat template
-// (thinking disabled, like the product's chat_template_kwargs), samples
-// deterministically (temperature 0 + request seed), caps output tokens inside
-// a bounded context, and can stream each generated piece back to Java as soon
-// as it is produced. CPU-only arm64-v8a build; one completion at a time is
-// serialized by the Kotlin @Synchronized engine methods.
+// (thinking honored per request, like the product's chat_template_kwargs),
+// samples deterministically (temperature 0 + request seed), caps output
+// tokens inside a context that grows on demand up to 16K (Think longer), and
+// can stream each generated piece back to Java as soon as it is produced.
+// CPU-only arm64-v8a build; one completion at a time is serialized by the
+// Kotlin @Synchronized engine methods.
 #include <jni.h>
 #include <android/log.h>
 #include <cstdint>
@@ -23,12 +24,30 @@
 
 namespace {
 
+// Largest context this engine creates on demand (Think longer: 16K tokens).
+constexpr uint32_t kMaxContext = 16384;
+
 // GBNF grammar for "any JSON object" (same rules as llama.cpp's
 // grammars/json.gbnf, MIT, ggml-org/llama.cpp). Used for response_format
 // json_object mode: the keys/values cannot contain control characters, so the
 // reply is strict JSON by construction.
 const char* kJsonObjectGrammar =
     "root   ::= object\n"
+    "value  ::= object | array | string | number | (\"true\" | \"false\" | \"null\") ws\n"
+    "object ::= \"{\" ws ( string \":\" ws value (\",\" ws string \":\" ws value)* )? \"}\" ws\n"
+    "array  ::= \"[\" ws ( value (\",\" ws value)* )? \"]\" ws\n"
+    "string ::= \"\\\"\" ( [^\"\\\\\\x7F\\x00-\\x1F] | \"\\\\\" ([\"\\\\bfnrt] | \"u\" [0-9a-fA-F]{4}) )* \"\\\"\" ws\n"
+    "number ::= (\"-\"? ([0-9] | [1-9] [0-9]{0,15})) (\".\" [0-9]+)? ([eE] [-+]? [0-9] [1-9] [0-9]{0,15})? ws\n"
+    "ws     ::= | \" \" | \"\\n\" [ \\t]{0,20}\n";
+
+// Same clean JSON-object grammar, but with an OPTIONAL leading
+// `<think>...</think>` reasoning block (allowed when the request enables
+// thinking). The block's inner text may contain any character except a '<'
+// that starts the closing tag, so `</think>` terminates it correctly. The
+// block is also stripped from the returned content before JSON parsing.
+const char* kJsonObjectThinkGrammar =
+    "root   ::= think? object\n"
+    "think  ::= \"<think>\" ( [^<] | \"<\" [^/] | \"<\" \"/\" [^t] )* \"</think>\" ws\n"
     "value  ::= object | array | string | number | (\"true\" | \"false\" | \"null\") ws\n"
     "object ::= \"{\" ws ( string \":\" ws value (\",\" ws string \":\" ws value)* )? \"}\" ws\n"
     "array  ::= \"[\" ws ( value (\",\" ws value)* )? \"]\" ws\n"
@@ -53,6 +72,46 @@ std::string jstr(JNIEnv* env, jstring s) {
     std::string out(c ? c : "");
     if (c) env->ReleaseStringUTFChars(s, c);
     return out;
+}
+
+// (Re)create the llama_context at `n_ctx` tokens (bounded by kMaxContext).
+bool recreateContext(Engine* e, uint32_t nCtx) {
+    if (e->ctx) {
+        llama_free(e->ctx);
+        e->ctx = nullptr;
+    }
+    llama_context_params cp = llama_context_default_params();
+    cp.n_ctx = nCtx;
+    cp.n_batch = 512;
+    cp.n_ubatch = 512;
+    cp.n_seq_max = 1;
+    cp.n_threads = e->n_threads;
+    cp.n_threads_batch = e->n_threads;
+    e->ctx = llama_init_from_model(e->model, cp);
+    if (!e->ctx) return false;
+    e->n_ctx = (int) llama_n_ctx(e->ctx);
+    return true;
+}
+
+// Strip an optional leading `<think>...</think>` reasoning block so only the
+// strict JSON object remains for parsing.
+std::string stripThinkPrefix(const std::string& content) {
+    const std::string open = "<think>";
+    const std::string close = "</think>";
+    std::string s = content;
+    // trim leading whitespace
+    size_t p = s.find_first_not_of(" \t\r\n");
+    if (p == std::string::npos) return s;
+    s = s.substr(p);
+    if (s.rfind(open, 0) == 0) {
+        size_t end = s.find(close);
+        if (end != std::string::npos) {
+            s = s.substr(end + close.size());
+            size_t q = s.find_first_not_of(" \t\r\n");
+            s = (q == std::string::npos) ? std::string() : s.substr(q);
+        }
+    }
+    return s;
 }
 
 std::string jsonEscape(const std::string& s) {
@@ -117,23 +176,16 @@ Java_org_vestrum_desk_engine_LlamaCppEngine_nativeLoad(JNIEnv* env, jclass, jstr
         delete e;
         return 0;
     }
-    llama_context_params cp = llama_context_default_params();
-    cp.n_ctx = (uint32_t) nCtx;
-    cp.n_batch = 512;
-    cp.n_ubatch = 512;
-    cp.n_seq_max = 1;
-    cp.n_threads = nThreads;
-    cp.n_threads_batch = nThreads;
-    e->ctx = llama_init_from_model(e->model, cp);
-    if (!e->ctx) {
+    e->n_threads = nThreads;
+    // Initial context at the small bound; nativeComplete grows it on demand
+    // up to kMaxContext (16K) when a request needs it (Think longer).
+    if (!recreateContext(e, (uint32_t) nCtx)) {
         LOGE("context init failed for %s", path.c_str());
         llama_model_free(e->model);
         delete e;
         return 0;
     }
-    e->n_ctx = (int) llama_n_ctx(e->ctx);
-    e->n_threads = nThreads;
-    LOGI("loaded %s (n_ctx=%d, threads=%d)", path.c_str(), e->n_ctx, nThreads);
+    LOGI("loaded %s (n_ctx=%d, threads=%d)", path.c_str(), e->n_ctx, e->n_threads);
     return (jlong) (intptr_t) e;
 }
 
@@ -168,36 +220,55 @@ Java_org_vestrum_desk_engine_LlamaCppEngine_nativeBackend(JNIEnv* env, jclass, j
 JNIEXPORT jstring JNICALL
 Java_org_vestrum_desk_engine_LlamaCppEngine_nativeComplete(
         JNIEnv* env, jclass, jlong handle, jstring jsystem, jstring juser,
-        jint maxTokens, jint seed, jboolean jsonObject, jobject sink) {
+        jint maxTokens, jint seed, jboolean jsonObject, jboolean thinking, jobject sink) {
     Engine* e = engineOf(handle);
     if (!e || !e->ctx || !e->model) return env->NewStringUTF(errorJson("engine not loaded").c_str());
     const std::string system = jstr(env, jsystem);
     const std::string user = jstr(env, juser);
+    const bool wantThinking = thinking == JNI_TRUE;
 
     // Render the prompt with the model's own chat template (jinja). Thinking
-    // is disabled, matching the product's chat_template_kwargs; json_object
-    // mode is enforced with the schema-derived GBNF grammar.
+    // follows the request's chat_template_kwargs, exactly like the product's
+    // prepared requests.
     std::string prompt;
-    std::string grammar;
     {
         auto tmpls = common_chat_templates_init(e->model, "");
         common_chat_templates_inputs inputs;
         if (!system.empty()) inputs.messages.push_back(common_chat_msg{"system", system});
         inputs.messages.push_back(common_chat_msg{"user", user});
         inputs.add_generation_prompt = true;
-        inputs.enable_thinking = false;
-        inputs.chat_template_kwargs["enable_thinking"] = "false";
-        if (jsonObject) inputs.grammar = kJsonObjectGrammar;
+        inputs.enable_thinking = wantThinking;
+        inputs.chat_template_kwargs["enable_thinking"] = wantThinking ? "true" : "false";
         const common_chat_params applied = common_chat_templates_apply(tmpls.get(), inputs);
-        grammar = applied.grammar;
         prompt = applied.prompt.str();
     }
+
+    // response_format json_object applies the clean GBNF JSON grammar. The
+    // template-applied params may carry a PEG parser instead of a grammar
+    // string (grammar "off"); we always force our own GBNF here so the reply
+    // is strict JSON by construction — with an optional <think>...</think>
+    // prefix allowed when thinking is on (stripped before parsing below).
+    std::string grammar;
+    if (jsonObject == JNI_TRUE) grammar = wantThinking ? kJsonObjectThinkGrammar : kJsonObjectGrammar;
 
     const llama_vocab* vocab = llama_model_get_vocab(e->model);
     const std::vector<llama_token> promptTokens = common_tokenize(vocab, prompt, true, true);
     if (promptTokens.empty()) return env->NewStringUTF(errorJson("empty prompt").c_str());
-    if ((int) promptTokens.size() + maxTokens > e->n_ctx) {
-        return env->NewStringUTF(errorJson("prompt exceeds the bounded context").c_str());
+    // Grow the context on demand: Think longer runs a 16K context; any
+    // request whose prompt + output budget exceeds the current context gets
+    // a fresh, larger one (bounded by kMaxContext).
+    {
+        const int needed = (int) promptTokens.size() + (int) maxTokens;
+        uint32_t want = (uint32_t) needed;
+        if (wantThinking && want < kMaxContext) want = kMaxContext; // Think longer: full 16K
+        if (want > kMaxContext) want = kMaxContext;
+        if (needed > (int) want)
+            return env->NewStringUTF(errorJson("prompt exceeds the bounded context").c_str());
+        if (want > (uint32_t) e->n_ctx) {
+            if (!recreateContext(e, want))
+                return env->NewStringUTF(errorJson("context reconfigure failed").c_str());
+            LOGI("context grown to n_ctx=%d for this request", e->n_ctx);
+        }
     }
 
     // Fresh KV state per request: completions stay independent.
@@ -285,9 +356,13 @@ Java_org_vestrum_desk_engine_LlamaCppEngine_nativeComplete(
     if (cancelled) return env->NewStringUTF(errorJson("cancelled by caller").c_str());
     if (decodeFailed) return env->NewStringUTF(errorJson("decode failed").c_str());
     if (generated >= maxTokens) finish = "length";
+    // Strip an optional leading reasoning block so the caller (and Rust)
+    // parses only the strict JSON object.
+    if (wantThinking) content = stripThinkPrefix(content);
 
-    LOGI("complete: prompt=%zu completion=%d finish=%s grammar=%s",
-         promptTokens.size(), generated, finish.c_str(), grammar.empty() ? "off" : "json");
+    LOGI("complete: prompt=%zu completion=%d finish=%s grammar=%s thinking=%s",
+         promptTokens.size(), generated, finish.c_str(), grammar.empty() ? "off" : "json",
+         wantThinking ? "on" : "off");
     return env->NewStringUTF(resultJson(content, finish, (int) promptTokens.size(), generated).c_str());
 }
 

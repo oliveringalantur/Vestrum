@@ -76,7 +76,11 @@ pub fn ask(docs: &[&Source], question: &str, tier: &str) -> Answer {
         status: "insufficient",
         rows: vec![],
     };
-    if tier != "Local" {
+    // Tier 1 is the only enabled inference boundary. The UI calls it
+    // "On phone"; the historical/gold label "Local" stays accepted so
+    // existing callers and gold tests keep working. Any other tier is
+    // unavailable and never transmits.
+    if tier != "Local" && tier != "On phone" {
         out.status = "unavailable";
         return out;
     }

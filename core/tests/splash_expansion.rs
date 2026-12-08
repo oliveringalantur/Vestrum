@@ -129,21 +129,23 @@ fn expand_prepare_is_only_allowed_when_original_retrieval_is_empty() {
 }
 
 #[test]
-fn expand_prepare_refuses_invalid_or_sensitive_questions() {
+fn expand_prepare_refuses_only_invalid_questions() {
     let d = seeded();
+    for q in ["", "   ", &"x".repeat(501)] {
+        assert!(d.splash_expand_prepare(q).is_err(), "{q}");
+    }
+    // Tier 1 admits credential-like terms locally: such a question gets a
+    // typed plan like any other (it simply has no reviewed match here).
     for q in [
-        "",
-        "   ",
         "what is my password?",
         "card number 4111 1111 1111 1111",
         "iban DE89 3704 0044 0532 0130 00",
-        &"x".repeat(501),
+        "secretary of the board",
     ] {
-        assert!(d.splash_expand_prepare(q).is_err(), "{q}");
+        let p = plan(&d, q);
+        assert_eq!(p["question"], q);
+        assert_eq!(p["kind"], "query-expansion");
     }
-    // Sensitive refusals happen before anything could be sent.
-    let err = d.splash_expand_prepare("what is my password?").unwrap_err();
-    assert!(err.contains("sensitive"), "{err}");
 }
 
 #[test]
@@ -267,12 +269,22 @@ fn expand_commit_fail_closed_matrix() {
         json!({"terms": ["x".repeat(49)]}).to_string(), // over-long term
         json!({"terms": ["lk-72"]}).to_string(),        // identifier term
         json!({"terms": ["4111"]}).to_string(),         // numeric term
-        json!({"terms": ["password"]}).to_string(),     // sensitive term
     ];
     for c in bad_shapes {
         let raw = raw_reply(MODEL_ID, "stop", Some(&c));
         assert!(d.splash_expand_commit(&p, &raw).is_err(), "{c}");
     }
+    // A credential-like term is NOT refused: Tier 1 admits it (it is search
+    // vocabulary for the user's own vault, never evidence).
+    let with_secret = expand(
+        &d,
+        "What does the secretary know about the vault?",
+        &terms_reply(&["secretary", "vault"]),
+    );
+    assert!(
+        with_secret.is_ok(),
+        "credential-like terms are admitted locally"
+    );
     // The digit-bearing term must be refused specifically.
     let err = d
         .splash_expand_commit(
@@ -304,11 +316,11 @@ fn expand_commit_fail_closed_matrix() {
             .is_err()
     );
     let mut tampered = plan(&d, BIKE_Q);
-    tampered["question"] = json!("what is my password?");
+    tampered["question"] = json!("x".repeat(501));
     let err = d
         .splash_expand_commit(&tampered.to_string(), &terms_reply(&["a"]))
         .unwrap_err();
-    assert!(err.contains("sensitive"), "{err}");
+    assert!(err.contains("too long"), "{err}");
     // A hand-crafted plan whose original retrieval is NOT empty is refused
     // even with a matching epoch: expansion is only a fallback.
     let mut forged = plan(&d, BIKE_Q);
@@ -317,27 +329,164 @@ fn expand_commit_fail_closed_matrix() {
         .splash_expand_commit(&forged.to_string(), &terms_reply(&["amber"]))
         .unwrap_err();
     assert!(err.contains("not empty"), "{err}");
-    // Expanded retrieval still empty -> fail closed with the standard message.
-    let err = expand(
+    // Expanded retrieval still empty AND the question is broad (no hard
+    // token): fall back to bounded excerpts from the most recent reviewed
+    // sources so the local model can still inspect the vault. Every fallback
+    // excerpt is an exact, resolving slice of a reviewed original.
+    let prepared = expand(
         &d,
         "Is there a sauna in the basement?",
         &terms_reply(&["sauna", "basement", "cellar"]),
     )
-    .unwrap_err();
-    assert!(err.contains("No eligible reviewed excerpts"), "{err}");
+    .expect("broad question falls back to recent reviewed excerpts");
+    let p: Value = serde_json::from_str(&prepared).unwrap();
+    let ex = p["excerpts"].as_array().unwrap();
+    assert!(!ex.is_empty() && ex.len() <= 6);
+    for e in ex {
+        assert!(e["text"].as_str().unwrap().len() <= 1024);
+        let loc = serde_json::to_string(&e["locator"]).unwrap();
+        let resolved: Value = serde_json::from_str(&d.resolve(&loc).unwrap()).unwrap();
+        assert_eq!(resolved["span"]["text"], e["text"]);
+        assert_eq!(resolved["meta"]["reviewed"], true);
+    }
+    // The answer prompt still carries the ORIGINAL question.
+    let user = p["messages"][1]["content"].as_str().unwrap();
+    assert!(user.contains("QUESTION: Is there a sauna in the basement?"));
+    // ...and a synthesized answer over the fallback excerpts commits fine.
+    let content = json!({
+        "status": "answered",
+        "answer": "No sauna is mentioned in these reviewed messages.",
+        "citations": [ex[0]["index"]],
+        "reason": "Nothing in the excerpts mentions a sauna.",
+    })
+    .to_string();
+    let r: Value = serde_json::from_str(
+        &d.splash_commit(&prepared, &raw_reply(MODEL_ID, "stop", Some(&content)))
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(r["status"], "answered");
+    assert_eq!(
+        r["answer"],
+        "No sauna is mentioned in these reviewed messages."
+    );
 }
 
 #[test]
 fn expand_commit_enforces_original_compound_identifiers() {
     let d = seeded();
     // ZZ-9 exists in no reviewed window: the expansion cannot drop or weaken
-    // the original hard token, so retrieval stays empty and fails closed.
+    // the original hard token, and a question carrying an unmatched identifier
+    // never falls back to recent excerpts — it fails closed.
     let q = "For ZZ-9, when should I bring back the borrowed bike?";
     assert!(d.splash_prepare(q, "default").is_err());
     let err = expand(
         &d,
         q,
         &terms_reply(&["loaner", "bicycles", "returned", "dusk"]),
+    )
+    .unwrap_err();
+    assert!(err.contains("No eligible reviewed excerpts"), "{err}");
+}
+
+#[test]
+fn fallback_prefers_substantive_windows_from_distinct_recent_sources() {
+    // A tiny header stub ("Hi.") must lose to the substantive body paragraph
+    // of the same source, and each fallback excerpt comes from a distinct
+    // reviewed source (diverse overview context, most recent first).
+    let mut d = Desk::new();
+    let long_a = "Notice: The warehouse lease renewal talks cover storage fees, insurance and the north loading dock schedule for next quarter.";
+    let long_b = "Notice: The office move thread covers the moving company, the elevator booking and the key handover at the front desk.";
+    d.import(&note("stub-a", &format!("Hi.\n\n{long_a}")), false, true)
+        .unwrap();
+    d.import(&note("stub-b", &format!("Hey.\n\n{long_b}")), false, true)
+        .unwrap();
+    let prepared = expand(
+        &d,
+        "What's most important in vault?",
+        &terms_reply(&["important", "vault", "matters"]),
+    )
+    .expect("broad vault question uses the recent-reviewed fallback");
+    let p: Value = serde_json::from_str(&prepared).unwrap();
+    let ex = p["excerpts"].as_array().unwrap();
+    assert_eq!(ex.len(), 2, "one excerpt per distinct source");
+    let sources: std::collections::BTreeSet<&str> =
+        ex.iter().map(|e| e["source"].as_str().unwrap()).collect();
+    assert_eq!(sources.len(), 2, "diverse: distinct sources only");
+    let texts: Vec<&str> = ex.iter().map(|e| e["text"].as_str().unwrap()).collect();
+    assert!(texts.iter().any(|t| t.contains("north loading dock")));
+    assert!(texts.iter().any(|t| t.contains("key handover")));
+    assert!(
+        !texts.iter().any(|t| *t == "Hi." || *t == "Hey."),
+        "no stub windows"
+    );
+    for e in ex {
+        let loc = serde_json::to_string(&e["locator"]).unwrap();
+        let resolved: Value = serde_json::from_str(&d.resolve(&loc).unwrap()).unwrap();
+        assert_eq!(resolved["span"]["text"], e["text"]);
+        assert_eq!(resolved["meta"]["reviewed"], true);
+    }
+    // Every listed excerpt carries its Subject/From/Date header in the
+    // answer prompt, directly above the exact excerpt text.
+    let user = p["messages"][1]["content"].as_str().unwrap();
+    for e in ex {
+        let tag = format!("[{}]", e["index"].as_u64().unwrap());
+        let pos = user.find(&tag).unwrap();
+        let rest = &user[pos + tag.len()..];
+        let header = rest.trim_start().lines().next().unwrap();
+        assert!(
+            header.starts_with(
+                "Subject: Notice | From: Desk <desk@example.test> | Date: 2026-12-04 09:00 UTC"
+            ),
+            "header line expected, got: {header}"
+        );
+        assert!(rest.contains(e["text"].as_str().unwrap()));
+    }
+}
+
+#[test]
+fn broad_vault_overview_questions_fall_back_to_recent_reviewed_sources() {
+    // "What's most important in vault?" matches nothing lexically; after the
+    // one allowed expansion also finds nothing, the plan falls back to up to
+    // MAX_EXCERPTS bounded excerpts from the most recent reviewed sources.
+    let d = seeded();
+    let prepared = expand(
+        &d,
+        "What's most important in vault?",
+        &terms_reply(&["important", "vault", "matters", "notices"]),
+    )
+    .expect("broad vault question uses the recent-reviewed fallback");
+    let p: Value = serde_json::from_str(&prepared).unwrap();
+    assert_eq!(p["question"], "What's most important in vault?");
+    let ex = p["excerpts"].as_array().unwrap();
+    assert!(!ex.is_empty() && ex.len() <= 6);
+    for e in ex {
+        let loc = serde_json::to_string(&e["locator"]).unwrap();
+        let resolved: Value = serde_json::from_str(&d.resolve(&loc).unwrap()).unwrap();
+        assert_eq!(resolved["span"]["text"], e["text"]);
+        assert_eq!(resolved["meta"]["reviewed"], true);
+    }
+    // commit re-validates the fallback set exactly (tamper-evidence).
+    let mut t: Value = serde_json::from_str(&prepared).unwrap();
+    t["excerpts"][0]["text"] = json!("Fabricated evidence.");
+    let raw = raw_reply(
+        MODEL_ID,
+        "stop",
+        Some(&json!({"status":"answered","answer":"x","citations":[1],"reason":"r"}).to_string()),
+    );
+    let r: Value = serde_json::from_str(&d.splash_commit(&t.to_string(), &raw).unwrap()).unwrap();
+    assert_eq!(r["status"], "rejected");
+}
+
+#[test]
+fn fallback_needs_reviewed_sources() {
+    // No reviewed sources at all: even a broad question fails closed.
+    let mut d = Desk::new();
+    d.import(&note("only", BIKE_NOTE), false, false).unwrap(); // unreviewed
+    let err = expand(
+        &d,
+        "What's most important in vault?",
+        &terms_reply(&["important", "vault"]),
     )
     .unwrap_err();
     assert!(err.contains("No eligible reviewed excerpts"), "{err}");
@@ -353,14 +502,24 @@ fn expansion_respects_review_eligibility() {
         d.import(&note(mid, body), false, true).unwrap();
     }
     // The bike note is imported but NOT reviewed: it can never be evidence.
+    // The broad fallback still answers, but only from REVIEWED sources.
     d.import(&note("bike", BIKE_NOTE), false, false).unwrap();
-    let err = expand(
+    let prepared = expand(
         &d,
         BIKE_Q,
         &terms_reply(&["loaner", "bicycles", "returned", "dusk"]),
     )
-    .unwrap_err();
-    assert!(err.contains("No eligible reviewed excerpts"), "{err}");
+    .expect("broad fallback works from reviewed sources");
+    let p: Value = serde_json::from_str(&prepared).unwrap();
+    for e in p["excerpts"].as_array().unwrap() {
+        assert!(
+            !e["text"].as_str().unwrap().contains("bicycles"),
+            "unreviewed mail never becomes evidence"
+        );
+        let loc = serde_json::to_string(&e["locator"]).unwrap();
+        let resolved: Value = serde_json::from_str(&d.resolve(&loc).unwrap()).unwrap();
+        assert_eq!(resolved["meta"]["reviewed"], true);
+    }
     // After review the same expansion retrieves exactly the reviewed original.
     let bike_id = source_with(&d, BIKE_NOTE);
     d.review(&bike_id, true).unwrap();
@@ -411,10 +570,11 @@ fn commit_rejects_tampered_expansion_plans() {
     assert_eq!(r["status"], "rejected");
 
     // Answer prompt whose question slot is not exactly the original question
-    // (rewrite appended) -> rejected.
+    // (rewrite appended) -> rejected. The correctly formatted prompt carries
+    // the excerpt's Subject/From/Date header line above the exact text.
     let mut t: Value = serde_json::from_str(&prepared).unwrap();
     t["messages"][1]["content"] = json!(format!(
-        "EXCERPTS (exact slices from reviewed messages):\n[1] {BIKE_NOTE}\n\nQUESTION: {BIKE_Q} loaner bicycles returned dusk\n\nReply with the JSON object only."
+        "EXCERPTS (exact slices from reviewed messages):\n[1] Subject: Notice | From: Desk <desk@example.test> | Date: 2026-12-04 09:00 UTC\n{BIKE_NOTE}\n\nQUESTION: {BIKE_Q} loaner bicycles returned dusk\n\nReply with the JSON object only."
     ));
     let r: Value = serde_json::from_str(&d.splash_commit(&t.to_string(), &raw).unwrap()).unwrap();
     assert_eq!(r["status"], "rejected");

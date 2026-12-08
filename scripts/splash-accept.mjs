@@ -166,7 +166,9 @@ async function main() {
     const pageErrors = [];
     page.on("pageerror", (e) => pageErrors.push(String(e)));
 
-    await page.goto(APP + "/");
+    // Synthetic fixture boot only (?fixture=sample); the bundled public
+    // archive is never loaded here.
+    await page.goto(APP + "/?fixture=sample");
     await page.getByRole("heading", { name: "Vestrum (Latin)" }).waitFor({ timeout: 20000 });
 
     // Import the synthetic probe mail and review it (normal user flow).
@@ -206,9 +208,14 @@ async function main() {
       ok("Imported mail remains searchable and its citation opens with the real process stopped");
       return;
     }
-    await waitForStatus(page, "ready · " + MODEL, 15000);
-    ok("engine status ready with " + MODEL);
-    await waitForStatus(page, "ready · " + MODEL, 15000);
+    // The status line shows a clean human-readable "Ready" state (never the
+    // runtime name, address or hash); the exact pinned model identity is
+    // verified strictly through its data-model attribute.
+    await waitForStatus(page, "Ready", 15000);
+    const statusModel = await page.locator(".splashStatus").first().getAttribute("data-model");
+    if (statusModel !== MODEL)
+      fail("engine status data-model is " + JSON.stringify(statusModel) + ", expected the exact pinned " + MODEL);
+    else ok("engine status shows Ready with the exact pinned model in data-model: " + MODEL);
     await page.getByRole("textbox", { name: "Ask the on-device engine" }).fill("What is the confirmation code?");
     await page.getByRole("button", { name: "Ask engine", exact: true }).click();
     const panel = page.locator(".splashResult");
@@ -219,7 +226,12 @@ async function main() {
     const answer = await page.locator(".splashResult .splashAnswer").textContent().catch(() => "");
     if (!answer.includes(nonce)) fail("answer does not contain the fresh nonce " + nonce + " (got " + answer + ") — not a live model reply");
     else ok("live model reply contains the fresh random nonce (" + answer.trim() + ")");
-    if (!panelText.includes(MODEL)) fail("result panel does not identify the model");
+    // The result panel's visible text stays clean; its exact model identity
+    // is verified strictly through data-model on the panel.
+    const panelModel = await page.locator(".splashResult").getAttribute("data-model");
+    if (panelModel !== MODEL)
+      fail("result panel data-model is " + JSON.stringify(panelModel) + ", expected the exact pinned " + MODEL);
+    else ok("result panel carries the exact pinned model in data-model: " + MODEL);
     const cites = await page.locator(".splashResult .reqCite").count();
     if (cites < 1) fail("answered result carries no citation");
     await page.locator(".splashResult .reqCite").first().click();
@@ -298,11 +310,11 @@ async function main() {
 async function waitForStatus(page, text, ms) {
   const deadline = Date.now() + ms;
   while (Date.now() < deadline) {
-    const t = await page.locator(".splashStatus").textContent().catch(() => "");
-    if (t && t.includes(text)) return t;
+    const t = await page.locator(".splashStatus").first().textContent().catch(() => "");
+    if (t && t.toLowerCase().includes(text.toLowerCase())) return t;
     await new Promise((r) => setTimeout(r, 250));
   }
-  fail("engine status never showed " + JSON.stringify(text) + " within " + ms + "ms; last: " + (await page.locator(".splashStatus").textContent().catch(() => "(none)")));
+  fail("engine status never showed " + JSON.stringify(text) + " within " + ms + "ms; last: " + (await page.locator(".splashStatus").first().textContent().catch(() => "(none)")));
   return null;
 }
 

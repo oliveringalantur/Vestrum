@@ -52,7 +52,7 @@ object EngineHost {
 
         override fun chat(req: ChatRequest): ChatReply {
             val e = engine ?: throw IllegalStateException("no model loaded")
-            val c = e.complete(req.system, req.user, req.maxTokens, req.seed, req.jsonObject)
+            val c = e.complete(req.system, req.user, req.maxTokens, req.seed, req.jsonObject, req.thinking)
             return ChatReply(c.content, c.finishReason, c.promptTokens, c.completionTokens)
         }
 
@@ -61,7 +61,7 @@ object EngineHost {
             if (!e.supportsStreaming) {
                 throw UnsupportedOperationException("the active engine does not support token streaming")
             }
-            val c = e.completeStreaming(req.system, req.user, req.maxTokens, req.seed, req.jsonObject, emit)
+            val c = e.completeStreaming(req.system, req.user, req.maxTokens, req.seed, req.jsonObject, req.thinking, emit)
             return ChatReply(c.content, c.finishReason, c.promptTokens, c.completionTokens)
         }
     }
@@ -128,14 +128,15 @@ object EngineHost {
             if (stateLoadMs > 0) put("load_ms", stateLoadMs)
             // Capabilities of the ACTIVE engine (LiteRtEngine or
             // LlamaCppEngine) that the web layer's effort control reads
-            // (src/effort.ts): the output-token cap for one reply and whether
-            // the reasoning template is honored. Think (1,024 output tokens +
-            // thinking) is explicitly unsupported where the active engine
-            // caps replies at 256 tokens with thinking off
-            // (docs/CHAT-INTERACTION.md), instead of being silently capped.
+            // (src/effort.ts): the output-token cap, the context-token cap
+            // and whether the reasoning template is honored. Think longer
+            // (16K context + thinking) is explicitly unsupported where the
+            // active engine caps context at 4096 with thinking off (the
+            // LiteRT EKV4096 adapter), instead of being silently capped.
             engine?.let {
                 put("maxOutputCap", it.maxOutputCap)
-                put("thinking", it.thinking)
+                put("maxContextCap", it.maxContextCap)
+                put("thinking", it.thinkingSupported)
             }
             stateError?.let { put("error", it) }
         }
@@ -146,6 +147,7 @@ object EngineHost {
         for (m in store.listStaged()) {
             put(JSONObject()
                 .put("name", m.name)
+                .put("display", m.display)
                 .put("size", m.size)
                 .put("pinned", m.pinned)
                 .put("active", m.active))

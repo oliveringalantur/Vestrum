@@ -1,9 +1,11 @@
 import init, { Desk } from "./generated/vestrum_core";
 import type { Commands } from "./types";
 const ready = init().then(() => new Desk());
-// The boot sample is the synthetic fixture pack only (fixtures/mail) —
-// development never reads real mail. The named public-archive vault stays
-// loadable on demand through the Vault page ("Load Clinton archive").
+// Default boot loads the bundled Clinton email archive (public archive
+// transcriptions) so Chat, Vault and Knowledge all inspect the same vault
+// out of the box. The 6 synthetic Alpine train fixtures (fixtures/mail) load
+// ONLY on the explicit `?fixture=sample` query (boot("sample")), which the
+// synthetic e2e/gold tests use; the archive is never read in those runs.
 import archive from "../public/demo/clinton.json";
 const fixtureMail = import.meta.glob("../fixtures/mail/*.eml", {
   query: "?raw",
@@ -29,17 +31,28 @@ function clinton(d: Desk) {
   }
 }
 const sampleIds = new Set<string>();
+// Which vault is actually loaded: the Clinton archive on the default boot,
+// the synthetic fixture pack on ?fixture=sample, a plain session vault
+// after clear / user import / restore.
+let vaultKind: "clinton" | "sample" | "session" = "clinton";
 function overview(d: Desk) {
   const result = JSON.parse(d.overview());
   result.sampleCount = result.sources.filter((s: { id: string }) =>
     sampleIds.has(s.id),
   ).length;
+  result.vaultKind = vaultKind;
   return result;
 }
 const methods = {
-  boot: (d: Desk) => {
-    fixtures(d);
-    for (const s of JSON.parse(d.overview()).sources) sampleIds.add(s.id);
+  boot: (d: Desk, mode?: string) => {
+    if (mode === "sample") {
+      fixtures(d);
+      for (const s of JSON.parse(d.overview()).sources) sampleIds.add(s.id);
+      vaultKind = "sample";
+    } else {
+      clinton(d);
+      vaultKind = "clinton";
+    }
     return overview(d);
   },
   overview,
@@ -51,9 +64,19 @@ const methods = {
   review: (d: Desk, id: string, on: boolean) => d.review(id, on),
   remove: (d: Desk, id: string) => d.remove(id),
   archive: (d: Desk) => d.archive(),
-  restore: (d: Desk, s: string) => d.restore(s),
-  clear: (d: Desk) => d.restore('{"version":1,"sources":[]}'),
-  sample: clinton,
+  restore: (d: Desk, s: string) => {
+    d.restore(s);
+    vaultKind = "session";
+  },
+  clear: (d: Desk) => {
+    d.restore('{"version":1,"sources":[]}');
+    sampleIds.clear();
+    vaultKind = "session";
+  },
+  sample: (d: Desk) => {
+    clinton(d);
+    vaultKind = "clinton";
+  },
   search: (d: Desk, q: string) => JSON.parse(d.search(q)),
   passages: (d: Desk, q: string) => JSON.parse(d.passages(q)),
   resolve: (d: Desk, locator: string) => JSON.parse(d.resolve(locator)),

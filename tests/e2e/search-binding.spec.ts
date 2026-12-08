@@ -89,7 +89,7 @@ const waitHeld = (page: Page, n: number) =>
 
 test.beforeEach(async ({ page }) => {
   await installDeliveryDelay(page);
-  await page.goto("/");
+  await page.goto("/?fixture=sample");
   await waitLanding(page);
   await nav(page, "Intelligence");
   await expect(

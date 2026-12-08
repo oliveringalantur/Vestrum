@@ -37,7 +37,10 @@ class LiteRtEngine(
 
     override val maxOutputCap: Int = MAX_OUTPUT_CAP
 
-    override val thinking: Boolean = THINKING_SUPPORTED
+    /** EKV4096: the staged package carries an extended KV cache of 4096. */
+    override val maxContextCap: Int = MAX_TOKENS
+
+    override val thinkingSupported: Boolean = THINKING_SUPPORTED
 
     @Synchronized
     override fun load() {
@@ -69,10 +72,12 @@ class LiteRtEngine(
 
     /**
      * One bounded chat completion. Deterministic sampler (temperature 0,
-     * fixed seed from the request), thinking disabled, optional JSON-object
-     * response format. Returns the assistant text with a truthful
-     * finish_reason ("stop"; the LiteRT-LM API does not report token counts,
-     * so usage stays 0 here and is only exact on the llama.cpp engine).
+     * fixed seed from the request), optional JSON-object response format.
+     * Returns the assistant text with a truthful finish_reason ("stop"; the
+     * LiteRT-LM API does not report token counts, so usage stays 0 here and
+     * is only exact on the llama.cpp engine). This adapter does not honor the
+     * reasoning template: [thinking] requests are answered with thinking off
+     * (the web layer disables that effort level here via [thinkingSupported]).
      */
     @Synchronized
     override fun complete(
@@ -81,6 +86,7 @@ class LiteRtEngine(
         maxTokens: Int,
         seed: Int,
         jsonObject: Boolean,
+        thinking: Boolean,
     ): Completion {
         val e = engine ?: throw IllegalStateException("engine not loaded")
         val sampler = SamplerConfig(topK = 1, topP = 1.0, temperature = 0.0, seed = seed)
@@ -139,10 +145,10 @@ class LiteRtEngine(
         /** EKV4096: the staged package carries an extended KV cache of 4096.
          * The 4,096-token context holds system instructions + evidence +
          * the current question (+ any permitted history) + the output
-         * reserve; Think's 1,024-token reserve does not fit the cap below,
-         * which is why the web layer disables that level on this adapter. */
+         * reserve; Think longer's 16K context does not fit here, which is
+         * why the web layer disables that level on this adapter. */
         const val MAX_TOKENS = 4096
-        /** The product bound for one reply (src/splashPolicy.ts max_tokens). */
+        /** The on-device bound for one reply on this adapter. */
         const val MAX_OUTPUT_CAP = 256
         /** The reasoning template is off in this adapter; requests asking
          * for thinking are not honored (the UI disables that effort level). */

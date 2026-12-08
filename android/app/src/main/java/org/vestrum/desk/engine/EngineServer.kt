@@ -21,6 +21,9 @@ data class ChatRequest(
     val seed: Int,
     val jsonObject: Boolean,
     val stream: Boolean,
+    /** Whether the prepared request enables the reasoning template
+     * (`chat_template_kwargs.enable_thinking`, the "Think longer" effort). */
+    val thinking: Boolean,
 )
 
 /** One engine reply with a truthful finish reason and usage counts. */
@@ -234,7 +237,11 @@ class EngineServer(
         val seed = req.optInt("seed", 42)
         val jsonObject = req.optJSONObject("response_format")?.optString("type") == "json_object"
         val stream = req.optBoolean("stream", false)
-        return ChatRequest(model, system, user, maxTokens, seed, jsonObject, stream)
+        // The reasoning switch travels in chat_template_kwargs, exactly as
+        // the Rust-prepared request carries it ("Think longer" => true).
+        val thinking = req.optJSONObject("chat_template_kwargs")
+            ?.optBoolean("enable_thinking", false) == true
+        return ChatRequest(model, system, user, maxTokens, seed, jsonObject, stream, thinking)
     }
 
     private fun completionJson(model: String, reply: ChatReply): String {

@@ -25,7 +25,7 @@ const test = base.extend<{ observed: void }>({
   ],
 });
 test.beforeEach(async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?fixture=sample");
   await waitLanding(page);
   await nav(page, "Intelligence");
   await expect(
@@ -63,7 +63,7 @@ test("all four tiers, offline answers, safe abstention and file selection", asyn
   page,
   context,
 }) => {
-  await page.getByRole("button", { name: "Local", exact: true }).click();
+  await page.getByRole("button", { name: "On phone", exact: true }).click();
   await expect(
     page.getByText("Unavailable · No disclosure gateway"),
   ).toBeVisible();

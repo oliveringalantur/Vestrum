@@ -1,9 +1,9 @@
 // Concise handoff smoke gate for the workforce/chat-landing and
 // workforce/qat-reader candidates (see HANDOFF-ACCEPTANCE.md). Runs against
-// any build of this branch; everything is synthetic — the built-in Clinton
-// transcription sample plus fixtures/mail and fixtures/challenge. The public
-// archive is never loaded, fetched or transmitted: the loopback watcher
-// fails the test on any non-loopback request or HTTP >= 400.
+// any build of this branch; everything is synthetic — these runs navigate to
+// /?fixture=sample (the fixtures/mail boot) and import fixtures/challenge;
+// the bundled public archive is never loaded or read in tests. The loopback
+// watcher fails the test on any non-loopback request or HTTP >= 400.
 //
 // Covered checks:
 //   citation   — a chat citation resolves through Desk::resolve and opens the
@@ -19,7 +19,7 @@
 //                and real first-event vs verified timing is reported;
 //   boundary     an oversized engine response is refused, never rendered
 //   effort     — deterministic engine params (temperature 0, seed 42,
-//                max_tokens 256, thinking disabled) are pinned in the request
+//                max_tokens 2048, thinking disabled) are pinned in the request
 //   eligibility— an engine naming a non-pinned model is not accepted and no
 //                completion request is made
 //   delete     — removing a source removes its passages/search hits and the
@@ -152,9 +152,9 @@ async function killEngine(page: Page) {
 }
 
 async function backToChat(page: Page) {
-  // Navigate (never reload: a reload would drop the seeded in-RAM fixtures).
-  // The chat-first shell has no drawer "Chat" tab: workspace pages carry a
-  // top "Chat" back control (main.tsx .backToChat).
+  // Navigate (never reload: a reload would re-boot the desk). The drawer has
+  // a "Chat" tab now, but on a workspace page with the drawer closed the top
+  // "Chat" back control (main.tsx .backToChat) is the visible one.
   const back = page.getByRole("button", { name: "Chat", exact: true });
   if (await back.count()) await back.first().click();
   await expect(
@@ -169,7 +169,7 @@ async function sendChat(page: Page, question: string) {
 }
 
 test("landing, CSP privacy boundary and composer keyboard", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?fixture=sample");
   await expectChatLanding(page);
   // Privacy: the shipped CSP allows exactly 'self' + the fixed loopback
   // engine; nothing else may be contacted from the page.
@@ -195,7 +195,7 @@ test("citation from chat resolves and opens the original with the validated high
   page,
 }) => {
   await killEngine(page); // engine down: chat falls back to reviewed passages
-  await page.goto("/");
+  await page.goto("/?fixture=sample");
   await expectChatLanding(page);
   await seedSyntheticFiles(page);
   await backToChat(page);
@@ -224,7 +224,7 @@ test("mic and drawer controls (chat-landing candidate) are keyboard-safe and fai
   context,
 }) => {
   await killEngine(page); // keep the send below on the deterministic fallback
-  await page.goto("/");
+  await page.goto("/?fixture=sample");
   await expectChatLanding(page);
   const mic = page.getByRole("button", { name: /mic|dictate|voice|record/i });
   const micCount = await mic.count();
@@ -268,7 +268,7 @@ test("streaming boundary and effort: bounded streaming request, verified-only re
         : ABSTAIN, // bare reply content; the mock wraps it in SSE chunks
     { stream: true },
   );
-  await page.goto("/");
+  await page.goto("/?fixture=sample");
   await expectChatLanding(page);
   await seedSyntheticFiles(page);
   await backToChat(page);
@@ -288,14 +288,20 @@ test("streaming boundary and effort: bounded streaming request, verified-only re
   expect(body.stream).toBe(true);
   expect(body.temperature).toBe(0);
   expect(body.seed).toBe(42);
-  expect(body.max_tokens).toBe(256);
+  expect(body.max_tokens).toBe(2048);
   expect(body.chat_template_kwargs).toEqual({ enable_thinking: false });
   expect(new TextEncoder().encode(posts[0]).length).toBeLessThanOrEqual(64 * 1024);
   // The turn reports the real transport timing (first SSE event vs verified)
-  // and never rendered the raw streamed JSON in the bubble.
+  // through data attributes on the article — never as telemetry text in the
+  // bubble — and never rendered the raw streamed JSON.
   const turn = page.locator(".chatTurns article").last();
-  await expect(turn.locator(".turnMeta")).toContainText("transport stream · verified reveal");
-  await expect(turn.locator(".turnMeta")).toContainText(/first event \d+ ms · verified \d+ ms/);
+  expect(await turn.getAttribute("data-transport")).toBe("stream");
+  const firstEventMs = Number(await turn.getAttribute("data-first-event-ms"));
+  const verifiedMs = Number(await turn.getAttribute("data-verified-ms"));
+  expect(Number.isFinite(firstEventMs)).toBe(true);
+  expect(firstEventMs).toBeLessThanOrEqual(verifiedMs);
+  await expect(turn.locator(".turnMeta")).toHaveCount(0);
+  expect((await turn.textContent()) ?? "").not.toMatch(/first event|verified \d+ ms|transport stream/);
   await expect(page.locator(".streamed")).toHaveCount(0);
   // An oversized engine response is refused and surfaced as an error turn,
   // never rendered as content.
@@ -316,7 +322,7 @@ test("eligibility: an engine naming a non-pinned model is rejected and no comple
     modelsBody("some/other-model:whatever"),
     () => chatBody(ABSTAIN),
   );
-  await page.goto("/");
+  await page.goto("/?fixture=sample");
   await expectChatLanding(page);
   await seedSyntheticFiles(page);
   await backToChat(page);
@@ -327,8 +333,12 @@ test("eligibility: an engine naming a non-pinned model is rejected and no comple
     "engine is unavailable",
     { timeout: 20000 },
   );
-  await expect(page.locator(".chatTurns article").last()).toContainText(
-    "deterministic local search",
+  // The fallback turn is labelled in the DOM (data-fallback) and with a
+  // human-friendly caption — no developer telemetry in the bubble.
+  const fallbackTurn = page.locator(".chatTurns article").last();
+  expect(await fallbackTurn.getAttribute("data-fallback")).toBe("true");
+  await expect(fallbackTurn.locator(".turnMeta")).toContainText(
+    "On-device model unavailable — showing matching excerpts",
   );
   expect(posts.length).toBe(0);
 });
@@ -342,7 +352,7 @@ test("draft survives navigation and a late engine reply never repaints a changed
     await gate;
     return chatBody(ABSTAIN);
   });
-  await page.goto("/");
+  await page.goto("/?fixture=sample");
   await expectChatLanding(page);
   await seedSyntheticFiles(page);
   await backToChat(page);
@@ -377,7 +387,7 @@ test("draft survives navigation and a late engine reply never repaints a changed
 test("delete-source regression: removal retires its search hits and passages immediately", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/?fixture=sample");
   await expectChatLanding(page);
   await seedSyntheticFiles(page);
   // Import + include the synthetic invoice, then remove it again.

@@ -18,7 +18,7 @@ const test = base.extend<{ observed: void }>({
   ],
 });
 test.beforeEach(async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?fixture=sample");
   await waitLanding(page);
   await nav(page, "Intelligence");
   await expect(

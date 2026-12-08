@@ -1,5 +1,6 @@
 //! Splash on-device inference contract: bounded preparation, strict
-//! verification, staleness, sensitive-input refusal and model identity.
+//! verification, staleness, local admission of credential-like terms (Tier 1
+//! never filters content), and model identity.
 //! All model replies here are canned strings — no network involved.
 use serde_json::{Value, json};
 use vestrum_core::Desk;
@@ -111,6 +112,58 @@ fn prepare_packs_question_after_excerpt_listing() {
 }
 
 #[test]
+fn prepare_lists_source_headers_above_exact_excerpt_text() {
+    // Each numbered excerpt in the answer prompt carries a one-line
+    // Subject/From/Date header from its reviewed source, directly above the
+    // excerpt text — while `Excerpt.text` itself stays the exact body slice
+    // (no header leaks into the stored excerpt or its locator).
+    let d = seeded();
+    let p = prepare(&d, "When is the revised departure?");
+    let user = p["messages"][1]["content"].as_str().unwrap();
+    for e in p["excerpts"].as_array().unwrap() {
+        let tag = format!("[{}]", e["index"].as_u64().unwrap());
+        let pos = user.find(&tag).unwrap();
+        let rest = &user[pos + tag.len()..];
+        let header = rest.trim_start().lines().next().unwrap();
+        assert!(
+            header.starts_with("Subject: ")
+                && header.contains(" | From: ")
+                && header.contains(" | Date: "),
+            "excerpt {tag} must carry a source header line, got: {header}"
+        );
+        let text = e["text"].as_str().unwrap();
+        assert!(
+            !text.contains("Subject:"),
+            "header must not leak into Excerpt.text"
+        );
+        assert!(
+            rest.contains(text),
+            "exact excerpt text must follow its header"
+        );
+        // The header names the excerpt's own reviewed source.
+        let src = e["source"].as_str().unwrap();
+        let snap = d.snapshot();
+        let meta = snap["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["id"] == src)
+            .unwrap();
+        let subject = meta["subject"].as_str().unwrap();
+        assert!(
+            header.contains(subject),
+            "header carries the source subject"
+        );
+    }
+    // The SYSTEM prompt instructs broad overview questions to be answered
+    // with a synthesized summary over the numbered excerpts, reserving
+    // abstain for specific factual questions only.
+    let system = p["messages"][0]["content"].as_str().unwrap();
+    assert!(system.contains("overview") || system.contains("summar"));
+    assert!(system.contains("abstain"));
+}
+
+#[test]
 fn prepare_excludes_unreviewed_sources() {
     let mut d = seeded();
     let inv = include_bytes!("../../fixtures/challenge/invoice.eml");
@@ -138,20 +191,42 @@ fn prepare_excludes_unreviewed_sources() {
 }
 
 #[test]
-fn prepare_refuses_sensitive_questions() {
+fn prepare_admits_credential_like_terms_locally() {
+    // Tier 1 ("On phone") never refuses content: the question runs on the
+    // user's own device over the user's own vault, so credential-like terms
+    // are admitted. (Any PII redaction belongs to a future remote Tier 3/4
+    // privacy gateway per VADR-009, never to local Tier 1.) What can still
+    // fail is size/emptiness and an empty reviewed retrieval.
     let d = seeded();
-    assert!(d.splash_prepare("what is my password?", "default").is_err());
+    // A credential-like question that matches reviewed mail is prepared and
+    // the term is present in the prompt verbatim.
+    let p = prepare(&d, "password for the revised departure");
+    let user = p["messages"][1]["content"].as_str().unwrap();
+    assert!(user.contains("QUESTION: password for the revised departure"));
+    // Credential-like questions that match nothing are NOT refused as
+    // sensitive — they simply find no reviewed excerpts (fail closed there).
+    for q in [
+        "what is my password?",
+        "card number 4111 1111 1111 1111",
+        "iban DE89 3704 0044 0532 0130 00",
+    ] {
+        let err = d.splash_prepare(q, "default").unwrap_err();
+        assert!(
+            err.contains("No eligible reviewed excerpts"),
+            "{q} -> {err}"
+        );
+        assert!(!err.contains("sensitive"), "{q} -> {err}");
+    }
+    // "Secretary" is ordinary vocabulary: a question containing it is
+    // prepared like any other when it matches reviewed mail.
     assert!(
-        d.splash_prepare("card number 4111 1111 1111 1111", "default")
-            .is_err()
+        d.splash_prepare("secretary of the board", "default")
+            .is_ok()
     );
-    assert!(
-        d.splash_prepare("iban DE89 3704 0044 0532 0130 00", "default")
-            .is_err()
-    );
+    // Size and emptiness still fail closed.
     assert!(d.splash_prepare(&"x".repeat(501), "default").is_err());
     assert!(d.splash_prepare("   ", "default").is_err());
-    // None of these were sent: prepare failed before building a prompt.
+    // None of these were sent as a sensitive refusal; a normal question works.
     assert!(
         d.splash_prepare("when is the revised departure", "default")
             .is_ok()
@@ -159,7 +234,9 @@ fn prepare_refuses_sensitive_questions() {
 }
 
 #[test]
-fn prepare_skips_sensitive_excerpts() {
+fn prepare_admits_sensitive_excerpts_locally() {
+    // Excerpt-dropping by content is gone: a reviewed mail containing an IBAN
+    // is eligible evidence like any other reviewed window.
     let mut d = Desk::new();
     d.import(
         &eml(
@@ -183,11 +260,21 @@ fn prepare_skips_sensitive_excerpts() {
         true,
     )
     .unwrap();
-    let p = prepare(&d, "balance");
+    let p = prepare(&d, "iban balance");
     let user = p["messages"][1]["content"].as_str().unwrap();
-    assert!(!user.contains("DE89"));
+    // The IBAN-bearing excerpt is now selected and shown to the engine.
+    assert!(user.contains("DE89"));
     assert!(user.contains("revised departure"));
-    assert!(p["excerpts"].as_array().unwrap().len() == 1);
+    let ex = p["excerpts"].as_array().unwrap();
+    assert!(
+        ex.iter()
+            .any(|e| e["text"].as_str().unwrap().contains("DE89"))
+    );
+    // Every excerpt locator still resolves against the current reviewed source.
+    for e in ex {
+        let loc = serde_json::to_string(&e["locator"]).unwrap();
+        assert!(d.resolve(&loc).is_ok());
+    }
 }
 
 #[test]
@@ -322,15 +409,23 @@ fn commit_fails_closed_on_missing_model_and_finish_reason_in_stream_envelopes() 
 }
 
 #[test]
-fn commit_rejects_nonverbatim_answers_and_bad_citations() {
+fn commit_accepts_grounded_synthesis_and_rejects_bad_citations() {
     let d = seeded();
     let p = prepare(&d, "revised departure");
     let n = excerpt_with(&p, "12 December at 09:40");
-    // answer not verbatim in any cited excerpt
-    let c = json!({"status":"answered","answer":"tomorrow morning","citations":[n],"reason":"r"})
+    // A grounded paraphrase (not a verbatim substring) is now accepted: the
+    // strict provenance checks (model, stop, JSON shape, citation range,
+    // resolving locators, epoch) carry the guarantee, not verbatim matching.
+    let c = json!({"status":"answered","answer":"The train leaves on 12 December at 09:40.","citations":[n],"reason":"r"})
         .to_string();
     let r = commit(&d, &p, &raw_reply(MODEL_ID, "stop", Some(&c)));
-    assert_eq!(r["status"], "rejected");
+    assert_eq!(r["status"], "answered");
+    assert_eq!(r["answer"], "The train leaves on 12 December at 09:40.");
+    // A longer synthesized summary within the answer cap is accepted too.
+    let summary = "Revised departure: 12 December at 09:40, platform unchanged. ".repeat(20);
+    let c = json!({"status":"answered","answer":summary,"citations":[n],"reason":"r"}).to_string();
+    let r = commit(&d, &p, &raw_reply(MODEL_ID, "stop", Some(&c)));
+    assert_eq!(r["status"], "answered");
     // citation out of range
     let c =
         json!({"status":"answered","answer":"12 December at 09:40","citations":[99],"reason":"r"})
@@ -343,11 +438,31 @@ fn commit_rejects_nonverbatim_answers_and_bad_citations() {
             .to_string();
     let r = commit(&d, &p, &raw_reply(MODEL_ID, "stop", Some(&c)));
     assert_eq!(r["status"], "rejected");
-    // over-long answer
-    let long = "x".repeat(500);
+    // over-cap answer (ANSWER_CAP is 4096 bytes)
+    let long = "x".repeat(4097);
     let c = json!({"status":"answered","answer":long,"citations":[n],"reason":"r"}).to_string();
     let r = commit(&d, &p, &raw_reply(MODEL_ID, "stop", Some(&c)));
     assert_eq!(r["status"], "rejected");
+    // an answer exactly at the cap is fine
+    let cap = "x".repeat(4096);
+    let c = json!({"status":"answered","answer":cap,"citations":[n],"reason":"r"}).to_string();
+    let r = commit(&d, &p, &raw_reply(MODEL_ID, "stop", Some(&c)));
+    assert_eq!(r["status"], "answered");
+}
+
+#[test]
+fn commit_strips_an_optional_think_prefix_before_json_parse() {
+    let d = seeded();
+    let p = prepare(&d, "revised departure");
+    let n = excerpt_with(&p, "12 December at 09:40");
+    let good =
+        json!({"status":"answered","answer":"12 December at 09:40","citations":[n],"reason":"r"})
+            .to_string();
+    // A reasoning engine (think effort) may wrap the JSON in a think block.
+    let content = format!("<think>the user asks about the revised departure</think>{good}");
+    let r = commit(&d, &p, &raw_reply(MODEL_ID, "stop", Some(&content)));
+    assert_eq!(r["status"], "answered");
+    assert_eq!(r["answer"], "12 December at 09:40");
 }
 
 #[test]
@@ -692,9 +807,9 @@ fn effort_levels_set_real_token_budgets() {
     // unknown effort is refused before anything is prepared
     assert!(d.splash_prepare("revised departure", "verbose").is_err());
     for (effort, tokens, thinking) in [
-        ("instant", 64u64, false),
-        ("default", 256, false),
-        ("think", 1024, true),
+        ("instant", 512u64, false),
+        ("default", 2048, false),
+        ("think", 4096, true),
     ] {
         let p: Value =
             serde_json::from_str(&d.splash_prepare("revised departure", effort).unwrap()).unwrap();

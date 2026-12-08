@@ -27,9 +27,17 @@ import "@fontsource/spectral/latin-700.css";
 import "./style.css";
 import { call } from "./client";
 import { askEngine, engineStatus, syncEnginePin } from "./splash";
-import { SPLASH_BASE } from "./splashPolicy";
 import { initVisualViewport } from "./useVisualViewport";
-import { Claims, ExcerptRow, Modal, NativeModelPicker, RequestsPanel, SourceRow, SplashPanel } from "./ui";
+import {
+  Claims,
+  ExcerptRow,
+  Modal,
+  NativeModelPicker,
+  RequestsPanel,
+  SourceRow,
+  SplashPanel,
+  modelDisplayName,
+} from "./ui";
 import { SourceReader } from "./SourceReader";
 import { Chat } from "./Chat";
 import { Drawer, type DrawerPage } from "./Drawer";
@@ -72,7 +80,15 @@ const prompts: Record<string, string> = {
   Deadline: "When is it due?",
   Amount: "What amount is on record?",
 };
-const boot = call("boot");
+// Default boot loads the bundled Clinton email archive (public archive
+// transcriptions); the 6 synthetic Alpine train fixtures load only on the
+// explicit `?fixture=sample` query used by the synthetic e2e/gold tests.
+const boot = call(
+  "boot",
+  new URLSearchParams(window.location.search).get("fixture") === "sample"
+    ? "sample"
+    : "clinton",
+);
 const findSources = (query: string) => call("search", query);
 const findPassages = (query: string) => call("passages", query);
 function App() {
@@ -337,7 +353,7 @@ function App() {
     if (!file || !question.trim() || asking) return;
     setAsking(true);
     try {
-      const data = await call("query", file.key, question, "Local");
+      const data = await call("query", file.key, question, "On phone");
       setAnswer({ q: question.trim(), data });
       setQ("");
     } catch (e) {
@@ -388,7 +404,7 @@ function App() {
           aria-haspopup="dialog"
         >
           <span className="dot" />
-          Local
+          On phone
           <ChevronDown size={14} />
         </button>
       </header>
@@ -402,10 +418,11 @@ function App() {
               </button>
               <span aria-hidden="true"> · </span>
               {page === "Intelligence"
-                ? desk?.sampleCount === desk?.sources.length &&
-                  desk?.sampleCount
+                ? desk?.vaultKind === "sample"
                   ? "Sample correspondence"
-                  : "Personal correspondence"
+                  : desk?.vaultKind === "clinton"
+                    ? "Clinton email archive"
+                    : "Personal correspondence"
                 : page}
             </div>
             <h1>{titles[page]}</h1>
@@ -441,16 +458,23 @@ function App() {
                     <div className="eyebrow">
                       <Bookmark size={14} /> Featured file
                     </div>
-                    <h2>{file?.title ?? "An empty desk"}</h2>
+                    <h2>
+                      {file?.title ??
+                        (desk.sources.length > 0
+                          ? "Your vault is ready in Chat"
+                          : "An empty desk")}
+                    </h2>
                     <p>
                       {file
                         ? (file.rows.find(
                             (r) =>
                               r.field === "Route" && r.status !== "conflict",
                           )?.active[0]?.value ?? file.sender)
-                        : "Import a message in Vault to begin."}
+                        : desk.sources.length > 0
+                          ? `${desk.sources.length} sources in session — no structured booking references detected yet. Ask about them in Chat or browse originals in Knowledge.`
+                          : "Import a message in Vault to begin."}
                     </p>
-                    {file && (
+                    {file ? (
                       <button
                         className="openFile"
                         onClick={() => {
@@ -460,6 +484,23 @@ function App() {
                       >
                         Read file <ArrowRight size={15} />
                       </button>
+                    ) : (
+                      desk.sources.length > 0 && (
+                        <div className="featureActions">
+                          <button
+                            className="openFile"
+                            onClick={() => navigate("Chat")}
+                          >
+                            Ask in Chat <ArrowRight size={15} />
+                          </button>
+                          <button
+                            className="textLink"
+                            onClick={() => navigate("Knowledge")}
+                          >
+                            Browse originals in Knowledge <ArrowRight size={14} />
+                          </button>
+                        </div>
+                      )
                     )}
                   </div>
                   {file && (
@@ -605,7 +646,11 @@ function App() {
               <FileTile key={f.key} f={f} action={() => select(f)} />
             ))}
             {!desk.files.length && (
-              <p>No reviewed correspondence contains a supported reference.</p>
+              <p>
+                {desk.sources.length > 0
+                  ? `No structured journeys or bookings found across your ${desk.sources.length} sources yet.`
+                  : "No reviewed correspondence contains a supported reference."}
+              </p>
             )}
           </div>
         )}
@@ -799,10 +844,10 @@ function App() {
         <Modal title="Inference settings" close={() => setTier(false)}>
           <h2>Where answers run</h2>
           {[
-            ["Local", "Selected · On-device engine"],
+            ["On phone", "Selected · On-device model"],
             ["Home", "Unavailable · No paired server"],
             ["EU cloud", "Unavailable · No approved destination"],
-            ["Other BYOK", "Unavailable · No disclosure gateway"],
+            ["Other", "Unavailable · No disclosure gateway"],
           ].map(([n, s], i) => (
             <button
               className={"tierRow t" + i}
@@ -815,7 +860,7 @@ function App() {
                     n +
                       " is unavailable in this build (" +
                       s.replace("Unavailable · ", "") +
-                      "). Nothing was sent: the engine stays Local and your draft and sources stay on this device.",
+                      "). Nothing was sent: the engine stays On phone and your draft and sources stay on this device.",
                   );
               }}
             >
@@ -830,18 +875,24 @@ function App() {
             </p>
           )}
           <p>
-            Tier describes where bytes may go. Only Local runs in this phase; an
-            unavailable tier can never switch the engine or transmit a draft.
+            <b>Home</b> lets you pair your <b>www.ingalantur.eu</b> machine as a
+            personal server. <b>Other</b> lets you bring your own key (BYOK).
+          </p>
+          <p>
+            The tier describes where bytes may go. Only On phone runs in this
+            phase; an unavailable tier can never switch the engine or transmit
+            a draft.
           </p>
           <p className="splashStatus">
-            On-device engine · Splash {SPLASH_BASE} —{" "}
+            On-device model ·{" "}
             {engine?.state === "ready"
-              ? "ready · " + engine.model
+              ? "Ready · " + modelDisplayName(engine.model ?? "")
               : engine?.state === "disabled"
-                ? "off · app is not hosted on loopback, no inference runs"
+                ? "Off · the app is not hosted on this device, so no inference runs"
                 : engine
-                  ? "unavailable" + (engine.detail ? " · " + engine.detail : "")
-                  : "checking…"}
+                  ? "Unavailable" +
+                    (engine.detail ? " · " + engine.detail : "")
+                  : "Checking…"}
           </p>
           <NativeModelPicker
             onEngineChanged={() =>

@@ -9,12 +9,14 @@ import org.json.JSONObject
  * GGUF. The file is loaded as a plain GGUF — never renamed or repackaged.
  *
  * Per request the prompt is rendered with the model's own chat template
- * (thinking disabled via `chat_template_kwargs`, matching the product's
- * `chat_template_kwargs: {"enable_thinking": false}`), sampled
- * deterministically (temperature 0 + the request seed), capped at
- * [MAX_OUTPUT_CAP] output tokens inside a 4096-token context, and the reply
- * carries a truthful finish_reason ("stop" on EOS, "length" on the cap).
- * Unlike the LiteRT-LM path this engine supports true token streaming:
+ * (thinking honored per request via `chat_template_kwargs`, matching the
+ * product's `enable_thinking` flag), sampled deterministically (temperature 0
+ * + the request seed), capped at [MAX_OUTPUT_CAP] output tokens, and run in a
+ * context that grows on demand up to [MAX_CONTEXT_CAP] (16K) — so the
+ * "Think longer" effort (16K context, thinking on, 4096-token output budget)
+ * works on the qualification handset with LFM-3-1.7B-QAT. The reply carries a
+ * truthful finish_reason ("stop" on EOS, "length" on the cap). Unlike the
+ * LiteRT-LM path this engine supports true token streaming:
  * [completeStreaming] delivers each detokenized piece as it is generated.
  */
 class LlamaCppEngine(private val modelPath: String) : OnDeviceEngine {
@@ -27,9 +29,11 @@ class LlamaCppEngine(private val modelPath: String) : OnDeviceEngine {
 
     override val maxOutputCap: Int = MAX_OUTPUT_CAP
 
-    /** Thinking is disabled per request via `chat_template_kwargs`
-     * (`enable_thinking: false`), matching the product's prepared requests. */
-    override val thinking: Boolean = false
+    /** 16K context: the largest context this engine will create on demand. */
+    override val maxContextCap: Int = MAX_CONTEXT_CAP
+
+    /** The reasoning template is honored per request ([thinking]). */
+    override val thinkingSupported: Boolean = THINKING_SUPPORTED
 
     @Synchronized
     override fun load() {
@@ -48,8 +52,9 @@ class LlamaCppEngine(private val modelPath: String) : OnDeviceEngine {
         maxTokens: Int,
         seed: Int,
         jsonObject: Boolean,
+        thinking: Boolean,
     ): Completion {
-        val raw = nativeComplete(requireHandle(), system, user, cap(maxTokens), seed, jsonObject, null)
+        val raw = nativeComplete(requireHandle(), system, user, cap(maxTokens), seed, jsonObject, thinking, null)
         return parseCompletion(raw)
     }
 
@@ -60,6 +65,7 @@ class LlamaCppEngine(private val modelPath: String) : OnDeviceEngine {
         maxTokens: Int,
         seed: Int,
         jsonObject: Boolean,
+        thinking: Boolean,
         onToken: (String) -> Unit,
     ): Completion {
         val sink = object : TokenSink {
@@ -67,7 +73,7 @@ class LlamaCppEngine(private val modelPath: String) : OnDeviceEngine {
                 onToken(piece)
             }
         }
-        val raw = nativeComplete(requireHandle(), system, user, cap(maxTokens), seed, jsonObject, sink)
+        val raw = nativeComplete(requireHandle(), system, user, cap(maxTokens), seed, jsonObject, thinking, sink)
         return parseCompletion(raw)
     }
 
@@ -115,7 +121,8 @@ class LlamaCppEngine(private val modelPath: String) : OnDeviceEngine {
      * One bounded completion. Returns a JSON string with content,
      * finish_reason, prompt_tokens, completion_tokens. When [sink] is not
      * null, each generated piece is also delivered to sink.onToken as soon
-     * as it is produced (true token streaming).
+     * as it is produced (true token streaming). [thinking] enables the
+     * model's reasoning template; the context grows on demand up to 16K.
      */
     private external fun nativeComplete(
         handle: Long,
@@ -124,6 +131,7 @@ class LlamaCppEngine(private val modelPath: String) : OnDeviceEngine {
         maxTokens: Int,
         seed: Int,
         jsonObject: Boolean,
+        thinking: Boolean,
         sink: TokenSink?,
     ): String
 
@@ -131,10 +139,14 @@ class LlamaCppEngine(private val modelPath: String) : OnDeviceEngine {
 
     companion object {
         private const val TAG = "vestrum-llamacpp"
-        /** Bounded context: 4096 tokens, the bound the product pins. */
+        /** Initial bounded context (tokens); grows on demand up to MAX_CONTEXT_CAP. */
         const val MAX_TOKENS = 4096
-        /** The product bound for one reply (src/splashPolicy.ts max_tokens). */
-        const val MAX_OUTPUT_CAP = 256
+        /** Largest context this engine creates on demand (Think longer: 16K). */
+        const val MAX_CONTEXT_CAP = 16384
+        /** Output-token cap for one reply (Think longer's budget). */
+        const val MAX_OUTPUT_CAP = 4096
+        /** The reasoning template is honored per request. */
+        const val THINKING_SUPPORTED = true
         /** Generation threads on the big cores of the qualification handset. */
         private const val THREADS = 4
 

@@ -247,14 +247,29 @@ test("engine request shape: non-streaming, deterministic, per-effort bounded; on
   // Token budget and reasoning switch are baked per effort level, not fixed.
   assert.ok(splashRs.includes('"max_tokens": effort.max_tokens()'), "per-effort token budget");
   assert.ok(splashRs.includes('"enable_thinking": effort.thinking()'), "thinking tied to effort");
-  assert.ok(/Effort::Instant => 64/.test(splashRs), "instant budget 64");
-  assert.ok(/Effort::Default => 256/.test(splashRs), "default budget 256");
-  assert.ok(/Effort::Think => 1024/.test(splashRs), "think budget 1024");
-  // The capped on-device adapter refuses what it cannot honor: output cap 256,
-  // reasoning template off — the UI disables that effort level explicitly.
+  assert.ok(/Effort::Instant => 512/.test(splashRs), "instant budget 512");
+  assert.ok(/Effort::Default => 2048/.test(splashRs), "default budget 2048");
+  assert.ok(/Effort::Think => 4096/.test(splashRs), "think-longer budget 4096");
+  // No local sensitive-term filtering on Tier 1 (VADR-009: PII/credential
+  // redaction belongs to a future remote gateway, never local Tier 1).
+  assert.ok(!/SENSITIVE_TERMS|looks_sensitive|card_like/.test(splashRs), "no local content blocklist");
+  assert.ok(/ANSWER_CAP: usize = 4096/.test(splashRs), "answer cap 4096");
+  // The capped LiteRT adapter keeps honestly reporting its EKV4096 caps:
+  // output cap 256, context 4096, reasoning template off — the UI disables
+  // Think longer there explicitly.
   const lite = read("android/app/src/main/java/org/vestrum/desk/engine/LiteRtEngine.kt");
-  assert.ok(/MAX_OUTPUT_CAP = 256/.test(lite), "on-device output cap 256");
-  assert.ok(/enableThinking = false/.test(lite), "on-device thinking disabled");
+  assert.ok(/MAX_OUTPUT_CAP = 256/.test(lite), "LiteRT on-device output cap 256");
+  assert.ok(/MAX_TOKENS = 4096/.test(lite), "LiteRT on-device context cap 4096");
+  assert.ok(/THINKING_SUPPORTED = false/.test(lite), "LiteRT thinking off");
+  // The llama.cpp QAT engine supports the large context + thinking:
+  // Think longer is enabled on the Fold with LFM-3-1.7B-QAT.
+  const llama = read("android/app/src/main/java/org/vestrum/desk/engine/LlamaCppEngine.kt");
+  assert.ok(/MAX_OUTPUT_CAP = 4096/.test(llama), "llama.cpp output cap 4096");
+  assert.ok(/MAX_CONTEXT_CAP = 16384/.test(llama), "llama.cpp 16K context cap");
+  assert.ok(/THINKING_SUPPORTED = true/.test(llama), "llama.cpp thinking on");
+  const jni = read("android/app/src/main/cpp/vestrum_llama_jni.cpp");
+  assert.ok(/kJsonObjectGrammar/.test(jni) && /jsonObject/.test(jni), "json_object applies the GBNF grammar");
+  assert.ok(/<think>/.test(jni), "optional think prefix handled");
 });
 
 test("transport bounds stay bounded", () => {

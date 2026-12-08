@@ -63,7 +63,18 @@ function TurnView({
 }) {
   const cites = turn.citations ?? [];
   return (
-    <article className={"turn phase-" + turn.phase}>
+    // Transport/timing telemetry lives ONLY in data-* attributes on the
+    // turn (data-transport, data-first-event-ms, data-verified-ms,
+    // data-fallback) so automated tests and qualification checks can verify
+    // real SSE streaming and exact timings — it is never rendered as text in
+    // the user's conversation.
+    <article
+      className={"turn phase-" + turn.phase}
+      data-transport={turn.transport}
+      data-first-event-ms={turn.timing?.firstEventMs ?? undefined}
+      data-verified-ms={turn.timing?.verifiedMs}
+      data-fallback={turn.fallback ? "true" : undefined}
+    >
       <p className="userTurn">{turn.question}</p>
       <div className="assistantTurn">
         {turn.phase === "waiting" && <PrefillEntry />}
@@ -80,7 +91,10 @@ function TurnView({
         {turn.phase === "verified" && turn.result && (
           <>
             {turn.fallback ? (
-              <p className="fallbackNote">{turn.result.reason}</p>
+              <>
+                <p className="fallbackNote">{turn.result.reason}</p>
+                <p className="turnMeta">On-device model unavailable — showing matching excerpts</p>
+              </>
             ) : (
               <>
                 {turn.result.status === "answered" && turn.result.answer && (
@@ -89,17 +103,6 @@ function TurnView({
                 {turn.result.status !== "answered" && <p>{turn.result.reason}</p>}
               </>
             )}
-            <p className="turnMeta">
-              {turn.fallback
-                ? "deterministic local search · engine unavailable"
-                : turn.transport === "stream"
-                  ? "transport stream · verified reveal"
-                  : "single request · verified reveal"}
-              {turn.timing &&
-                (turn.timing.firstEventMs !== null
-                  ? ` · first event ${Math.round(turn.timing.firstEventMs)} ms · verified ${Math.round(turn.timing.verifiedMs)} ms`
-                  : ` · verified ${Math.round(turn.timing.verifiedMs)} ms`)}
-            </p>
             {cites.length > 0 && (
               <div className="reqCites">
                 {cites.map((c, j) => (
@@ -129,9 +132,11 @@ function TurnView({
   );
 }
 
-/** One compact effort control. Each level shows its real per-request budgets;
- * levels the active on-device adapter cannot honor are disabled with the
- * reason at the control (docs/CHAT-INTERACTION.md gate 3). */
+/** One compact effort control. The button and menu show ONLY the level name
+ * (plus a short plain-English hint) — token budgets and timeouts are
+ * internal and never rendered. Levels the active on-device adapter cannot
+ * honor are disabled with a plain-English reason at the control
+ * (docs/CHAT-INTERACTION.md gate 3). */
 function useDismiss(open: boolean, setOpen: (v: boolean) => void, ref: RefObject<HTMLElement | null>) {
   useEffect(() => {
     if (!open) return;
@@ -173,10 +178,10 @@ function EffortControl({
         className="effortBtn"
         aria-haspopup="menu"
         aria-expanded={openMenu}
-        aria-label={"Effort: " + spec.label + ", " + spec.maxTokens + " tokens, " + Math.round(spec.timeoutMs / 1000) + " seconds"}
+        aria-label={"Effort: " + spec.label}
         onClick={() => setOpenMenu((v) => !v)}
       >
-        {spec.label} · {spec.maxTokens} tok
+        {spec.label}
       </button>
       {openMenu && (
         <div className="effortMenu" role="menu" aria-label="Effort level">
@@ -196,9 +201,7 @@ function EffortControl({
                 }}
               >
                 <b>{e.label}</b>
-                <small>
-                  {e.maxTokens} tokens · {Math.round(e.timeoutMs / 1000)} s{e.thinking ? " · thinking" : ""}
-                </small>
+                <small>{e.hint}</small>
                 {!support.ok && <small className="unsupported">{support.reason}</small>}
               </button>
             );
@@ -235,14 +238,19 @@ export function Chat({
   const fileRef = useRef<HTMLInputElement>(null);
   const pollRef = useRef<number | null>(null);
 
-  // Native adapter capabilities (Android LiteRT-LM: output cap, thinking
-  // switch) drive which effort levels are offered.
+  // Native adapter capabilities (Android on-device engines: output cap,
+  // context cap, thinking switch) drive which effort levels are offered.
   useEffect(() => {
     const host = nativeHost();
     if (!host?.engineState) return;
     const read = () => {
       const s = parseJson<NativeEngineState>(host.engineState!());
-      if (s) setCaps({ maxOutputCap: s.maxOutputCap, thinking: s.thinking });
+      if (s)
+        setCaps({
+          maxOutputCap: s.maxOutputCap,
+          maxContextCap: s.maxContextCap,
+          thinking: s.thinking,
+        });
     };
     read();
     const t = window.setInterval(read, 1500);

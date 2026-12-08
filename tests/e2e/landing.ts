@@ -1,12 +1,12 @@
 import { expect, type Page } from "@playwright/test";
 
 // Landing helpers for the chat-first shell after the chat-landing slice: the
-// only top-bar controls are the top-left "Chat" menu switcher and the tier selector, and
-// the boot sample is the synthetic fixture pack (fixtures/mail), so the desk
-// starts with the reviewed Alpine fixture files already present. The named
-// public-archive vault stays loadable on demand through the Vault page.
-// Everything here is synthetic: the public archive is never loaded, fetched
-// or transmitted. Navigation helpers live in ./nav (drawer-based).
+// only top-bar controls are the top-left "Chat" menu switcher and the tier selector.
+// Synthetic browser runs navigate to `/?fixture=sample`, which boots the desk
+// with the synthetic fixture pack (fixtures/mail), so the desk starts with the
+// reviewed Alpine fixture files already present. The named public archive
+// (clinton.json) is never loaded or read in these runs.
+// Navigation helpers live in ./nav (drawer-based).
 
 import { nav, waitLanding } from "./nav";
 
@@ -15,7 +15,7 @@ export async function expectChatLanding(page: Page) {
   await page.evaluate(() => document.fonts.ready);
 }
 
-// The synthetic fixtures are part of the boot sample now; nothing to import.
+// The synthetic fixtures boot via ?fixture=sample; nothing to import.
 export async function seedSyntheticFiles(_page: Page) {
   await expect(_page.getByRole("heading", { name: "Vestrum (Latin)", exact: true })).toBeVisible();
 }
@@ -31,7 +31,7 @@ export async function openIntelligence(page: Page) {
 
 // Full routine boot: chat landing open, Intelligence desk open.
 export async function bootDesk(page: Page) {
-  await page.goto("/");
+  await page.goto("/?fixture=sample");
   await expectChatLanding(page);
   await openIntelligence(page);
 }

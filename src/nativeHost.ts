@@ -12,9 +12,13 @@
 //   `llamacpp/<file>@sha256:<hex>`. The page forwards it to the Rust core
 //   (splashSetEnginePin), which pins every engine check to it.
 // - engineState(): JSON status of the native engine loader:
-//   `{state: "none"|"loading"|"ready"|"error", file?, bytes?, sha256?, model?, backend?, load_ms?, error?}`.
+//   `{state: "none"|"loading"|"ready"|"error", file?, bytes?, sha256?, model?, backend?, load_ms?, error?}`
+//   plus the active engine's capabilities `maxOutputCap`, `maxContextCap` and
+//   `thinking` (read by src/effort.ts to disable unsupported effort levels).
 // - listModels(): JSON array of staged model files:
-//   `[{name, size, pinned, active}]` from the user-granted staging folder.
+//   `[{name, display?, size, pinned, active}]` from the user-granted staging
+//   folder; `display` is the clean manifest name (raw file names and hashes
+//   stay off the primary UI labels).
 // - pickModelFolder(): opens the system folder picker (SAF tree grant) for
 //   the staging folder, e.g. Download/Vestrum.
 // - selectModel(name): starts a background load of that staged file
@@ -22,6 +26,8 @@
 //   returns JSON `{started: boolean, error?: string}`.
 export type NativeModelEntry = {
   name: string;
+  /** Clean display name from the pinned manifest (e.g. "LFM-3-1.7B-QAT"). */
+  display?: string;
   size: number;
   pinned: boolean;
   active: boolean;
@@ -36,10 +42,12 @@ export type NativeEngineState = {
   load_ms?: number;
   error?: string;
   // Capabilities of the ACTIVE on-device engine (LiteRtEngine.kt or
-  // LlamaCppEngine.kt): the output-token cap for one reply and whether the
-  // reasoning template is enabled. The effort control uses them to disable
-  // levels the engine cannot honor (see src/effort.ts).
+  // LlamaCppEngine.kt): the output-token cap and context-token cap for one
+  // reply/context and whether the reasoning template is honored. The effort
+  // control uses them to disable levels the engine cannot honor (see
+  // src/effort.ts).
   maxOutputCap?: number;
+  maxContextCap?: number;
   thinking?: boolean;
 };
 // Device-only speech-to-text bridge (Android 13+ ON-DEVICE SpeechRecognizer

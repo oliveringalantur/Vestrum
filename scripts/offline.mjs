@@ -31,7 +31,9 @@ self.addEventListener('activate',event=>event.waitUntil((async()=>{
 })()));
 self.addEventListener('fetch',event=>{
  const url=new URL(event.request.url),key=url.pathname==='/'?'/index.html':url.pathname;
- if(event.request.method==='GET'&&url.origin===self.location.origin&&!url.search&&paths.has(key)){
+ // The app shell is served for the root path with ANY query string (e.g.
+ // /?fixture=sample deep links); asset paths keep requiring no query.
+ if(event.request.method==='GET'&&url.origin===self.location.origin&&(url.pathname==='/'||!url.search)&&paths.has(key)){
  event.respondWith(caches.open(version).then(async cache=>(await cache.match(key))||fetch(event.request)));
  }
 });\n`,

@@ -1,16 +1,18 @@
 import { useEffect, useRef } from "react";
-import { ArrowLeft, Compass, LibraryBig, LockKeyhole, MessageSquarePlus, ScrollText } from "lucide-react";
+import { ArrowLeft, Compass, LibraryBig, LockKeyhole, MessageSquare, MessageSquarePlus, ScrollText } from "lucide-react";
 import type { ChatApi, Thread } from "./chatState";
 
 // The only top-bar navigation: the top-left "Chat" switcher (sidebar glyph +
-// chevron) opens a drawer over the left half of the conversation. Workspace
-// tabs on top, then new chat + thread titles, and a return-to-chat control at
-// the bottom right. Back (Android hardware back via a pushed history state),
-// Escape, the backdrop and the return control all close it onto the same
-// draft/thread and restore focus.
-export type DrawerPage = "Vault" | "Knowledge" | "Life" | "Intelligence";
+// chevron) opens a drawer over the left half of the conversation. Chat is
+// the FIRST tab (highlighted while the chat page is active), then the
+// workspace tabs, then new chat + thread titles, and a return-to-chat
+// control at the bottom right. Back (Android hardware back via a pushed
+// history state), Escape, the backdrop and the return control all close it
+// onto the same draft/thread and restore focus.
+export type DrawerPage = "Chat" | "Vault" | "Knowledge" | "Life" | "Intelligence";
 
 const TABS: [DrawerPage, typeof LockKeyhole][] = [
+  ["Chat", MessageSquare],
   ["Vault", LockKeyhole],
   ["Knowledge", LibraryBig],
   ["Life", Compass],
@@ -87,7 +89,11 @@ export function Drawer({
   }, [open, onClose, restoreFocusRef]);
 
   if (!open) return null;
-  const threads: Thread[] = chat.threads;
+  // Only real conversations are listed: an empty untitled thread (zero
+  // turns, no title — e.g. the fresh thread auto-created for a new vault
+  // epoch) is never rendered as a duplicate "New chat" button right under
+  // the + New chat action.
+  const threads: Thread[] = chat.threads.filter((t) => t.title !== "" || t.turns.length > 0);
   return (
     <>
       <button className="backdrop" aria-label="Close menu" tabIndex={-1} onClick={onClose} />
@@ -118,7 +124,7 @@ export function Drawer({
               {t.title || "New chat"}
             </button>
           ))}
-          {threads.length <= 1 && (
+          {threads.length === 0 && (
             <p className="drawerEmpty">Conversations in this vault appear here. Nothing is stored beyond this session.</p>
           )}
         </div>

@@ -78,14 +78,31 @@ export function useChat(vaultEpoch: number): ChatApi {
   threadsRef.current = threads;
   epochRef.current = vaultEpoch;
 
-  // Bound history to the owning vault: a replaced vault drops its threads.
+  // Bound history to the owning vault: a replaced vault drops its threads,
+  // and whenever no thread exists for the current vault epoch — on the
+  // initial mount AND on every vault replacement (clear session / restore) —
+  // a fresh thread is created and activated immediately, so the composer
+  // always has a live thread to type into (never a dead id-0 placeholder
+  // whose setDraft would be a no-op).
   useEffect(() => {
-    setThreads((prev) => {
-      const kept = prev.filter((t) => t.vaultEpoch === vaultEpoch);
-      if (kept.length === prev.length) return prev;
-      setActiveId((cur) => (kept.some((t) => t.id === cur) ? cur : (kept[0]?.id ?? 0)));
-      return kept;
-    });
+    const prev = threadsRef.current;
+    const kept = prev.filter((t) => t.vaultEpoch === vaultEpoch);
+    if (kept.length > 0) {
+      if (kept.length !== prev.length) setThreads(kept);
+      setActiveId((cur) => (kept.some((t) => t.id === cur) ? cur : kept[0].id));
+      return;
+    }
+    const t: Thread = {
+      id: nextId.current++,
+      title: "",
+      vaultEpoch,
+      createdAt: Date.now(),
+      draft: "",
+      effort: DEFAULT_EFFORT,
+      turns: [],
+    };
+    setThreads([t]);
+    setActiveId(t.id);
   }, [vaultEpoch]);
 
   const newChat = useCallback(() => {
@@ -100,12 +117,6 @@ export function useChat(vaultEpoch: number): ChatApi {
     };
     setThreads((prev) => [...prev, t]);
     setActiveId(t.id);
-  }, []);
-
-  // A first thread exists from the start so the landing entry has a home.
-  useEffect(() => {
-    if (threadsRef.current.length === 0) newChat();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const selectThread = useCallback((id: number) => setActiveId(id), []);

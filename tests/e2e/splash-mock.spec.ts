@@ -8,6 +8,8 @@ import { watchLoopback } from "./loopback";
 import { nav, waitLanding } from "./nav";
 
 const MODEL = "unsloth/Qwen4-35B-A3B-GGUF:UD-Q3_K_XL";
+// The UI shows the clean model name only (no raw runtime id, no hash).
+const MODEL_NAME = "Qwen4-35B-A3B-GGUF";
 const SPLASH = "http://127.0.0.1:8000";
 const APP = "http://127.0.0.1:4173";
 
@@ -114,15 +116,15 @@ async function mockEngine(
 }
 
 async function openAsk(page: Page) {
-  await page.goto("/");
+  await page.goto("/?fixture=sample");
   await waitLanding(page);
   await nav(page, "Knowledge");
   await page.getByRole("button", { name: "Ask", exact: true }).click();
-  await expect(page.getByText(/On-device engine · Splash/)).toBeVisible();
+  await expect(page.getByText(/On-device model/)).toBeVisible();
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?fixture=sample");
   await waitLanding(page);
   await page.evaluate(() => document.fonts.ready);
 });
@@ -134,13 +136,19 @@ test("mocked engine answers, the request is bounded, and the citation opens the 
     body: chatBody(oracle(post!, "revised departure", "12 December at 09:40")),
   }));
   await openAsk(page);
-  await expect(page.locator(".splashStatus")).toContainText("ready · " + MODEL);
+  await expect(page.locator(".splashStatus")).toContainText("Ready · " + MODEL_NAME);
+  // Visible text shows the clean name only; the exact pinned identity is
+  // exposed via data-model (and never rendered as text).
+  await expect(page.locator(".splashStatus").first()).toHaveAttribute("data-model", MODEL);
+  await expect(page.locator(".splashStatus").first()).not.toContainText(MODEL);
   await page
     .getByRole("textbox", { name: "Ask the on-device engine" })
     .fill("When is the revised departure?");
   await page.getByRole("button", { name: "Ask engine", exact: true }).click();
   const panel = page.locator(".splashResult.answered");
   await expect(panel).toBeVisible({ timeout: 15000 });
+  await expect(panel).toHaveAttribute("data-model", MODEL);
+  await expect(panel).not.toContainText(MODEL);
   await expect(panel.locator(".splashAnswer")).toHaveText("“12 December at 09:40”");
   // The request that reached the "engine" was bounded and named the model.
   expect(posts.length).toBe(1);
@@ -153,7 +161,14 @@ test("mocked engine answers, the request is bounded, and the citation opens the 
   const excerpts = user.split(/^\[\d+\] /m).slice(1);
   expect(excerpts.length).toBeGreaterThan(0);
   expect(excerpts.length).toBeLessThanOrEqual(6);
-  for (const e of excerpts) expect(e.length).toBeLessThanOrEqual(1024);
+  for (const e of excerpts) {
+    // Each part is a Subject/From/Date header line above the exact excerpt
+    // text; the body slice itself stays within the window cap.
+    const header = e.slice(0, e.indexOf("\n")).trimStart();
+    expect(header).toMatch(/^Subject: .+ \| From: .+ \| Date: /);
+    const text = e.slice(e.indexOf("\n") + 1);
+    expect(text.length).toBeLessThanOrEqual(1024);
+  }
   // The citation opens the original with the validated highlight.
   await panel.locator(".reqCite").first().click();
   await expect(page.locator("dialog mark")).toContainText(
@@ -179,7 +194,7 @@ test("engine reply naming the wrong model is rejected", async ({ page }) => {
   await expect(panel.locator(".splashAnswer")).toHaveCount(0);
 });
 
-test("malformed engine content and non-verbatim answers are rejected", async ({ page }) => {
+test("malformed engine content is rejected; a grounded paraphrase is accepted", async ({ page }) => {
   let call = 0;
   await mockEngine(page, () => {
     call += 1;
@@ -189,9 +204,9 @@ test("malformed engine content and non-verbatim answers are rejected", async ({ 
           ? "The answer is 09:40, I am sure." // not JSON
           : JSON.stringify({
               status: "answered",
-              answer: "half past nine",
+              answer: "The revised departure is on 12 December at 09:40.",
               citations: [1],
-              reason: "mock",
+              reason: "grounded summary",
             }),
       ),
     };
@@ -207,9 +222,12 @@ test("malformed engine content and non-verbatim answers are rejected", async ({ 
   );
   await box.fill("When is the revised departure again?");
   await ask.click();
-  await expect(page.locator(".splashResult.rejected")).toContainText(
-    "not verbatim",
-    { timeout: 15000 },
+  // Synthesis is allowed now: a grounded paraphrase citing a real excerpt is
+  // answered (provenance is enforced by Rust, not by verbatim matching).
+  const panel = page.locator(".splashResult.answered");
+  await expect(panel).toBeVisible({ timeout: 15000 });
+  await expect(panel.locator(".splashAnswer")).toHaveText(
+    "“The revised departure is on 12 December at 09:40.”",
   );
 });
 
@@ -255,8 +273,8 @@ test("stopped engine: status unavailable, ask fails closed, deterministic search
 }) => {
   await page.route(SPLASH + "/**", (route) => route.abort());
   await openAsk(page);
-  await expect(page.getByText(/On-device engine · Splash/)).toContainText(
-    "unavailable",
+  await expect(page.getByText(/On-device model/)).toContainText(
+    "Unavailable",
     { timeout: 15000 },
   );
   await page

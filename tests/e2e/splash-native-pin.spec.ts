@@ -12,6 +12,8 @@ const MAC_MODEL = "unsloth/Qwen4-35B-A3B-GGUF:UD-Q3_K_XL";
 const PIN_SHA =
   "662dd1c3d844081ccfaaac8ee26daf477788f08aedbc7588d52465296064de64";
 const PIN_MODEL = `litertlm/LFM3-1.7B_mixed_int4_ekv4096.litertlm@sha256:${PIN_SHA}`;
+// Clean display name the UI shows for the pinned model (raw id/hash stay hidden).
+const PIN_NAME = "LFM3-1.7B-int4";
 const SPLASH = "http://127.0.0.1:8000";
 const APP = "http://127.0.0.1:4173";
 
@@ -143,7 +145,7 @@ async function openAsk(page: Page) {
   await page.evaluate(() => document.fonts.ready);
   await nav(page, "Knowledge");
   await page.getByRole("button", { name: "Ask", exact: true }).click();
-  await expect(page.getByText(/On-device engine · Splash/)).toBeVisible();
+  await expect(page.getByText(/On-device model/)).toBeVisible();
 }
 
 const HOST_STATE = JSON.stringify({
@@ -156,6 +158,7 @@ const HOST_STATE = JSON.stringify({
 const HOST_MODELS = JSON.stringify([
   {
     name: "LFM3-1.7B_mixed_int4_ekv4096.litertlm",
+    display: "LFM3-1.7B-int4",
     size: 1441693696,
     pinned: true,
     active: false,
@@ -168,7 +171,7 @@ test.beforeEach(async ({ page }) => {
     state: HOST_STATE,
     models: HOST_MODELS,
   });
-  await page.goto("/");
+  await page.goto("/?fixture=sample");
   await waitLanding(page);
   await page.evaluate(() => document.fonts.ready);
 });
@@ -181,7 +184,7 @@ test("native pin: status, ask and citation all use the host-pinned litertlm iden
   }));
   await openAsk(page);
   await expect(page.locator(".splashStatus")).toContainText(
-    "ready · " + PIN_MODEL,
+    "Ready · " + PIN_NAME,
   );
   await page
     .getByRole("textbox", { name: "Ask the on-device engine" })
@@ -206,8 +209,8 @@ test("native pin: a models listing without the pinned digest is not accepted", a
     { status: 200, body: modelsBody(PIN_MODEL) }, // no sha256 field
   );
   await openAsk(page);
-  await expect(page.locator(".splashStatus")).toContainText("unavailable");
-  await expect(page.locator(".splashStatus")).not.toContainText("ready");
+  await expect(page.locator(".splashStatus")).toContainText("Unavailable");
+  await expect(page.locator(".splashStatus")).not.toContainText("Ready");
 });
 
 test("native pin: replies naming the old Mac default model are rejected", async ({
@@ -226,23 +229,28 @@ test("native pin: replies naming the old Mac default model are rejected", async 
   await expect(panel).toContainText("different model");
 });
 
-test("native pin: the model picker renders in the inference sheet and selects a model", async ({
+test("native pin: the model picker renders in the inference sheet as a clean toggle", async ({
   page,
 }) => {
   await mockEngine(page, (post) => ({
     body: chatBody(oracle(post!, "12 December at 09:40")),
   }));
-  await page.goto("/");
+  await page.goto("/?fixture=sample");
   await waitLanding(page);
-  await page.getByRole("button", { name: /Local/, exact: false }).first().click();
+  await page.getByRole("button", { name: /On phone/ }).first().click();
   const modal = page.locator("dialog").filter({ hasText: "Inference settings" });
   await expect(modal).toBeVisible();
-  await expect(modal.getByText("On-device model")).toBeVisible();
-  await expect(modal).toContainText("LFM3-1.7B_mixed_int4_ekv4096.litertlm");
-  await expect(modal).toContainText("pinned digest match");
-  await expect(modal).toContainText("sha256 " + PIN_SHA.slice(0, 12));
+  await expect(modal.getByRole("heading", { name: "On-device model" })).toBeVisible();
+  // Clean model name only: no raw file name, no hash anywhere in the sheet.
+  const radio = modal.getByRole("radio", { name: /LFM3-1.7B-int4/ });
+  await expect(radio).toBeVisible();
+  await expect(radio).toContainText("verified");
+  const modalText = (await modal.textContent()) ?? "";
+  expect(modalText).not.toContain(".litertlm");
+  expect(modalText).not.toContain(PIN_SHA.slice(0, 12));
+  expect(modalText).not.toContain("sha256");
   await modal.getByRole("button", { name: "Choose model folder" }).click();
-  // The (mocked) host accepted the folder pick; selecting reloads the pin.
-  await modal.getByRole("button", { name: "Load", exact: true }).click();
-  await expect(modal.locator(".splashStatus").first()).toContainText("ready");
+  // The (mocked) host accepted the folder pick; selecting the radio reloads the pin.
+  await radio.click();
+  await expect(modal.locator(".splashStatus").first()).toContainText("Ready");
 });

@@ -280,6 +280,11 @@ h1 {
 .send:hover:enabled {
   background: #744187;
 }
+/* Action row of the featured-file card (used by the truthful empty state
+   when the vault has sources but no structured bookings). */
+.featureActions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.featureActions .openFile { margin-top: 19px; }
+.featureActions .textLink { margin-top: 19px; }
 .featureFoot {
   justify-content: space-between;
   border-top: 1px solid #bdae9e8c;
@@ -1158,9 +1163,12 @@ dialog h2 {
 .plusMenu button:hover { background: #f0eaf2; }
 
 /* Drawer: overlays the conversation from the left, half-width unfolded,
-   readable width on a narrow phone */
-.backdrop { position: fixed; inset: 0; background: #241c2c40; z-index: 20; cursor: default; }
-.drawer { position: fixed; top: 0; bottom: 0; left: 0; z-index: 21; width: min(50%, 430px); min-width: 280px; background: var(--paper); border-right: 1px solid var(--line); box-shadow: 14px 0 44px #2c1f3526; display: flex; flex-direction: column; padding: 12px 14px 12px; }
+   readable width on a narrow phone. The panel is a fully opaque warm paper
+   surface (opacity: 1, no alpha) stacked strictly above the backdrop, the
+   topbar and the fixed composer, so the underlying page can never bleed
+   through the open drawer. */
+.backdrop { position: fixed; inset: 0; background: #241c2c40; z-index: 40; cursor: default; }
+.drawer { position: fixed; top: 0; bottom: 0; left: 0; z-index: 50; width: min(50%, 430px); min-width: 280px; background: var(--paper); opacity: 1; border-right: 1px solid var(--line); box-shadow: 14px 0 44px #2c1f3533; display: flex; flex-direction: column; padding: 12px 14px 12px; }
 @media (max-width: 700px) { .drawer { width: min(86vw, 430px); } }
 .drawerTabs { display: flex; flex-wrap: wrap; gap: 2px; align-self: auto; order: initial; width: auto; height: auto; justify-content: flex-start; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
 .drawerTabs button { display: flex; align-items: center; gap: 6px; font-size: 13.5px; padding: 8px 10px; min-height: 44px; border-radius: 8px; color: #625b60; }
@@ -1180,6 +1188,8 @@ dialog h2 {
 .returnChat:hover { background: #744187; }
 @media (prefers-reduced-motion: no-preference) {
   .drawer { animation: drawerIn 170ms ease-out; }
-  @keyframes drawerIn { from { transform: translateX(-14px); opacity: 0.5; } }
+  /* Slide only: never fade the panel's opacity, or the page behind would
+     bleed through during (and after, on some handsets) the animation. */
+  @keyframes drawerIn { from { transform: translateX(-14px); } }
 }
 .vaultContents{margin:12px 0}.vaultContents summary{cursor:pointer;color:var(--purple)}.vaultContents button{display:block;text-align:left;width:100%;padding:8px 0;border-bottom:1px solid var(--line)}

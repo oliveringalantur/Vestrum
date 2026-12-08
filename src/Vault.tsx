@@ -35,10 +35,21 @@ export function Vault({
     <div className="vaultGrid">
       <section className="panel">
         <HardDrive />
-        <h2>{desk.sampleCount > 0 ? "Sample correspondence" : "Session vault"}</h2>
+        <h2>
+          {desk.vaultKind === "clinton"
+            ? "Clinton email archive"
+            : desk.vaultKind === "sample"
+              ? "Sample vault"
+              : "Session vault"}
+        </h2>
         <p>
-          {desk.sources.length} sources in memory. The bundled sample is the
-          synthetic fixture pack. Save an encrypted file to keep your work.
+          {desk.sources.length} sources in memory.{" "}
+          {desk.vaultKind === "clinton"
+            ? "The bundled Clinton email archive (public transcriptions) is loaded."
+            : desk.vaultKind === "sample"
+              ? "The synthetic sample fixture pack is loaded."
+              : "Your imported correspondence is in this session vault."}{" "}
+          Save an encrypted file to keep your work.
         </p>
         <details className="vaultContents"><summary>Browse {desk.sources.length} originals</summary>{desk.sources.map(s => <button key={s.id} onClick={() => read(s.id)}>{s.subject}</button>)}</details>
         <div className="actions">
@@ -66,7 +77,7 @@ export function Vault({
               run(async () => {
                 await call("sample");
                 await refresh();
-                return "Sample sources loaded.";
+                return "Clinton email archive loaded.";
               })
             }
           >
