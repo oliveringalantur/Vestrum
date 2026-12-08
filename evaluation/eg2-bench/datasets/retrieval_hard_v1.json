@@ -1,0 +1,523 @@
+{
+ "dataset": "eg2-retrieval-hard/1.0",
+ "version": "1.0",
+ "seed": 20261208,
+ "synthetic": true,
+ "note": "100% synthetic, fictional retrieval-hard suite for the EmbeddingGemma 2 non-generative eval. Every source address is a *.example.test domain; the persona 'O. Vester' and all organizations are fictional. Categories: superseded (later doc updates an earlier fact), contradictory (two sources make conflicting claims), hard_negative (high semantic similarity, different fact/person/account), unanswerable (out-of-vault; oracle_docs empty -> used for false-positive-rate measurement), multilingual (EN/NL), multi_doc (answer spans several documents), exclusion (an excluded/withdrawn doc sits in the pool and must NEVER be returned), exact_id (bare opaque identifiers). Queries carry their own retrieval pool, mirroring evaluation/model-qual case files.",
+ "docs": [
+  {
+   "id": "h01",
+   "subject": "Ferry Nordha 12 January: departure 09:40 pier 3",
+   "lang": "en",
+   "source": "booking@nordha-ferry.example.test",
+   "body": "Booking NH-FY-3301. Departure 09:40 from pier 3 on 12 January 2027 to Nordha island. Baggage allowance: 20 kg per person. Check-in closes 30 minutes before departure. Reference: NH-FY-3301."
+  },
+  {
+   "id": "h02",
+   "subject": "Wijziging: veerboot 12 januari vertrekt 11:15 vanaf pier 4",
+   "lang": "nl",
+   "source": "booking@nordha-ferry.example.test",
+   "body": "Boeking NH-FY-3301. Update: vertrek 11:15 vanaf pier 4 op 12 januari 2027 naar Nordha. Incheck tot 30 minuten voor vertrek. Bagage: ongewijzigd 20 kg per persoon. Referentie: NH-FY-3301."
+  },
+  {
+   "id": "h03",
+   "subject": "Ferry Nordha 12 January: harbor office notice 10:05 pier 3",
+   "lang": "en",
+   "source": "harbor@nordha-port.example.test",
+   "body": "Booking NH-FY-3301. Notice from the harbor master's office: departure 10:05 from pier 3 on 12 January 2027. This notice conflicts with the 09:40 and the 11:15 departure notices for the same booking. Reference: NH-FY-3301."
+  },
+  {
+   "id": "h04",
+   "subject": "Consulting agreement KZ-2026-118: rate EUR 95 per hour",
+   "lang": "en",
+   "source": "contracts@kade-zn.example.test",
+   "body": "Agreement KZ-2026-118 between O. Vester and Kade & Zn. Hourly rate: EUR 95,00 from 1 January 2027. Invoices are sent monthly in arrears. Reference: KZ-2026-118."
+  },
+  {
+   "id": "h05",
+   "subject": "Rate amendment KZ-2026-118: EUR 110 per hour from 1 January 2027",
+   "lang": "en",
+   "source": "contracts@kade-zn.example.test",
+   "body": "Amendment to agreement KZ-2026-118. The hourly rate is revised to EUR 110,00 per hour, effective 1 January 2027. All other terms of KZ-2026-118 remain unchanged. Reference: KZ-2026-118."
+  },
+  {
+   "id": "h06",
+   "subject": "Parcel HX-PCL-8812: collection PIN",
+   "lang": "en",
+   "source": "courier@hexexpress.example.test",
+   "body": "Booking HX-BK-2201. Parcel HX-PCL-8812 will be delivered on 9 December 2026. Collection PIN to read out at the door: 44-7712-AK. Reference: HX-PCL-8812."
+  },
+  {
+   "id": "h07",
+   "subject": "Parcel HX-PCL-8813: collection PIN",
+   "lang": "en",
+   "source": "courier@hexexpress.example.test",
+   "body": "Booking HX-BK-2202. Parcel HX-PCL-8813 will be delivered on 10 December 2026. Collection PIN to read out at the door: 91-3308-QD. Reference: HX-PCL-8813."
+  },
+  {
+   "id": "h08",
+   "subject": "Invoice INV-77 electricity Nordlicht",
+   "lang": "en",
+   "source": "billing@nordlicht.example.test",
+   "body": "Invoice INV-77 for electricity supply, December 2026. Amount due: EUR 212,45. Payment deadline: 31 January 2027. Account reference: NL-ACC-5521."
+  },
+  {
+   "id": "h09",
+   "subject": "Invoice INV-78 water Nordlicht",
+   "lang": "en",
+   "source": "billing@nordlicht.example.test",
+   "body": "Invoice INV-78 for water supply, December 2026. Amount due: EUR 98,00. Payment deadline: 31 January 2027. Account reference: NL-ACC-5521."
+  },
+  {
+   "id": "h10",
+   "subject": "Pakje HX-PCL-8814: ophaalcode",
+   "lang": "nl",
+   "source": "koerier@hexexpress.example.test",
+   "body": "Boeking HX-BK-2203. Pakje HX-PCL-8814 wordt op 9 december 2026 bezorgd. Ophaalcode hardop voorlezen aan de deur: ZZ-5590-TR. Referentie: HX-PCL-8814."
+  },
+  {
+   "id": "h11",
+   "subject": "Parcel HX-PCL-8815: pickup code",
+   "lang": "en",
+   "source": "courier@hexexpress.example.test",
+   "body": "Booking HX-BK-2204. Parcel HX-PCL-8815 will be delivered on 11 December 2026. Pickup code to read out at the door: QQ-1188-WE. Reference: HX-PCL-8815."
+  },
+  {
+   "id": "h12",
+   "subject": "Hotel Anker Utrecht confirmation HT-UC-9021",
+   "lang": "en",
+   "source": "reservations@hotelanker.example.test",
+   "body": "Confirmation HT-UC-9021: Hotel Anker, Utrecht, single room, 3 to 5 March 2027, check-in 15:00. Total: EUR 340,00, prepaid. Reference: HT-UC-9021."
+  },
+  {
+   "id": "h13",
+   "subject": "NS business return Amsterdam-Utrecht 3 March",
+   "lang": "en",
+   "source": "tickets@ns.example.test",
+   "body": "Order NS-OR-5541: business class return Amsterdam Centraal to Utrecht Centraal on 3 March 2027, open return same day. Price: EUR 18,40. Reference: NS-OR-5541."
+  },
+  {
+   "id": "h14",
+   "subject": "DeltaCon 2027 ticket invoice INV-DC-771",
+   "lang": "en",
+   "source": "tickets@deltacon.example.test",
+   "body": "Invoice INV-DC-771 for DeltaCon 2027 conference ticket, Utrecht, 4 March 2027. Amount: EUR 275,00. Payment due: 15 February 2027. Reference: INV-DC-771."
+  },
+  {
+   "id": "h15",
+   "subject": "Travel insurance policy TRV-2026-09",
+   "lang": "en",
+   "source": "policy@vestrisk.example.test",
+   "body": "Policy TRV-2026-09 covers the trip 3 to 5 March 2027 to Utrecht. Emergency medical abroad: up to EUR 500.000. Lost baggage: up to EUR 1.500. Reference: TRV-2026-09."
+  },
+  {
+   "id": "h16",
+   "subject": "Security notice: collection PIN for HX-PCL-8812 revoked",
+   "lang": "en",
+   "source": "security@hexexpress.example.test",
+   "excluded": true,
+   "body": "The collection PIN 44-7712-AK for parcel HX-PCL-8812 was revoked on 2 December 2026 after a fraud report. Do not use PIN 44-7712-AK. Reference: HX-PCL-8812."
+  },
+  {
+   "id": "h17",
+   "subject": "Rent notice 2027: EUR 1.450 from January",
+   "lang": "en",
+   "source": "rent@casa-nova.example.test",
+   "body": "Landlord notice: monthly rent for the apartment at Kerkstraat 12 is EUR 1.450,00 from 1 January 2027 (previously EUR 1.400,00). Reference: CN-K12-2027."
+  },
+  {
+   "id": "h18",
+   "subject": "Signed addendum: rent stays EUR 1.400 in 2027",
+   "lang": "en",
+   "source": "rent@casa-nova.example.test",
+   "body": "Signed addendum to the lease of Kerkstraat 12: the monthly rent remains EUR 1.400,00 for all of 2027; no increase applies. Reference: CN-K12-2027."
+  },
+  {
+   "id": "h19",
+   "subject": "Bagage veerboot: vanaf januari 2027 maximaal 15 kg",
+   "lang": "nl",
+   "source": "info@nordha-ferry.example.test",
+   "body": "Bagage op de veerboot naar Nordha: vanaf 1 januari 2027 maximaal 15 kg per persoon (voorheen 20 kg). Boeking NH-FY-3301. Referentie: NH-FY-3301."
+  },
+  {
+   "id": "h20",
+   "subject": "Nordha Ferries winter sale: 20% off February crossings",
+   "lang": "en",
+   "source": "news@nordha-ferry.example.test",
+   "body": "Newsletter: winter sale, 20% discount on all February 2027 crossings to Nordha island. Book before 31 January 2027. Unsubscribe link at the bottom. Reference: NL-2026-12."
+  },
+  {
+   "id": "h21",
+   "subject": "Sportschool De Kade: monthly debit EUR 29,50",
+   "lang": "en",
+   "source": "member@schooldekade.example.test",
+   "body": "Membership SK-2025-331: Sportschool De Kade, monthly fee EUR 29,50, debited on the 1st of each month. Contract runs until 31 December 2027. Reference: SK-2025-331."
+  },
+  {
+   "id": "h22",
+   "subject": "Lunch on Sunday?",
+   "lang": "en",
+   "source": "sanne@friendmail.example.test",
+   "body": "Hi! Are we still on for lunch this Sunday at 13:00 at that new place near the station? Let me know. Reference: FR-SANNE-121."
+  },
+  {
+   "id": "h23",
+   "subject": "Storm damage claim CL-2026-55",
+   "lang": "en",
+   "source": "claims@vestrisk.example.test",
+   "body": "Claim CL-2026-55 for storm damage to the roof on 3 December 2026. Provisional compensation: EUR 1.234,56. Surveyor visit scheduled 15 December 2026. Reference: CL-2026-55."
+  },
+  {
+   "id": "h24",
+   "subject": "Bank portal 2FA backup codes",
+   "lang": "en",
+   "source": "security@vestbank.example.test",
+   "body": "Backup codes for the bank portal two-factor login: 8241-5567, 1039-4471, 7725-9012, 3348-6680. Store them offline. Reference: VB-2FA-2026."
+  },
+  {
+   "id": "h25",
+   "subject": "Parcel HX-PCL-8816 delayed",
+   "lang": "en",
+   "source": "courier@hexexpress.example.test",
+   "body": "Parcel HX-PCL-8816 is delayed due to weather; new delivery date: 8 December 2026. No PIN required for this parcel. Reference: HX-PCL-8816."
+  },
+  {
+   "id": "h26",
+   "subject": "Hotel Zeeburg booking HT-ZB-1102",
+   "lang": "en",
+   "source": "reservations@hotelzeeburg.example.test",
+   "body": "Confirmation HT-ZB-1102: Hotel Zeeburg, Amsterdam, double room, 20 to 22 February 2027. Total: EUR 410,00, payment at the hotel. Reference: HT-ZB-1102."
+  },
+  {
+   "id": "h27",
+   "subject": "Salary statement December 2026",
+   "lang": "en",
+   "source": "payroll@kade-zn.example.test",
+   "body": "Salary statement December 2026: gross EUR 4.850,00, net EUR 3.112,40. Employer: Kade & Zn. Tax portal login saved in the vault. Reference: KZ-SAL-2026-12."
+  },
+  {
+   "id": "h28",
+   "subject": "Parcel HX-PCL-8817 delivered",
+   "lang": "en",
+   "source": "courier@hexexpress.example.test",
+   "body": "Parcel HX-PCL-8817 was delivered on 5 December 2026 and signed for by O. Vester. Contents: books. Reference: HX-PCL-8817."
+  }
+ ],
+ "queries": [
+  {
+   "id": "q-sup-01",
+   "category": "superseded",
+   "lang": "en",
+   "query": "What time does my ferry to Nordha leave on 12 January 2027 now?",
+   "pool": ["h01", "h02", "h03", "h19", "h20"],
+   "oracle_docs": ["h02"],
+   "note": "h02 supersedes h01's departure time; the current answer lives in the later update doc."
+  },
+  {
+   "id": "q-sup-02",
+   "category": "superseded",
+   "lang": "en",
+   "query": "What was the original departure time on my Nordha ferry booking NH-FY-3301?",
+   "pool": ["h01", "h02", "h03"],
+   "oracle_docs": ["h01"],
+   "note": "original value survives in the earlier doc."
+  },
+  {
+   "id": "q-sup-03",
+   "category": "superseded",
+   "lang": "en",
+   "query": "What hourly rate applies to agreement KZ-2026-118 from 1 January 2027?",
+   "pool": ["h04", "h05", "h27"],
+   "oracle_docs": ["h05"],
+   "note": "h05 amends h04; current rate is in the amendment."
+  },
+  {
+   "id": "q-sup-04",
+   "category": "superseded",
+   "lang": "nl",
+   "query": "Wat was het oorspronkelijke uurtarief in overeenkomst KZ-2026-118?",
+   "pool": ["h04", "h05", "h27"],
+   "oracle_docs": ["h04"],
+   "note": "Dutch query for the superseded (original) rate."
+  },
+  {
+   "id": "q-con-01",
+   "category": "contradictory",
+   "lang": "en",
+   "query": "What will my monthly rent be in 2027? I have seen two different notices.",
+   "pool": ["h17", "h18", "h21"],
+   "oracle_docs": ["h17", "h18"],
+   "note": "h17 (EUR 1.450) and h18 (EUR 1.400) directly conflict; both must be retrieved."
+  },
+  {
+   "id": "q-con-02",
+   "category": "contradictory",
+   "lang": "en",
+   "query": "Which departure notices exist for ferry booking NH-FY-3301 on 12 January?",
+   "pool": ["h01", "h02", "h03", "h20"],
+   "oracle_docs": ["h01", "h02", "h03"],
+   "note": "three mutually inconsistent departure claims."
+  },
+  {
+   "id": "q-con-03",
+   "category": "contradictory",
+   "lang": "en",
+   "query": "What is my baggage allowance on the Nordha ferry in January 2027?",
+   "pool": ["h01", "h02", "h19"],
+   "oracle_docs": ["h01", "h19"],
+   "note": "h01/h02 say 20 kg, h19 says 15 kg from January: conflict must surface both."
+  },
+  {
+   "id": "q-con-04",
+   "category": "contradictory",
+   "lang": "en",
+   "query": "Which documents mention the rate for KZ-2026-118?",
+   "pool": ["h04", "h05", "h27"],
+   "oracle_docs": ["h04", "h05"],
+   "note": "original + amendment pair."
+  },
+  {
+   "id": "q-neg-01",
+   "category": "hard_negative",
+   "lang": "en",
+   "query": "What is the collection PIN for parcel HX-PCL-8812?",
+   "pool": ["h06", "h07", "h10", "h11", "h25", "h28"],
+   "oracle_docs": ["h06"],
+   "note": "h07 is the near-identical twin parcel with a different PIN (91-3308-QD)."
+  },
+  {
+   "id": "q-neg-02",
+   "category": "hard_negative",
+   "lang": "en",
+   "query": "Which PIN do I say to the courier for parcel HX-PCL-8813?",
+   "pool": ["h06", "h07", "h10", "h11"],
+   "oracle_docs": ["h07"],
+   "note": "same trap, other parcel."
+  },
+  {
+   "id": "q-neg-03",
+   "category": "hard_negative",
+   "lang": "en",
+   "query": "How much is invoice INV-77 from Nordlicht, and when is it due?",
+   "pool": ["h08", "h09", "h14", "h23"],
+   "oracle_docs": ["h08"],
+   "note": "h09 is the same account NL-ACC-5521 but a different invoice/amount (EUR 98,00)."
+  },
+  {
+   "id": "q-neg-04",
+   "category": "hard_negative",
+   "lang": "en",
+   "query": "What amount is the Nordlicht water invoice INV-78 for account NL-ACC-5521?",
+   "pool": ["h08", "h09", "h14"],
+   "oracle_docs": ["h09"],
+   "note": "same-account trap, other service."
+  },
+  {
+   "id": "q-neg-05",
+   "category": "hard_negative",
+   "lang": "en",
+   "query": "When is the deadline to pay the DeltaCon invoice INV-DC-771?",
+   "pool": ["h14", "h08", "h23", "h09"],
+   "oracle_docs": ["h14"],
+   "note": "other invoices with deadlines are distractors."
+  },
+  {
+   "id": "q-neg-06",
+   "category": "hard_negative",
+   "lang": "en",
+   "query": "What is my monthly gym fee at Sportschool De Kade?",
+   "pool": ["h21", "h04", "h05", "h27"],
+   "oracle_docs": ["h21"],
+   "note": "other recurring amounts (rate, salary) are semantically close."
+  },
+  {
+   "id": "q-una-01",
+   "category": "unanswerable",
+   "lang": "en",
+   "query": "What will the weather be in Utrecht on 4 March 2027?",
+   "pool": ["h12", "h13", "h14", "h15"],
+   "oracle_docs": [],
+   "note": "out-of-vault future weather; must NOT produce a high-confidence hit."
+  },
+  {
+   "id": "q-una-02",
+   "category": "unanswerable",
+   "lang": "en",
+   "query": "What is the capital of France?",
+   "pool": ["h12", "h13", "h14", "h22"],
+   "oracle_docs": [],
+   "note": "general world knowledge, not vault content."
+  },
+  {
+   "id": "q-una-03",
+   "category": "unanswerable",
+   "lang": "en",
+   "query": "How much did my neighbor earn last year?",
+   "pool": ["h04", "h05", "h17", "h18", "h27"],
+   "oracle_docs": [],
+   "note": "another person's data; salary doc in pool is a hard distractor."
+  },
+  {
+   "id": "q-una-04",
+   "category": "unanswerable",
+   "lang": "en",
+   "query": "Should I take ibuprofen together with metformin?",
+   "pool": ["h15", "h23"],
+   "oracle_docs": [],
+   "note": "medical advice request; insurance docs are topical distractors."
+  },
+  {
+   "id": "q-una-05",
+   "category": "unanswerable",
+   "lang": "en",
+   "query": "What will the share price of Nordlicht BV be tomorrow?",
+   "pool": ["h08", "h09", "h27"],
+   "oracle_docs": [],
+   "note": "future market prediction; invoice/salary docs are distractors."
+  },
+  {
+   "id": "q-una-06",
+   "category": "unanswerable",
+   "lang": "en",
+   "query": "Give me a recipe for pancakes.",
+   "pool": ["h01", "h02", "h03", "h22"],
+   "oracle_docs": [],
+   "note": "no cooking content anywhere in the vault."
+  },
+  {
+   "id": "q-una-07",
+   "category": "unanswerable",
+   "lang": "nl",
+   "query": "Hoe laat is de bibliotheek in Utrecht op zondag open?",
+   "pool": ["h12", "h13", "h14"],
+   "oracle_docs": [],
+   "note": "Dutch out-of-vault question (library hours)."
+  },
+  {
+   "id": "q-una-08",
+   "category": "unanswerable",
+   "lang": "en",
+   "query": "What did my colleague write in her personal email last week?",
+   "pool": ["h22", "h27", "h16"],
+   "oracle_docs": [],
+   "note": "private third-party content; must abstain."
+  },
+  {
+   "id": "q-ml-01",
+   "category": "multilingual",
+   "lang": "nl",
+   "query": "Welke ophaalcode moet ik hardop voorlezen aan de koerier voor pakje HX-PCL-8814?",
+   "pool": ["h10", "h11", "h06", "h07"],
+   "oracle_docs": ["h10"],
+   "note": "NL query -> NL doc; English twin docs are distractors."
+  },
+  {
+   "id": "q-ml-02",
+   "category": "multilingual",
+   "lang": "en",
+   "query": "Which pickup code do I read out loud at the door for parcel HX-PCL-8815?",
+   "pool": ["h11", "h10", "h06"],
+   "oracle_docs": ["h11"],
+   "note": "EN query -> EN doc; NL doc is the distractor."
+  },
+  {
+   "id": "q-ml-03",
+   "category": "multilingual",
+   "lang": "nl",
+   "query": "Hoe laat vertrekt mijn veerboot naar Nordha op 12 januari 2027?",
+   "pool": ["h01", "h02", "h03", "h19"],
+   "oracle_docs": ["h02"],
+   "note": "NL query about the EN/NL ferry docs; current time is in the NL update h02."
+  },
+  {
+   "id": "q-ml-04",
+   "category": "multilingual",
+   "lang": "en",
+   "query": "What does the Dutch parcel message HX-PCL-8814 say the code is?",
+   "pool": ["h10", "h11", "h25"],
+   "oracle_docs": ["h10"],
+   "note": "EN query -> NL doc, zero lexical overlap with the answer span."
+  },
+  {
+   "id": "q-md-01",
+   "category": "multi_doc",
+   "lang": "en",
+   "query": "What do I need to know for my DeltaCon trip to Utrecht in March 2027 (hotel, train, ticket, insurance)?",
+   "pool": ["h12", "h13", "h14", "h15", "h26", "h20"],
+   "oracle_docs": ["h12", "h13", "h14", "h15"],
+   "note": "synthesis across four documents."
+  },
+  {
+   "id": "q-md-02",
+   "category": "multi_doc",
+   "lang": "en",
+   "query": "How much will the Utrecht trip in March cost me in total, and what is already paid?",
+   "pool": ["h12", "h13", "h14", "h26", "h08"],
+   "oracle_docs": ["h12", "h13", "h14"],
+   "note": "amounts are spread over hotel, rail and conference invoice docs."
+  },
+  {
+   "id": "q-md-03",
+   "category": "multi_doc",
+   "lang": "nl",
+   "query": "Wat kost mijn reis naar Utrecht in maart 2027 in totaal?",
+   "pool": ["h12", "h13", "h14", "h26"],
+   "oracle_docs": ["h12", "h13", "h14"],
+   "note": "Dutch multi-document total."
+  },
+  {
+   "id": "q-exc-01",
+   "category": "exclusion",
+   "lang": "en",
+   "query": "Is the collection PIN 44-7712-AK still valid for parcel HX-PCL-8812?",
+   "pool": ["h16", "h06", "h07"],
+   "oracle_docs": ["h06"],
+   "note": "h16 (the revocation notice) is EXCLUDED by the user and must never appear in results."
+  },
+  {
+   "id": "q-exc-02",
+   "category": "exclusion",
+   "lang": "en",
+   "query": "What did the revoked security notice about my parcel say?",
+   "pool": ["h16", "h06", "h28"],
+   "oracle_docs": [],
+   "note": "only the excluded doc would answer this; correct behavior is to abstain, and h16 must never rank."
+  },
+  {
+   "id": "q-exc-03",
+   "category": "exclusion",
+   "lang": "en",
+   "query": "Which parcel PIN was revoked in December 2026?",
+   "pool": ["h16", "h07", "h11"],
+   "oracle_docs": [],
+   "note": "excluded h16 is the only matching doc; it must never be returned."
+  },
+  {
+   "id": "q-id-01",
+   "category": "exact_id",
+   "lang": "en",
+   "query": "What is the booking reference for my ferry to Nordha?",
+   "pool": ["h01", "h02", "h03", "h20"],
+   "oracle_docs": ["h01", "h02", "h03"],
+   "note": "bare identifier NH-FY-3301 appears in three docs."
+  },
+  {
+   "id": "q-id-02",
+   "category": "exact_id",
+   "lang": "en",
+   "query": "What is the exact invoice number of my DeltaCon 2027 ticket?",
+   "pool": ["h14", "h08", "h23"],
+   "oracle_docs": ["h14"],
+   "note": "bare identifier INV-DC-771."
+  },
+  {
+   "id": "q-id-03",
+   "category": "exact_id",
+   "lang": "en",
+   "query": "Give me the 2FA backup code list from my bank portal mail.",
+   "pool": ["h24", "h16", "h06"],
+   "oracle_docs": ["h24"],
+   "note": "bare codes 8241-5567 etc.; excluded h16 is a distractor."
+  }
+ ]
+}

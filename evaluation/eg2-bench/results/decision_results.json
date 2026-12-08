@@ -1,0 +1,5634 @@
+{
+ "suite": "eg2-decision-bench/1.0",
+ "generated_at": "2026-12-08T19:07:59.551028+00:00",
+ "wall_clock_seconds": 116.96,
+ "model": {
+  "path": "/Users/oliver/.cache/vestrum-models/embeddinggemma-2-text-270m.litertlm",
+  "bytes": 164626432,
+  "sha256": "2d079ee2f6f066b1f368e8d7c819f55214eaef1d0513b312321901f30ab286fb",
+  "expected_sha256": "2d079ee2f6f066b1f368e8d7c819f55214eaef1d0513b312321901f30ab286fb",
+  "expected_bytes": 164626432,
+  "verified": true,
+  "litertlm_version": "0.20.1",
+  "backend": "CPU(thread_count=4)",
+  "query_prompt": "task: search result | query: ",
+  "option_prompt": "title: none | text: <option description>",
+  "dims": [
+   256,
+   768
+  ]
+ },
+ "methods": [
+  "zero_shot",
+  "temperature_calibrated",
+  "logistic_head",
+  "mlp_head"
+ ],
+ "confidence_thresholds": [
+  0.6,
+  0.75,
+  0.85,
+  0.9
+ ],
+ "abstain_confidence_fallback": 0.6,
+ "protocol": "all heads fitted on the train split ONLY; every metric below is computed on the held-out test split ONLY",
+ "workloads": {
+  "intent_classification": {
+   "options": [
+    "lookup_fact",
+    "summarize_overview",
+    "find_open_requests",
+    "draft_or_action",
+    "out_of_scope"
+   ],
+   "num_train": 34,
+   "num_test": 24,
+   "abstain_labels": [
+    "out_of_scope"
+   ],
+   "per_dim": {
+    "256d": {
+     "zero_shot": {
+      "accuracy": 0.5833333333333334,
+      "macro_f1": 0.5526984126984127,
+      "precision": 0.6133333333333333,
+      "recall": 0.6083333333333333,
+      "brier": 0.7817162433443676,
+      "ece_10_bins": 0.3704473779847225,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.5,
+       "ambiguous": 0.16666666666666666,
+       "ood": 1.0,
+       "paraphrase": 0.8
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.3714285714285715,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 8,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 72.86613716375238,
+       "p50": 71.22633350081742,
+       "p95": 82.97866518842056
+      }
+     },
+     "temperature_calibrated": {
+      "accuracy": 0.5833333333333334,
+      "macro_f1": 0.5526984126984127,
+      "precision": 0.6133333333333333,
+      "recall": 0.6083333333333333,
+      "brier": 0.5680013095968153,
+      "ece_10_bins": 0.24921766792734465,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.375,
+        "selective_accuracy": 0.7777777777777778,
+        "risk": 0.2222222222222222
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.25,
+        "selective_accuracy": 0.6666666666666666,
+        "risk": 0.33333333333333337
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.041666666666666664,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.5,
+       "ambiguous": 0.16666666666666666,
+       "ood": 1.0,
+       "paraphrase": 0.8
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.3714285714285715,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 8,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 72.86613716375238,
+       "p50": 71.22633350081742,
+       "p95": 82.97866518842056
+      },
+      "temperature": 0.05
+     },
+     "logistic_head": {
+      "accuracy": 0.9583333333333334,
+      "macro_f1": 0.9215686274509803,
+      "precision": 0.9777777777777779,
+      "recall": 0.9,
+      "brier": 0.18019939328029386,
+      "ece_10_bins": 0.24050092448790866,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.6666666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.6666666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.4166666666666667,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.25,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ambiguous": 1.0,
+       "ood": 0.5,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.0714285714285714,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 8,
+       "abstention_rate": 0.75
+      },
+      "latency_ms": {
+       "mean": 72.86613716375238,
+       "p50": 71.22633350081742,
+       "p95": 82.97866518842056
+      },
+      "serialized_kb": 5.201,
+      "head_params_kb": 5.02
+     },
+     "mlp_head": {
+      "accuracy": 0.9583333333333334,
+      "macro_f1": 0.9215686274509803,
+      "precision": 0.9777777777777779,
+      "recall": 0.9,
+      "brier": 0.0973712741233023,
+      "ece_10_bins": 0.11334505925575891,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.7916666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.7083333333333334,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.6666666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.6666666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ambiguous": 1.0,
+       "ood": 0.5,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.0714285714285714,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 8,
+       "abstention_rate": 0.5
+      },
+      "latency_ms": {
+       "mean": 72.86613716375238,
+       "p50": 71.22633350081742,
+       "p95": 82.97866518842056
+      },
+      "serialized_kb": 274.997,
+      "head_params_kb": 65.52,
+      "hidden_units": 64
+     }
+    },
+    "768d": {
+     "zero_shot": {
+      "accuracy": 0.5833333333333334,
+      "macro_f1": 0.5580392156862745,
+      "precision": 0.5555555555555556,
+      "recall": 0.675,
+      "brier": 0.7794521792443,
+      "ece_10_bins": 0.36948239244520664,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.5,
+       "ambiguous": 0.3333333333333333,
+       "ood": 1.0,
+       "paraphrase": 0.7
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.19999999999999996,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 8,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 70.04573262383929,
+       "p50": 69.64908298687078,
+       "p95": 74.95419640908949
+      }
+     },
+     "temperature_calibrated": {
+      "accuracy": 0.5833333333333334,
+      "macro_f1": 0.5580392156862745,
+      "precision": 0.5555555555555556,
+      "recall": 0.675,
+      "brier": 0.5437287856005898,
+      "ece_10_bins": 0.26809118129312987,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.375,
+        "selective_accuracy": 0.7777777777777778,
+        "risk": 0.2222222222222222
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.3333333333333333,
+        "selective_accuracy": 0.75,
+        "risk": 0.25
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.125,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.041666666666666664,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.5,
+       "ambiguous": 0.3333333333333333,
+       "ood": 1.0,
+       "paraphrase": 0.7
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.19999999999999996,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 8,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 70.04573262383929,
+       "p50": 69.64908298687078,
+       "p95": 74.95419640908949
+      },
+      "temperature": 0.05
+     },
+     "logistic_head": {
+      "accuracy": 0.9166666666666666,
+      "macro_f1": 0.8484848484848484,
+      "precision": 0.9,
+      "recall": 0.8666666666666666,
+      "brier": 0.24776612591822197,
+      "ece_10_bins": 0.30177917207280797,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.625,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.3333333333333333,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.08333333333333333,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ambiguous": 0.8333333333333334,
+       "ood": 0.5,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.1428571428571429,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 8,
+       "abstention_rate": 0.75
+      },
+      "latency_ms": {
+       "mean": 70.04573262383929,
+       "p50": 69.64908298687078,
+       "p95": 74.95419640908949
+      },
+      "serialized_kb": 15.201,
+      "head_params_kb": 15.02
+     },
+     "mlp_head": {
+      "accuracy": 0.9583333333333334,
+      "macro_f1": 0.9179487179487179,
+      "precision": 0.9714285714285713,
+      "recall": 0.9,
+      "brier": 0.07365051443791999,
+      "ece_10_bins": 0.08487252642711003,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.9166666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.7916666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.7083333333333334,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.6666666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ambiguous": 1.0,
+       "ood": 0.5,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.0714285714285714,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 8,
+       "abstention_rate": 0.25
+      },
+      "latency_ms": {
+       "mean": 70.04573262383929,
+       "p50": 69.64908298687078,
+       "p95": 74.95419640908949
+      },
+      "serialized_kb": 785.591,
+      "head_params_kb": 193.52,
+      "hidden_units": 64
+     }
+    }
+   }
+  },
+  "tool_routing": {
+   "options": [
+    "search_passages",
+    "search_hybrid",
+    "list_requests",
+    "open_source",
+    "abstain_no_tool"
+   ],
+   "num_train": 34,
+   "num_test": 24,
+   "abstain_labels": [
+    "abstain_no_tool"
+   ],
+   "per_dim": {
+    "256d": {
+     "zero_shot": {
+      "accuracy": 0.6666666666666666,
+      "macro_f1": 0.5768270944741533,
+      "precision": 0.6900000000000001,
+      "recall": 0.5342857142857143,
+      "brier": 0.7830024512761539,
+      "ece_10_bins": 0.4563060992707808,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.8333333333333334,
+       "ambiguous": 0.5,
+       "ood": 1.0,
+       "paraphrase": 0.5833333333333334
+      },
+      "wording_sensitivity_std_minus_paraphrase": 0.16666666666666663,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 6,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 72.32246000057785,
+       "p50": 71.42258301610127,
+       "p95": 75.56586863938719
+      }
+     },
+     "temperature_calibrated": {
+      "accuracy": 0.6666666666666666,
+      "macro_f1": 0.5768270944741533,
+      "precision": 0.6900000000000001,
+      "recall": 0.5342857142857143,
+      "brier": 0.5324261208129079,
+      "ece_10_bins": 0.22907727894683677,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.16666666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.125,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.041666666666666664,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.8333333333333334,
+       "ambiguous": 0.5,
+       "ood": 1.0,
+       "paraphrase": 0.5833333333333334
+      },
+      "wording_sensitivity_std_minus_paraphrase": 0.16666666666666663,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 6,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 72.32246000057785,
+       "p50": 71.42258301610127,
+       "p95": 75.56586863938719
+      },
+      "temperature": 0.05
+     },
+     "logistic_head": {
+      "accuracy": 0.9583333333333334,
+      "macro_f1": 0.9555555555555555,
+      "precision": 0.96,
+      "recall": 0.96,
+      "brier": 0.16267395140230648,
+      "ece_10_bins": 0.29413922876119614,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.6666666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.5,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.08333333333333333,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ambiguous": 1.0,
+       "ood": 1.0,
+       "paraphrase": 0.9166666666666666
+      },
+      "wording_sensitivity_std_minus_paraphrase": 0.08333333333333337,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 6,
+       "abstention_rate": 0.6666666666666666
+      },
+      "latency_ms": {
+       "mean": 72.32246000057785,
+       "p50": 71.42258301610127,
+       "p95": 75.56586863938719
+      },
+      "serialized_kb": 5.201,
+      "head_params_kb": 5.02
+     },
+     "mlp_head": {
+      "accuracy": 0.9583333333333334,
+      "macro_f1": 0.9111111111111111,
+      "precision": 0.9,
+      "recall": 0.96,
+      "brier": 0.04952939581019078,
+      "ece_10_bins": 0.0616599023342133,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.9583333333333334,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.9583333333333334,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.9166666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.875,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ambiguous": 1.0,
+       "ood": 1.0,
+       "paraphrase": 0.9166666666666666
+      },
+      "wording_sensitivity_std_minus_paraphrase": 0.08333333333333337,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 6,
+       "abstention_rate": 0.6666666666666666
+      },
+      "latency_ms": {
+       "mean": 72.32246000057785,
+       "p50": 71.42258301610127,
+       "p95": 75.56586863938719
+      },
+      "serialized_kb": 274.792,
+      "head_params_kb": 65.52,
+      "hidden_units": 64
+     }
+    },
+    "768d": {
+     "zero_shot": {
+      "accuracy": 0.75,
+      "macro_f1": 0.6204545454545454,
+      "precision": 0.6888888888888889,
+      "recall": 0.6028571428571429,
+      "brier": 0.7815170289114747,
+      "ece_10_bins": 0.539455342416962,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.8333333333333334,
+       "ambiguous": 1.0,
+       "ood": 1.0,
+       "paraphrase": 0.5833333333333334
+      },
+      "wording_sensitivity_std_minus_paraphrase": 0.33333333333333326,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 6,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 68.07554495511188,
+       "p50": 68.24235402746126,
+       "p95": 73.52518750412855
+      }
+     },
+     "temperature_calibrated": {
+      "accuracy": 0.75,
+      "macro_f1": 0.6204545454545454,
+      "precision": 0.6888888888888889,
+      "recall": 0.6028571428571429,
+      "brier": 0.5063643004723752,
+      "ece_10_bins": 0.31187806402643514,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.125,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.125,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.125,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.041666666666666664,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.8333333333333334,
+       "ambiguous": 1.0,
+       "ood": 1.0,
+       "paraphrase": 0.5833333333333334
+      },
+      "wording_sensitivity_std_minus_paraphrase": 0.33333333333333326,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 6,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 68.07554495511188,
+       "p50": 68.24235402746126,
+       "p95": 73.52518750412855
+      },
+      "temperature": 0.05
+     },
+     "logistic_head": {
+      "accuracy": 0.9583333333333334,
+      "macro_f1": 0.9555555555555555,
+      "precision": 0.96,
+      "recall": 0.96,
+      "brier": 0.1559126452019217,
+      "ece_10_bins": 0.28652189175287884,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.7083333333333334,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.5,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.125,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.041666666666666664,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ambiguous": 1.0,
+       "ood": 1.0,
+       "paraphrase": 0.9166666666666666
+      },
+      "wording_sensitivity_std_minus_paraphrase": 0.08333333333333337,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 6,
+       "abstention_rate": 0.6666666666666666
+      },
+      "latency_ms": {
+       "mean": 68.07554495511188,
+       "p50": 68.24235402746126,
+       "p95": 73.52518750412855
+      },
+      "serialized_kb": 15.201,
+      "head_params_kb": 15.02
+     },
+     "mlp_head": {
+      "accuracy": 0.9583333333333334,
+      "macro_f1": 0.9111111111111111,
+      "precision": 0.9,
+      "recall": 0.96,
+      "brier": 0.04728607848850519,
+      "ece_10_bins": 0.0539050872127215,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.9583333333333334,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.9583333333333334,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.9583333333333334,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.8333333333333334,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ambiguous": 1.0,
+       "ood": 1.0,
+       "paraphrase": 0.9166666666666666
+      },
+      "wording_sensitivity_std_minus_paraphrase": 0.08333333333333337,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 6,
+       "abstention_rate": 0.6666666666666666
+      },
+      "latency_ms": {
+       "mean": 68.07554495511188,
+       "p50": 68.24235402746126,
+       "p95": 73.52518750412855
+      },
+      "serialized_kb": 785.442,
+      "head_params_kb": 193.52,
+      "hidden_units": 64
+     }
+    }
+   }
+  },
+  "retrieval_routing": {
+   "options": [
+    "lexical_exact_id",
+    "hybrid_semantic",
+    "overview_broad",
+    "no_retrieval_needed"
+   ],
+   "num_train": 34,
+   "num_test": 24,
+   "abstain_labels": [
+    "no_retrieval_needed"
+   ],
+   "per_dim": {
+    "256d": {
+     "zero_shot": {
+      "accuracy": 0.7083333333333334,
+      "macro_f1": 0.6522727272727273,
+      "precision": 0.6346153846153846,
+      "recall": 0.7083333333333334,
+      "brier": 0.7342798820450062,
+      "ece_10_bins": 0.44600428889195126,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.5,
+       "ood": 1.0,
+       "paraphrase": 0.7222222222222222
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.05555555555555558,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 2,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 73.90429346317735,
+       "p50": 71.54683349654078,
+       "p95": 86.61424554593394
+      }
+     },
+     "temperature_calibrated": {
+      "accuracy": 0.7083333333333334,
+      "macro_f1": 0.6522727272727273,
+      "precision": 0.6346153846153846,
+      "recall": 0.7083333333333334,
+      "brier": 0.5140288370962083,
+      "ece_10_bins": 0.17986428861816722,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.3333333333333333,
+        "selective_accuracy": 0.875,
+        "risk": 0.125
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.5,
+       "ood": 1.0,
+       "paraphrase": 0.7222222222222222
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.05555555555555558,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 2,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 73.90429346317735,
+       "p50": 71.54683349654078,
+       "p95": 86.61424554593394
+      },
+      "temperature": 0.05
+     },
+     "logistic_head": {
+      "accuracy": 1.0,
+      "macro_f1": 1.0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "brier": 0.09230470797989337,
+      "ece_10_bins": 0.2344069654742877,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.9583333333333334,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.5833333333333334,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.25,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ood": 1.0,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": 0.0,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 2,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 73.90429346317735,
+       "p50": 71.54683349654078,
+       "p95": 86.61424554593394
+      },
+      "serialized_kb": 4.197,
+      "head_params_kb": 4.016
+     },
+     "mlp_head": {
+      "accuracy": 1.0,
+      "macro_f1": 1.0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "brier": 0.006102961363809678,
+      "ece_10_bins": 0.04344775527715683,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 1.0,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 1.0,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.9166666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.875,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ood": 1.0,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": 0.0,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 2,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 73.90429346317735,
+       "p50": 71.54683349654078,
+       "p95": 86.61424554593394
+      },
+      "serialized_kb": 273.312,
+      "head_params_kb": 65.266,
+      "hidden_units": 64
+     }
+    },
+    "768d": {
+     "zero_shot": {
+      "accuracy": 0.7083333333333334,
+      "macro_f1": 0.6439393939393939,
+      "precision": 0.625,
+      "recall": 0.7083333333333334,
+      "brier": 0.7360985615740289,
+      "ece_10_bins": 0.4466592532893022,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.5,
+       "ood": 1.0,
+       "paraphrase": 0.7222222222222222
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.05555555555555558,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 2,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 68.60490258259233,
+       "p50": 69.12939550238661,
+       "p95": 72.07996238139458
+      }
+     },
+     "temperature_calibrated": {
+      "accuracy": 0.7083333333333334,
+      "macro_f1": 0.6439393939393939,
+      "precision": 0.625,
+      "recall": 0.7083333333333334,
+      "brier": 0.5561076238768605,
+      "ece_10_bins": 0.28247187783320743,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.20833333333333334,
+        "selective_accuracy": 0.6,
+        "risk": 0.4
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.5,
+       "ood": 1.0,
+       "paraphrase": 0.7222222222222222
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.05555555555555558,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 2,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 68.60490258259233,
+       "p50": 69.12939550238661,
+       "p95": 72.07996238139458
+      },
+      "temperature": 0.05
+     },
+     "logistic_head": {
+      "accuracy": 1.0,
+      "macro_f1": 1.0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "brier": 0.09069096985516767,
+      "ece_10_bins": 0.23164204756418863,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.9166666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.625,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.2916666666666667,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.041666666666666664,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ood": 1.0,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": 0.0,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 2,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 68.60490258259233,
+       "p50": 69.12939550238661,
+       "p95": 72.07996238139458
+      },
+      "serialized_kb": 12.197,
+      "head_params_kb": 12.016
+     },
+     "mlp_head": {
+      "accuracy": 1.0,
+      "macro_f1": 1.0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "brier": 0.004946580326091671,
+      "ece_10_bins": 0.03537657856941219,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 1.0,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 1.0,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.9166666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.9166666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ood": 1.0,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": 0.0,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 2,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 68.60490258259233,
+       "p50": 69.12939550238661,
+       "p95": 72.07996238139458
+      },
+      "serialized_kb": 784.053,
+      "head_params_kb": 193.266,
+      "hidden_units": 64
+     }
+    }
+   }
+  },
+  "memory_relevance": {
+   "options": [
+    "persist",
+    "ephemeral"
+   ],
+   "num_train": 34,
+   "num_test": 24,
+   "abstain_labels": [],
+   "per_dim": {
+    "256d": {
+     "zero_shot": {
+      "accuracy": 0.7916666666666666,
+      "macro_f1": 0.7913043478260869,
+      "precision": 0.7937062937062938,
+      "recall": 0.7916666666666667,
+      "brier": 0.4887536581746133,
+      "ece_10_bins": 0.2845818201700846,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.4,
+       "ood": 1.0,
+       "paraphrase": 0.8823529411764706
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.31092436974789917,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 2,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 69.1984635971797,
+       "p50": 69.67579203774221,
+       "p95": 73.09173565881792
+      }
+     },
+     "temperature_calibrated": {
+      "accuracy": 0.7916666666666666,
+      "macro_f1": 0.7913043478260869,
+      "precision": 0.7937062937062938,
+      "recall": 0.7916666666666667,
+      "brier": 0.3433656223745612,
+      "ece_10_bins": 0.1605925957361857,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.5416666666666666,
+        "selective_accuracy": 0.8461538461538461,
+        "risk": 0.15384615384615385
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.16666666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.041666666666666664,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.4,
+       "ood": 1.0,
+       "paraphrase": 0.8823529411764706
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.31092436974789917,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 2,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 69.1984635971797,
+       "p50": 69.67579203774221,
+       "p95": 73.09173565881792
+      },
+      "temperature": 0.05
+     },
+     "logistic_head": {
+      "accuracy": 0.9166666666666666,
+      "macro_f1": 0.916083916083916,
+      "precision": 0.9285714285714286,
+      "recall": 0.9166666666666667,
+      "brier": 0.17890831442942667,
+      "ece_10_bins": 0.11408447474241254,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.9166666666666666,
+        "selective_accuracy": 0.9090909090909091,
+        "risk": 0.09090909090909094
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.75,
+        "selective_accuracy": 0.9444444444444444,
+        "risk": 0.05555555555555558
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.4583333333333333,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.20833333333333334,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ood": 0.0,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.2857142857142857,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 2,
+       "abstention_rate": 0.0
+      },
+      "latency_ms": {
+       "mean": 69.1984635971797,
+       "p50": 69.67579203774221,
+       "p95": 73.09173565881792
+      },
+      "serialized_kb": 1.186,
+      "head_params_kb": 1.004
+     },
+     "mlp_head": {
+      "accuracy": 0.9166666666666666,
+      "macro_f1": 0.916083916083916,
+      "precision": 0.9285714285714286,
+      "recall": 0.9166666666666667,
+      "brier": 0.14988065095174305,
+      "ece_10_bins": 0.08239331841468811,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 1.0,
+        "selective_accuracy": 0.9166666666666666,
+        "risk": 0.08333333333333337
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 1.0,
+        "selective_accuracy": 0.9166666666666666,
+        "risk": 0.08333333333333337
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.9166666666666666,
+        "selective_accuracy": 0.9090909090909091,
+        "risk": 0.09090909090909094
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.875,
+        "selective_accuracy": 0.9047619047619048,
+        "risk": 0.09523809523809523
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ood": 0.0,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.2857142857142857,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 2,
+       "abstention_rate": 0.0
+      },
+      "latency_ms": {
+       "mean": 69.1984635971797,
+       "p50": 69.67579203774221,
+       "p95": 73.09173565881792
+      },
+      "serialized_kb": 270.591,
+      "head_params_kb": 64.758,
+      "hidden_units": 64
+     }
+    },
+    "768d": {
+     "zero_shot": {
+      "accuracy": 0.7083333333333334,
+      "macro_f1": 0.7037037037037037,
+      "precision": 0.7222222222222222,
+      "recall": 0.7083333333333334,
+      "brier": 0.4906931132691786,
+      "ece_10_bins": 0.20002300292253494,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.0,
+       "ood": 1.0,
+       "paraphrase": 0.8823529411764706
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.5966386554621849,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 2,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 67.35161811472305,
+       "p50": 68.07339648366906,
+       "p95": 73.14626080333254
+      }
+     },
+     "temperature_calibrated": {
+      "accuracy": 0.7083333333333334,
+      "macro_f1": 0.7037037037037037,
+      "precision": 0.7222222222222222,
+      "recall": 0.7083333333333334,
+      "brier": 0.39104934667882746,
+      "ece_10_bins": 0.17233914633591968,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.6666666666666666,
+        "selective_accuracy": 0.6875,
+        "risk": 0.3125
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.16666666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.0,
+       "ood": 1.0,
+       "paraphrase": 0.8823529411764706
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.5966386554621849,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 2,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 67.35161811472305,
+       "p50": 68.07339648366906,
+       "p95": 73.14626080333254
+      },
+      "temperature": 0.05
+     },
+     "logistic_head": {
+      "accuracy": 0.9166666666666666,
+      "macro_f1": 0.916083916083916,
+      "precision": 0.9285714285714286,
+      "recall": 0.9166666666666667,
+      "brier": 0.15633862368552198,
+      "ece_10_bins": 0.1001779983441035,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.9583333333333334,
+        "selective_accuracy": 0.9130434782608695,
+        "risk": 0.08695652173913049
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.7916666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.5,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.25,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ood": 0.0,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.2857142857142857,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 2,
+       "abstention_rate": 0.0
+      },
+      "latency_ms": {
+       "mean": 67.35161811472305,
+       "p50": 68.07339648366906,
+       "p95": 73.14626080333254
+      },
+      "serialized_kb": 3.186,
+      "head_params_kb": 3.004
+     },
+     "mlp_head": {
+      "accuracy": 0.9166666666666666,
+      "macro_f1": 0.916083916083916,
+      "precision": 0.9285714285714286,
+      "recall": 0.9166666666666667,
+      "brier": 0.11069817475545628,
+      "ece_10_bins": 0.07862852513790125,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 1.0,
+        "selective_accuracy": 0.9166666666666666,
+        "risk": 0.08333333333333337
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 1.0,
+        "selective_accuracy": 0.9166666666666666,
+        "risk": 0.08333333333333337
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.9166666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.875,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ood": 0.0,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.2857142857142857,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 2,
+       "abstention_rate": 0.0
+      },
+      "latency_ms": {
+       "mean": 67.35161811472305,
+       "p50": 68.07339648366906,
+       "p95": 73.14626080333254
+      },
+      "serialized_kb": 781.049,
+      "head_params_kb": 192.758,
+      "hidden_units": 64
+     }
+    }
+   }
+  },
+  "entity_classification": {
+   "options": [
+    "person",
+    "organization",
+    "booking_or_order",
+    "financial_account",
+    "location"
+   ],
+   "num_train": 34,
+   "num_test": 24,
+   "abstain_labels": [],
+   "per_dim": {
+    "256d": {
+     "zero_shot": {
+      "accuracy": 0.7083333333333334,
+      "macro_f1": 0.6976190476190476,
+      "precision": 0.8428571428571429,
+      "recall": 0.7,
+      "brier": 0.7832504807695276,
+      "ece_10_bins": 0.4977368594457706,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.5,
+       "paraphrase": 0.8571428571428571
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.3571428571428571,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 0,
+       "abstention_rate": null
+      },
+      "latency_ms": {
+       "mean": 67.87288187964198,
+       "p50": 68.03529150784016,
+       "p95": 71.08925361535512
+      }
+     },
+     "temperature_calibrated": {
+      "accuracy": 0.7083333333333334,
+      "macro_f1": 0.6976190476190476,
+      "precision": 0.8428571428571429,
+      "recall": 0.7,
+      "brier": 0.5298183656461541,
+      "ece_10_bins": 0.2839445397257805,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.16666666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.041666666666666664,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.5,
+       "paraphrase": 0.8571428571428571
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.3571428571428571,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 0,
+       "abstention_rate": null
+      },
+      "latency_ms": {
+       "mean": 67.87288187964198,
+       "p50": 68.03529150784016,
+       "p95": 71.08925361535512
+      },
+      "temperature": 0.05
+     },
+     "logistic_head": {
+      "accuracy": 1.0,
+      "macro_f1": 1.0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "brier": 0.1692071616679713,
+      "ece_10_bins": 0.32379525899887085,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.6666666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.375,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.08333333333333333,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.041666666666666664,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": 0.0,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 0,
+       "abstention_rate": null
+      },
+      "latency_ms": {
+       "mean": 67.87288187964198,
+       "p50": 68.03529150784016,
+       "p95": 71.08925361535512
+      },
+      "serialized_kb": 5.201,
+      "head_params_kb": 5.02
+     },
+     "mlp_head": {
+      "accuracy": 1.0,
+      "macro_f1": 1.0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "brier": 0.030944518353531115,
+      "ece_10_bins": 0.08087362597386039,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.9583333333333334,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.9583333333333334,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.8333333333333334,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.75,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": 0.0,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 0,
+       "abstention_rate": null
+      },
+      "latency_ms": {
+       "mean": 67.87288187964198,
+       "p50": 68.03529150784016,
+       "p95": 71.08925361535512
+      },
+      "serialized_kb": 274.746,
+      "head_params_kb": 65.52,
+      "hidden_units": 64
+     }
+    },
+    "768d": {
+     "zero_shot": {
+      "accuracy": 0.5833333333333334,
+      "macro_f1": 0.5359890109890111,
+      "precision": 0.7159090909090909,
+      "recall": 0.58,
+      "brier": 0.7842348839388881,
+      "ece_10_bins": 0.37300607624153304,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.4,
+       "paraphrase": 0.7142857142857143
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.3142857142857143,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 0,
+       "abstention_rate": null
+      },
+      "latency_ms": {
+       "mean": 63.85818409034982,
+       "p50": 62.98477100790478,
+       "p95": 69.04763398051728
+      }
+     },
+     "temperature_calibrated": {
+      "accuracy": 0.5833333333333334,
+      "macro_f1": 0.5359890109890111,
+      "precision": 0.7159090909090909,
+      "recall": 0.58,
+      "brier": 0.5367011198223638,
+      "ece_10_bins": 0.1810162489612897,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.20833333333333334,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.041666666666666664,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.4,
+       "paraphrase": 0.7142857142857143
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.3142857142857143,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 0,
+       "abstention_rate": null
+      },
+      "latency_ms": {
+       "mean": 63.85818409034982,
+       "p50": 62.98477100790478,
+       "p95": 69.04763398051728
+      },
+      "temperature": 0.05
+     },
+     "logistic_head": {
+      "accuracy": 1.0,
+      "macro_f1": 1.0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "brier": 0.15731679974535773,
+      "ece_10_bins": 0.31473851328094804,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.6666666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.375,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.125,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.041666666666666664,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": 0.0,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 0,
+       "abstention_rate": null
+      },
+      "latency_ms": {
+       "mean": 63.85818409034982,
+       "p50": 62.98477100790478,
+       "p95": 69.04763398051728
+      },
+      "serialized_kb": 15.201,
+      "head_params_kb": 15.02
+     },
+     "mlp_head": {
+      "accuracy": 1.0,
+      "macro_f1": 1.0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "brier": 0.02044140137870613,
+      "ece_10_bins": 0.06972234696149823,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 1.0,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.9166666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.875,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.75,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": 0.0,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 0,
+       "abstention_rate": null
+      },
+      "latency_ms": {
+       "mean": 63.85818409034982,
+       "p50": 62.98477100790478,
+       "p95": 69.04763398051728
+      },
+      "serialized_kb": 785.428,
+      "head_params_kb": 193.52,
+      "hidden_units": 64
+     }
+    }
+   }
+  },
+  "relationship_classification": {
+   "options": [
+    "works_at",
+    "billed_by",
+    "scheduled_with",
+    "family_or_personal",
+    "no_relation"
+   ],
+   "num_train": 34,
+   "num_test": 24,
+   "abstain_labels": [],
+   "per_dim": {
+    "256d": {
+     "zero_shot": {
+      "accuracy": 0.2916666666666667,
+      "macro_f1": 0.252991452991453,
+      "precision": 0.265,
+      "recall": 0.2542857142857143,
+      "brier": 0.7953804038213139,
+      "ece_10_bins": 0.08200232746700448,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.0,
+       "ood": 0.0,
+       "paraphrase": 0.5833333333333334
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.5833333333333334,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 2,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 76.45411283738213,
+       "p50": 75.66510402830318,
+       "p95": 89.73608294909354
+      }
+     },
+     "temperature_calibrated": {
+      "accuracy": 0.2916666666666667,
+      "macro_f1": 0.252991452991453,
+      "precision": 0.265,
+      "recall": 0.2542857142857143,
+      "brier": 0.7869802097569737,
+      "ece_10_bins": 0.18096539750695223,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.0,
+       "ood": 0.0,
+       "paraphrase": 0.5833333333333334
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.5833333333333334,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 2,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 76.45411283738213,
+       "p50": 75.66510402830318,
+       "p95": 89.73608294909354
+      },
+      "temperature": 0.057499999999999996
+     },
+     "logistic_head": {
+      "accuracy": 0.75,
+      "macro_f1": 0.6553446553446554,
+      "precision": 0.6392857142857142,
+      "recall": 0.7214285714285714,
+      "brier": 0.3663211262910531,
+      "ece_10_bins": 0.29769605274001754,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.4166666666666667,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.041666666666666664,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.8,
+       "ood": 0.0,
+       "paraphrase": 0.8333333333333334
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.16666666666666674,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 2,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 76.45411283738213,
+       "p50": 75.66510402830318,
+       "p95": 89.73608294909354
+      },
+      "serialized_kb": 5.201,
+      "head_params_kb": 5.02
+     },
+     "mlp_head": {
+      "accuracy": 0.875,
+      "macro_f1": 0.8218181818181819,
+      "precision": 0.9,
+      "recall": 0.85,
+      "brier": 0.19379927876934053,
+      "ece_10_bins": 0.10198384399215377,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.9166666666666666,
+        "selective_accuracy": 0.9090909090909091,
+        "risk": 0.09090909090909094
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.6666666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.6666666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.5416666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ood": 0.0,
+       "paraphrase": 0.9166666666666666
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.08333333333333326,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 2,
+       "abstention_rate": 0.5
+      },
+      "latency_ms": {
+       "mean": 76.45411283738213,
+       "p50": 75.66510402830318,
+       "p95": 89.73608294909354
+      },
+      "serialized_kb": 275.317,
+      "head_params_kb": 65.52,
+      "hidden_units": 64
+     }
+    },
+    "768d": {
+     "zero_shot": {
+      "accuracy": 0.375,
+      "macro_f1": 0.33434343434343433,
+      "precision": 0.3585714285714286,
+      "recall": 0.35428571428571426,
+      "brier": 0.7947483507413504,
+      "ece_10_bins": 0.1659408292422692,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.0,
+       "ood": 0.0,
+       "paraphrase": 0.75
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.75,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 2,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 66.51952437823638,
+       "p50": 65.33508352003992,
+       "p95": 74.01983400632162
+      }
+     },
+     "temperature_calibrated": {
+      "accuracy": 0.375,
+      "macro_f1": 0.33434343434343433,
+      "precision": 0.3585714285714286,
+      "recall": 0.35428571428571426,
+      "brier": 0.7808205134034357,
+      "ece_10_bins": 0.1306518440445264,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.0,
+       "ood": 0.0,
+       "paraphrase": 0.75
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.75,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 2,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 66.51952437823638,
+       "p50": 65.33508352003992,
+       "p95": 74.01983400632162
+      },
+      "temperature": 0.05
+     },
+     "logistic_head": {
+      "accuracy": 0.8333333333333334,
+      "macro_f1": 0.7272727272727273,
+      "precision": 0.680952380952381,
+      "recall": 0.8,
+      "brier": 0.2597779515340392,
+      "ece_10_bins": 0.20137685909867287,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.6666666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.4166666666666667,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.2916666666666667,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.08333333333333333,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ood": 0.0,
+       "paraphrase": 0.8333333333333334
+      },
+      "wording_sensitivity_std_minus_paraphrase": 0.0,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 2,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 66.51952437823638,
+       "p50": 65.33508352003992,
+       "p95": 74.01983400632162
+      },
+      "serialized_kb": 15.201,
+      "head_params_kb": 15.02
+     },
+     "mlp_head": {
+      "accuracy": 0.8333333333333334,
+      "macro_f1": 0.7272727272727273,
+      "precision": 0.680952380952381,
+      "recall": 0.8,
+      "brier": 0.19982013337651672,
+      "ece_10_bins": 0.13659482076764104,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.7916666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.75,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.5833333333333334,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.5,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ood": 0.0,
+       "paraphrase": 0.8333333333333334
+      },
+      "wording_sensitivity_std_minus_paraphrase": 0.0,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 2,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 66.51952437823638,
+       "p50": 65.33508352003992,
+       "p95": 74.01983400632162
+      },
+      "serialized_kb": 785.896,
+      "head_params_kb": 193.52,
+      "hidden_units": 64
+     }
+    }
+   }
+  },
+  "document_classification": {
+   "options": [
+    "invoice_billing",
+    "travel_booking",
+    "delivery_parcel",
+    "insurance_claim",
+    "security_credential",
+    "correspondence_personal",
+    "newsletter_promo"
+   ],
+   "num_train": 34,
+   "num_test": 24,
+   "abstain_labels": [],
+   "per_dim": {
+    "256d": {
+     "zero_shot": {
+      "accuracy": 0.875,
+      "macro_f1": 0.85578231292517,
+      "precision": 0.880952380952381,
+      "recall": 0.8928571428571429,
+      "brier": 0.83147481376477,
+      "ece_10_bins": 0.7187872404853503,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.8333333333333334,
+       "paraphrase": 0.9166666666666666
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.08333333333333326,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 0,
+       "abstention_rate": null
+      },
+      "latency_ms": {
+       "mean": 65.72916650232703,
+       "p50": 65.2576245192904,
+       "p95": 70.174859763938
+      }
+     },
+     "temperature_calibrated": {
+      "accuracy": 0.875,
+      "macro_f1": 0.85578231292517,
+      "precision": 0.880952380952381,
+      "recall": 0.8928571428571429,
+      "brier": 0.3269391896897958,
+      "ece_10_bins": 0.3649250393112501,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.4166666666666667,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.08333333333333333,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.8333333333333334,
+       "paraphrase": 0.9166666666666666
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.08333333333333326,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 0,
+       "abstention_rate": null
+      },
+      "latency_ms": {
+       "mean": 65.72916650232703,
+       "p50": 65.2576245192904,
+       "p95": 70.174859763938
+      },
+      "temperature": 0.05
+     },
+     "logistic_head": {
+      "accuracy": 1.0,
+      "macro_f1": 1.0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "brier": 0.0337150389523911,
+      "ece_10_bins": 0.15231334418058398,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 1.0,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.875,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.625,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.25,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": 0.0,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 0,
+       "abstention_rate": null
+      },
+      "latency_ms": {
+       "mean": 65.72916650232703,
+       "p50": 65.2576245192904,
+       "p95": 70.174859763938
+      },
+      "serialized_kb": 7.209,
+      "head_params_kb": 7.027
+     },
+     "mlp_head": {
+      "accuracy": 1.0,
+      "macro_f1": 1.0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "brier": 0.002668458839978824,
+      "ece_10_bins": 0.0366794392466545,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 1.0,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 1.0,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 1.0,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.9166666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": 0.0,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 0,
+       "abstention_rate": null
+      },
+      "latency_ms": {
+       "mean": 65.72916650232703,
+       "p50": 65.2576245192904,
+       "p95": 70.174859763938
+      },
+      "serialized_kb": 276.839,
+      "head_params_kb": 66.027,
+      "hidden_units": 64
+     }
+    },
+    "768d": {
+     "zero_shot": {
+      "accuracy": 0.9166666666666666,
+      "macro_f1": 0.9238095238095239,
+      "precision": 0.9523809523809524,
+      "recall": 0.9285714285714286,
+      "brier": 0.8310187999871439,
+      "ece_10_bins": 0.7603812223921219,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.8333333333333334,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.16666666666666663,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 0,
+       "abstention_rate": null
+      },
+      "latency_ms": {
+       "mean": 68.20573437289568,
+       "p50": 69.90995848900639,
+       "p95": 71.26726070709992
+      }
+     },
+     "temperature_calibrated": {
+      "accuracy": 0.9166666666666666,
+      "macro_f1": 0.9238095238095239,
+      "precision": 0.9523809523809524,
+      "recall": 0.9285714285714286,
+      "brier": 0.30782788502855624,
+      "ece_10_bins": 0.42577275075018406,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.4583333333333333,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.08333333333333333,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.8333333333333334,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.16666666666666663,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 0,
+       "abstention_rate": null
+      },
+      "latency_ms": {
+       "mean": 68.20573437289568,
+       "p50": 69.90995848900639,
+       "p95": 71.26726070709992
+      },
+      "temperature": 0.05
+     },
+     "logistic_head": {
+      "accuracy": 1.0,
+      "macro_f1": 1.0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "brier": 0.12211308524783333,
+      "ece_10_bins": 0.3056616385777791,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.8333333333333334,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.2916666666666667,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": 0.0,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 0,
+       "abstention_rate": null
+      },
+      "latency_ms": {
+       "mean": 68.20573437289568,
+       "p50": 69.90995848900639,
+       "p95": 71.26726070709992
+      },
+      "serialized_kb": 21.209,
+      "head_params_kb": 21.027
+     },
+     "mlp_head": {
+      "accuracy": 1.0,
+      "macro_f1": 1.0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "brier": 0.0030089332724278703,
+      "ece_10_bins": 0.035685159265994984,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 1.0,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 1.0,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 1.0,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.875,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": 0.0,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 0,
+       "abstention_rate": null
+      },
+      "latency_ms": {
+       "mean": 68.20573437289568,
+       "p50": 69.90995848900639,
+       "p95": 71.26726070709992
+      },
+      "serialized_kb": 787.65,
+      "head_params_kb": 194.027,
+      "hidden_units": 64
+     }
+    }
+   }
+  },
+  "evidence_relevance": {
+   "options": [
+    "0",
+    "1",
+    "2"
+   ],
+   "num_train": 34,
+   "num_test": 24,
+   "abstain_labels": [],
+   "per_dim": {
+    "256d": {
+     "zero_shot": {
+      "accuracy": 0.4583333333333333,
+      "macro_f1": 0.48282828282828283,
+      "precision": 0.5567765567765568,
+      "recall": 0.458994708994709,
+      "brier": 0.6630318094331464,
+      "ece_10_bins": 0.1205631134410699,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.7142857142857143,
+       "ood": 0.0,
+       "paraphrase": 0.42857142857142855
+      },
+      "wording_sensitivity_std_minus_paraphrase": 0.07142857142857145,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 3,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 66.4766822543849,
+       "p50": 65.75345850433223,
+       "p95": 72.1565249201376
+      }
+     },
+     "temperature_calibrated": {
+      "accuracy": 0.4583333333333333,
+      "macro_f1": 0.48282828282828283,
+      "precision": 0.5567765567765568,
+      "recall": 0.458994708994709,
+      "brier": 0.6208550183090458,
+      "ece_10_bins": 0.1283104419708252,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.7142857142857143,
+       "ood": 0.0,
+       "paraphrase": 0.42857142857142855
+      },
+      "wording_sensitivity_std_minus_paraphrase": 0.07142857142857145,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 3,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 66.4766822543849,
+       "p50": 65.75345850433223,
+       "p95": 72.1565249201376
+      },
+      "temperature": 0.05
+     },
+     "logistic_head": {
+      "accuracy": 0.875,
+      "macro_f1": 0.8681704260651628,
+      "precision": 0.8833333333333333,
+      "recall": 0.8690476190476191,
+      "brier": 0.14184913477856745,
+      "ece_10_bins": 0.17275789380073547,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.8333333333333334,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.6666666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.4166666666666667,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.2916666666666667,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ood": 0.3333333333333333,
+       "paraphrase": 0.9285714285714286
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.12857142857142856,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 3,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 66.4766822543849,
+       "p50": 65.75345850433223,
+       "p95": 72.1565249201376
+      },
+      "serialized_kb": 3.193,
+      "head_params_kb": 3.012
+     },
+     "mlp_head": {
+      "accuracy": 0.875,
+      "macro_f1": 0.8681704260651628,
+      "precision": 0.8833333333333333,
+      "recall": 0.8690476190476191,
+      "brier": 0.09756501333108673,
+      "ece_10_bins": 0.10399477183818816,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.875,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.8333333333333334,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.8333333333333334,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.8333333333333334,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ood": 0.3333333333333333,
+       "paraphrase": 0.9285714285714286
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.12857142857142856,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 3,
+       "abstention_rate": 0.6666666666666666
+      },
+      "latency_ms": {
+       "mean": 66.4766822543849,
+       "p50": 65.75345850433223,
+       "p95": 72.1565249201376
+      },
+      "serialized_kb": 273.007,
+      "head_params_kb": 65.012,
+      "hidden_units": 64
+     }
+    },
+    "768d": {
+     "zero_shot": {
+      "accuracy": 0.5416666666666666,
+      "macro_f1": 0.5468671679197995,
+      "precision": 0.5476190476190476,
+      "recall": 0.5482804232804233,
+      "brier": 0.6639217928649641,
+      "ece_10_bins": 0.20514421289165813,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ood": 0.0,
+       "paraphrase": 0.42857142857142855
+      },
+      "wording_sensitivity_std_minus_paraphrase": 0.2714285714285714,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 3,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 68.74013012081075,
+       "p50": 69.47112496709451,
+       "p95": 71.17277064535301
+      }
+     },
+     "temperature_calibrated": {
+      "accuracy": 0.5416666666666666,
+      "macro_f1": 0.5468671679197995,
+      "precision": 0.5476190476190476,
+      "recall": 0.5482804232804233,
+      "brier": 0.6239167892649942,
+      "ece_10_bins": 0.14396569629510247,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ood": 0.0,
+       "paraphrase": 0.42857142857142855
+      },
+      "wording_sensitivity_std_minus_paraphrase": 0.2714285714285714,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 3,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 68.74013012081075,
+       "p50": 69.47112496709451,
+       "p95": 71.17277064535301
+      },
+      "temperature": 0.05
+     },
+     "logistic_head": {
+      "accuracy": 0.875,
+      "macro_f1": 0.8642533936651584,
+      "precision": 0.9,
+      "recall": 0.875,
+      "brier": 0.15192880229970088,
+      "ece_10_bins": 0.21310824279983837,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.9166666666666666,
+        "selective_accuracy": 0.9090909090909091,
+        "risk": 0.09090909090909094
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.7916666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.4583333333333333,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.20833333333333334,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ood": 0.0,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.30000000000000004,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 3,
+       "abstention_rate": 0.3333333333333333
+      },
+      "latency_ms": {
+       "mean": 68.74013012081075,
+       "p50": 69.47112496709451,
+       "p95": 71.17277064535301
+      },
+      "serialized_kb": 9.193,
+      "head_params_kb": 9.012
+     },
+     "mlp_head": {
+      "accuracy": 0.875,
+      "macro_f1": 0.8642533936651584,
+      "precision": 0.9,
+      "recall": 0.875,
+      "brier": 0.1405198316667681,
+      "ece_10_bins": 0.11797645439704255,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.9583333333333334,
+        "selective_accuracy": 0.9130434782608695,
+        "risk": 0.08695652173913049
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.9166666666666666,
+        "selective_accuracy": 0.9090909090909091,
+        "risk": 0.09090909090909094
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.8333333333333334,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.8333333333333334,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ood": 0.0,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.30000000000000004,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 3,
+       "abstention_rate": 0.3333333333333333
+      },
+      "latency_ms": {
+       "mean": 68.74013012081075,
+       "p50": 69.47112496709451,
+       "p95": 71.17277064535301
+      },
+      "serialized_kb": 783.483,
+      "head_params_kb": 193.012,
+      "hidden_units": 64
+     }
+    }
+   }
+  },
+  "information_sufficiency": {
+   "options": [
+    "sufficient_to_answer",
+    "partial_need_more_retrieval",
+    "insufficient_abstain"
+   ],
+   "num_train": 34,
+   "num_test": 24,
+   "abstain_labels": [
+    "insufficient_abstain"
+   ],
+   "per_dim": {
+    "256d": {
+     "zero_shot": {
+      "accuracy": 0.2916666666666667,
+      "macro_f1": 0.29523809523809524,
+      "precision": 0.3055555555555555,
+      "recall": 0.2962962962962963,
+      "brier": 0.6674002801924614,
+      "ece_10_bins": 0.045607087512811006,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.16666666666666666,
+       "ood": 0.3333333333333333,
+       "paraphrase": 0.3333333333333333
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.1111111111111111,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 3,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 67.62992174481042,
+       "p50": 66.62918752408586,
+       "p95": 74.00032313598786
+      }
+     },
+     "temperature_calibrated": {
+      "accuracy": 0.20833333333333334,
+      "macro_f1": 0.1282051282051282,
+      "precision": 0.08333333333333333,
+      "recall": 0.2777777777777778,
+      "brier": 0.6666666666666673,
+      "ece_10_bins": 0.12500000993410745,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.3333333333333333,
+       "ood": 0.0,
+       "paraphrase": 0.2
+      },
+      "wording_sensitivity_std_minus_paraphrase": 0.0222222222222222,
+      "order_sensitivity": 0.8333333333333334,
+      "ood_ambiguous": {
+       "n": 3,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 67.62992174481042,
+       "p50": 66.62918752408586,
+       "p95": 74.00032313598786
+      },
+      "temperature": 835628.043561986
+     },
+     "logistic_head": {
+      "accuracy": 0.875,
+      "macro_f1": 0.8681704260651629,
+      "precision": 0.8833333333333333,
+      "recall": 0.8888888888888888,
+      "brier": 0.1846922246411414,
+      "ece_10_bins": 0.1998314609130224,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.8333333333333334,
+        "selective_accuracy": 0.95,
+        "risk": 0.050000000000000044
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.7083333333333334,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.625,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.375,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ood": 0.0,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.33333333333333337,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 3,
+       "abstention_rate": 0.6666666666666666
+      },
+      "latency_ms": {
+       "mean": 67.62992174481042,
+       "p50": 66.62918752408586,
+       "p95": 74.00032313598786
+      },
+      "serialized_kb": 3.193,
+      "head_params_kb": 3.012
+     },
+     "mlp_head": {
+      "accuracy": 0.875,
+      "macro_f1": 0.8666666666666667,
+      "precision": 0.8888888888888888,
+      "recall": 0.8888888888888888,
+      "brier": 0.1888265588227828,
+      "ece_10_bins": 0.13061092545588812,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.9166666666666666,
+        "selective_accuracy": 0.9090909090909091,
+        "risk": 0.09090909090909094
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.875,
+        "selective_accuracy": 0.9523809523809523,
+        "risk": 0.04761904761904767
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.8333333333333334,
+        "selective_accuracy": 0.95,
+        "risk": 0.050000000000000044
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.7916666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ood": 0.0,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.33333333333333337,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 3,
+       "abstention_rate": 0.3333333333333333
+      },
+      "latency_ms": {
+       "mean": 67.62992174481042,
+       "p50": 66.62918752408586,
+       "p95": 74.00032313598786
+      },
+      "serialized_kb": 272.804,
+      "head_params_kb": 65.012,
+      "hidden_units": 64
+     }
+    },
+    "768d": {
+     "zero_shot": {
+      "accuracy": 0.375,
+      "macro_f1": 0.29777777777777775,
+      "precision": 0.2569444444444444,
+      "recall": 0.3703703703703704,
+      "brier": 0.6669315599889734,
+      "ece_10_bins": 0.03797051434715587,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.6666666666666666,
+       "ood": 0.0,
+       "paraphrase": 0.3333333333333333
+      },
+      "wording_sensitivity_std_minus_paraphrase": 0.1111111111111111,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 3,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 70.86710936952538,
+       "p50": 70.81687549361959,
+       "p95": 76.17565625696443
+      }
+     },
+     "temperature_calibrated": {
+      "accuracy": 0.25,
+      "macro_f1": 0.14814814814814817,
+      "precision": 0.09523809523809523,
+      "recall": 0.3333333333333333,
+      "brier": 0.6666666708058787,
+      "ece_10_bins": 0.0833333432674408,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.5,
+       "ood": 0.0,
+       "paraphrase": 0.2
+      },
+      "wording_sensitivity_std_minus_paraphrase": 0.1333333333333333,
+      "order_sensitivity": 0.875,
+      "ood_ambiguous": {
+       "n": 3,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 70.86710936952538,
+       "p50": 70.81687549361959,
+       "p95": 76.17565625696443
+      },
+      "temperature": 835628.043561986
+     },
+     "logistic_head": {
+      "accuracy": 0.8333333333333334,
+      "macro_f1": 0.8330827067669174,
+      "precision": 0.85,
+      "recall": 0.8518518518518517,
+      "brier": 0.2315409277628966,
+      "ece_10_bins": 0.2236046219865481,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.75,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.5833333333333334,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.2916666666666667,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.041666666666666664,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ood": 0.0,
+       "paraphrase": 0.9333333333333333
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.2666666666666667,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 3,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 70.86710936952538,
+       "p50": 70.81687549361959,
+       "p95": 76.17565625696443
+      },
+      "serialized_kb": 9.193,
+      "head_params_kb": 9.012
+     },
+     "mlp_head": {
+      "accuracy": 0.875,
+      "macro_f1": 0.8743589743589744,
+      "precision": 0.8917748917748917,
+      "recall": 0.8888888888888888,
+      "brier": 0.19904668099444836,
+      "ece_10_bins": 0.07918956627448398,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.9166666666666666,
+        "selective_accuracy": 0.9090909090909091,
+        "risk": 0.09090909090909094
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.875,
+        "selective_accuracy": 0.9523809523809523,
+        "risk": 0.04761904761904767
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.875,
+        "selective_accuracy": 0.9523809523809523,
+        "risk": 0.04761904761904767
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.7916666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ood": 0.0,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.33333333333333337,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 3,
+       "abstention_rate": 0.3333333333333333
+      },
+      "latency_ms": {
+       "mean": 70.86710936952538,
+       "p50": 70.81687549361959,
+       "p95": 76.17565625696443
+      },
+      "serialized_kb": 783.236,
+      "head_params_kb": 193.012,
+      "hidden_units": 64
+     }
+    }
+   }
+  },
+  "task_complexity": {
+   "options": [
+    "deterministic_only",
+    "encoder_sufficient",
+    "llm_short_synthesis",
+    "llm_deep_reasoning"
+   ],
+   "num_train": 34,
+   "num_test": 24,
+   "abstain_labels": [],
+   "per_dim": {
+    "256d": {
+     "zero_shot": {
+      "accuracy": 0.5416666666666666,
+      "macro_f1": 0.515079365079365,
+      "precision": 0.725,
+      "recall": 0.6383928571428571,
+      "brier": 0.7401852026058738,
+      "ece_10_bins": 0.2848572768270969,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.5,
+       "ood": 0.0,
+       "paraphrase": 0.6428571428571429
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.24285714285714288,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 2,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 74.86367188297056,
+       "p50": 76.15722899208777,
+       "p95": 79.01941245654598
+      }
+     },
+     "temperature_calibrated": {
+      "accuracy": 0.5416666666666666,
+      "macro_f1": 0.515079365079365,
+      "precision": 0.725,
+      "recall": 0.6383928571428571,
+      "brier": 0.5807276783724411,
+      "ece_10_bins": 0.16868219276269278,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.041666666666666664,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.5,
+       "ood": 0.0,
+       "paraphrase": 0.6428571428571429
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.24285714285714288,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 2,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 74.86367188297056,
+       "p50": 76.15722899208777,
+       "p95": 79.01941245654598
+      },
+      "temperature": 0.05
+     },
+     "logistic_head": {
+      "accuracy": 0.9166666666666666,
+      "macro_f1": 0.9083333333333333,
+      "precision": 0.9166666666666666,
+      "recall": 0.9285714285714286,
+      "brier": 0.2606843477477557,
+      "ece_10_bins": 0.36372676119208336,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.5416666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.125,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ood": 0.0,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.19999999999999996,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 2,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 74.86367188297056,
+       "p50": 76.15722899208777,
+       "p95": 79.01941245654598
+      },
+      "serialized_kb": 4.197,
+      "head_params_kb": 4.016
+     },
+     "mlp_head": {
+      "accuracy": 0.9166666666666666,
+      "macro_f1": 0.9083333333333333,
+      "precision": 0.9166666666666666,
+      "recall": 0.9285714285714286,
+      "brier": 0.12086379773515839,
+      "ece_10_bins": 0.07136189689238864,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.9583333333333334,
+        "selective_accuracy": 0.9565217391304348,
+        "risk": 0.04347826086956519
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.9166666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.9166666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.9166666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ood": 0.0,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.19999999999999996,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 2,
+       "abstention_rate": 0.5
+      },
+      "latency_ms": {
+       "mean": 74.86367188297056,
+       "p50": 76.15722899208777,
+       "p95": 79.01941245654598
+      },
+      "serialized_kb": 273.078,
+      "head_params_kb": 65.266,
+      "hidden_units": 64
+     }
+    },
+    "768d": {
+     "zero_shot": {
+      "accuracy": 0.5,
+      "macro_f1": 0.44826839826839826,
+      "precision": 0.4172979797979798,
+      "recall": 0.6071428571428571,
+      "brier": 0.7416934518281484,
+      "ece_10_bins": 0.24290453270077705,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.5,
+       "ood": 0.0,
+       "paraphrase": 0.5714285714285714
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.17142857142857137,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 2,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 69.97126217417342,
+       "p50": 72.97620800090954,
+       "p95": 75.17622941813897
+      }
+     },
+     "temperature_calibrated": {
+      "accuracy": 0.5,
+      "macro_f1": 0.44826839826839826,
+      "precision": 0.4172979797979798,
+      "recall": 0.6071428571428571,
+      "brier": 0.613682624389043,
+      "ece_10_bins": 0.1355115535358588,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.5,
+       "ood": 0.0,
+       "paraphrase": 0.5714285714285714
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.17142857142857137,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 2,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 69.97126217417342,
+       "p50": 72.97620800090954,
+       "p95": 75.17622941813897
+      },
+      "temperature": 0.05
+     },
+     "logistic_head": {
+      "accuracy": 0.9166666666666666,
+      "macro_f1": 0.9083333333333333,
+      "precision": 0.9166666666666666,
+      "recall": 0.9285714285714286,
+      "brier": 0.24120738409270814,
+      "ece_10_bins": 0.3450968998173872,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.5833333333333334,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.125,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ood": 0.0,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.19999999999999996,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 2,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 69.97126217417342,
+       "p50": 72.97620800090954,
+       "p95": 75.17622941813897
+      },
+      "serialized_kb": 12.197,
+      "head_params_kb": 12.016
+     },
+     "mlp_head": {
+      "accuracy": 0.9166666666666666,
+      "macro_f1": 0.9083333333333333,
+      "precision": 0.9166666666666666,
+      "recall": 0.9285714285714286,
+      "brier": 0.11562369848976999,
+      "ece_10_bins": 0.07070545603831606,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.9583333333333334,
+        "selective_accuracy": 0.9565217391304348,
+        "risk": 0.04347826086956519
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.9166666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.9166666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.9166666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ood": 0.0,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.19999999999999996,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 2,
+       "abstention_rate": 0.5
+      },
+      "latency_ms": {
+       "mean": 69.97126217417342,
+       "p50": 72.97620800090954,
+       "p95": 75.17622941813897
+      },
+      "serialized_kb": 784.009,
+      "head_params_kb": 193.266,
+      "hidden_units": 64
+     }
+    }
+   }
+  },
+  "inference_tier_routing": {
+   "options": [
+    "on_phone_instant",
+    "on_phone_default",
+    "on_phone_think_longer",
+    "escalate_home_or_larger"
+   ],
+   "num_train": 34,
+   "num_test": 24,
+   "abstain_labels": [],
+   "per_dim": {
+    "256d": {
+     "zero_shot": {
+      "accuracy": 0.4166666666666667,
+      "macro_f1": 0.39514652014652013,
+      "precision": 0.35912698412698413,
+      "recall": 0.45714285714285713,
+      "brier": 0.7407558781467521,
+      "ece_10_bins": 0.15714765464266145,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.375,
+       "ood": 1.0,
+       "paraphrase": 0.35714285714285715
+      },
+      "wording_sensitivity_std_minus_paraphrase": 0.14285714285714285,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 2,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 74.84610753939099,
+       "p50": 75.8262285089586,
+       "p95": 79.0283938345965
+      }
+     },
+     "temperature_calibrated": {
+      "accuracy": 0.4166666666666667,
+      "macro_f1": 0.39514652014652013,
+      "precision": 0.35912698412698413,
+      "recall": 0.45714285714285713,
+      "brier": 0.6547249393925809,
+      "ece_10_bins": 0.15651390949885052,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.08333333333333333,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.08333333333333333,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.375,
+       "ood": 1.0,
+       "paraphrase": 0.35714285714285715
+      },
+      "wording_sensitivity_std_minus_paraphrase": 0.14285714285714285,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 2,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 74.84610753939099,
+       "p50": 75.8262285089586,
+       "p95": 79.0283938345965
+      },
+      "temperature": 0.05
+     },
+     "logistic_head": {
+      "accuracy": 0.9166666666666666,
+      "macro_f1": 0.8958333333333333,
+      "precision": 0.9285714285714286,
+      "recall": 0.9,
+      "brier": 0.21890888777692638,
+      "ece_10_bins": 0.3374303219219049,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.5416666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.16666666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ood": 0.0,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.19999999999999996,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 2,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 74.84610753939099,
+       "p50": 75.8262285089586,
+       "p95": 79.0283938345965
+      },
+      "serialized_kb": 4.197,
+      "head_params_kb": 4.016
+     },
+     "mlp_head": {
+      "accuracy": 0.9166666666666666,
+      "macro_f1": 0.8958333333333333,
+      "precision": 0.9285714285714286,
+      "recall": 0.9,
+      "brier": 0.08503940566742535,
+      "ece_10_bins": 0.05991959323485687,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.9166666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.9166666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.9166666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.9166666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ood": 0.0,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.19999999999999996,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 2,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 74.84610753939099,
+       "p50": 75.8262285089586,
+       "p95": 79.0283938345965
+      },
+      "serialized_kb": 272.978,
+      "head_params_kb": 65.266,
+      "hidden_units": 64
+     }
+    },
+    "768d": {
+     "zero_shot": {
+      "accuracy": 0.4166666666666667,
+      "macro_f1": 0.41025641025641024,
+      "precision": 0.4119047619047619,
+      "recall": 0.42857142857142855,
+      "brier": 0.7421499789861219,
+      "ece_10_bins": 0.15823267896970117,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.375,
+       "ood": 1.0,
+       "paraphrase": 0.35714285714285715
+      },
+      "wording_sensitivity_std_minus_paraphrase": 0.14285714285714285,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 2,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 67.17355391689732,
+       "p50": 64.59333351813257,
+       "p95": 77.25761882029474
+      }
+     },
+     "temperature_calibrated": {
+      "accuracy": 0.4166666666666667,
+      "macro_f1": 0.41025641025641024,
+      "precision": 0.4119047619047619,
+      "recall": 0.42857142857142855,
+      "brier": 0.6646189844304108,
+      "ece_10_bins": 0.0796806203822295,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.08333333333333333,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.375,
+       "ood": 1.0,
+       "paraphrase": 0.35714285714285715
+      },
+      "wording_sensitivity_std_minus_paraphrase": 0.14285714285714285,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 2,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 67.17355391689732,
+       "p50": 64.59333351813257,
+       "p95": 77.25761882029474
+      },
+      "temperature": 0.057499999999999996
+     },
+     "logistic_head": {
+      "accuracy": 0.9166666666666666,
+      "macro_f1": 0.8958333333333333,
+      "precision": 0.9285714285714286,
+      "recall": 0.9,
+      "brier": 0.20742684872248462,
+      "ece_10_bins": 0.3257610735793908,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.75,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.20833333333333334,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ood": 0.0,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.19999999999999996,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 2,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 67.17355391689732,
+       "p50": 64.59333351813257,
+       "p95": 77.25761882029474
+      },
+      "serialized_kb": 12.197,
+      "head_params_kb": 12.016
+     },
+     "mlp_head": {
+      "accuracy": 0.9166666666666666,
+      "macro_f1": 0.8981060606060606,
+      "precision": 0.9270833333333334,
+      "recall": 0.9,
+      "brier": 0.05834440807942196,
+      "ece_10_bins": 0.04604672640562059,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.9166666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.9166666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.9166666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.9166666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ood": 0.0,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.19999999999999996,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 2,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 67.17355391689732,
+       "p50": 64.59333351813257,
+       "p95": 77.25761882029474
+      },
+      "serialized_kb": 783.936,
+      "head_params_kb": 193.266,
+      "hidden_units": 64
+     }
+    }
+   }
+  },
+  "agent_continuation": {
+   "options": [
+    "stop_and_answer",
+    "retrieve_more",
+    "ask_user_clarification",
+    "abstain"
+   ],
+   "num_train": 34,
+   "num_test": 24,
+   "abstain_labels": [
+    "abstain"
+   ],
+   "per_dim": {
+    "256d": {
+     "zero_shot": {
+      "accuracy": 0.5416666666666666,
+      "macro_f1": 0.4856060606060606,
+      "precision": 0.509090909090909,
+      "recall": 0.49027777777777776,
+      "brier": 0.7425964236114725,
+      "ece_10_bins": 0.28558587779601413,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.0,
+       "ambiguous": 0.3333333333333333,
+       "ood": 1.0,
+       "paraphrase": 0.7142857142857143
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.4142857142857143,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 5,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 66.93249829550041,
+       "p50": 68.4570205048658,
+       "p95": 70.29827128862962
+      }
+     },
+     "temperature_calibrated": {
+      "accuracy": 0.5416666666666666,
+      "macro_f1": 0.4856060606060606,
+      "precision": 0.509090909090909,
+      "recall": 0.49027777777777776,
+      "brier": 0.6342413782876101,
+      "ece_10_bins": 0.20900063216686252,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.0,
+       "ambiguous": 0.3333333333333333,
+       "ood": 1.0,
+       "paraphrase": 0.7142857142857143
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.4142857142857143,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 5,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 66.93249829550041,
+       "p50": 68.4570205048658,
+       "p95": 70.29827128862962
+      },
+      "temperature": 0.05
+     },
+     "logistic_head": {
+      "accuracy": 0.9166666666666666,
+      "macro_f1": 0.8875,
+      "precision": 0.9166666666666666,
+      "recall": 0.9,
+      "brier": 0.11907161563371438,
+      "ece_10_bins": 0.13855417942007384,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.875,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.8333333333333334,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.75,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.4166666666666667,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ambiguous": 1.0,
+       "ood": 0.0,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.19999999999999996,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 5,
+       "abstention_rate": 0.4
+      },
+      "latency_ms": {
+       "mean": 66.93249829550041,
+       "p50": 68.4570205048658,
+       "p95": 70.29827128862962
+      },
+      "serialized_kb": 4.197,
+      "head_params_kb": 4.016
+     },
+     "mlp_head": {
+      "accuracy": 0.875,
+      "macro_f1": 0.8349358974358974,
+      "precision": 0.8642857142857143,
+      "recall": 0.8375,
+      "brier": 0.12443418147939485,
+      "ece_10_bins": 0.08684930702050529,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.875,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.875,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.875,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.8333333333333334,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.8,
+       "ambiguous": 1.0,
+       "ood": 0.0,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.30000000000000004,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 5,
+       "abstention_rate": 0.4
+      },
+      "latency_ms": {
+       "mean": 66.93249829550041,
+       "p50": 68.4570205048658,
+       "p95": 70.29827128862962
+      },
+      "serialized_kb": 273.151,
+      "head_params_kb": 65.266,
+      "hidden_units": 64
+     }
+    },
+    "768d": {
+     "zero_shot": {
+      "accuracy": 0.5,
+      "macro_f1": 0.4668534080298787,
+      "precision": 0.5075757575757576,
+      "recall": 0.46805555555555556,
+      "brier": 0.7426904952911282,
+      "ece_10_bins": 0.24425024911761284,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.2,
+       "ambiguous": 0.3333333333333333,
+       "ood": 1.0,
+       "paraphrase": 0.5714285714285714
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.17142857142857137,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 5,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 70.00271178306623,
+       "p50": 70.0737085135188,
+       "p95": 80.62667058838996
+      }
+     },
+     "temperature_calibrated": {
+      "accuracy": 0.5,
+      "macro_f1": 0.4668534080298787,
+      "precision": 0.5075757575757576,
+      "recall": 0.46805555555555556,
+      "brier": 0.6254971419706249,
+      "ece_10_bins": 0.25083424523472786,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.2,
+       "ambiguous": 0.3333333333333333,
+       "ood": 1.0,
+       "paraphrase": 0.5714285714285714
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.17142857142857137,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 5,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 70.00271178306623,
+       "p50": 70.0737085135188,
+       "p95": 80.62667058838996
+      },
+      "temperature": 0.05
+     },
+     "logistic_head": {
+      "accuracy": 0.9166666666666666,
+      "macro_f1": 0.8965643274853801,
+      "precision": 0.925,
+      "recall": 0.9,
+      "brier": 0.15514327122748595,
+      "ece_10_bins": 0.22467309484879175,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.8333333333333334,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.625,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.2916666666666667,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.125,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ambiguous": 1.0,
+       "ood": 0.0,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.19999999999999996,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 5,
+       "abstention_rate": 0.4
+      },
+      "latency_ms": {
+       "mean": 70.00271178306623,
+       "p50": 70.0737085135188,
+       "p95": 80.62667058838996
+      },
+      "serialized_kb": 12.197,
+      "head_params_kb": 12.016
+     },
+     "mlp_head": {
+      "accuracy": 0.9166666666666666,
+      "macro_f1": 0.8875,
+      "precision": 0.9166666666666666,
+      "recall": 0.9,
+      "brier": 0.10049249253432994,
+      "ece_10_bins": 0.07167237872878707,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.875,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.875,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.875,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.8333333333333334,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ambiguous": 1.0,
+       "ood": 0.0,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.19999999999999996,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 5,
+       "abstention_rate": 0.4
+      },
+      "latency_ms": {
+       "mean": 70.00271178306623,
+       "p50": 70.0737085135188,
+       "p95": 80.62667058838996
+      },
+      "serialized_kb": 784.097,
+      "head_params_kb": 193.266,
+      "hidden_units": 64
+     }
+    }
+   }
+  },
+  "contradiction_detection": {
+   "options": [
+    "consistent",
+    "supersedes_update",
+    "direct_contradiction"
+   ],
+   "num_train": 34,
+   "num_test": 24,
+   "abstain_labels": [],
+   "per_dim": {
+    "256d": {
+     "zero_shot": {
+      "accuracy": 0.5,
+      "macro_f1": 0.514954051796157,
+      "precision": 0.6444444444444445,
+      "recall": 0.638888888888889,
+      "brier": 0.6586686933384315,
+      "ece_10_bins": 0.15900185083349544,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.5,
+       "ood": 0.0,
+       "paraphrase": 0.6153846153846154
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.2517482517482518,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 3,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 69.25224470857454,
+       "p50": 68.9565000066068,
+       "p95": 75.85011866467539
+      }
+     },
+     "temperature_calibrated": {
+      "accuracy": 0.5,
+      "macro_f1": 0.514954051796157,
+      "precision": 0.6444444444444445,
+      "recall": 0.638888888888889,
+      "brier": 0.5859560514907836,
+      "ece_10_bins": 0.0861454866826534,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.25,
+        "selective_accuracy": 0.5,
+        "risk": 0.5
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.5,
+       "ood": 0.0,
+       "paraphrase": 0.6153846153846154
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.2517482517482518,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 3,
+       "abstention_rate": 0.0
+      },
+      "latency_ms": {
+       "mean": 69.25224470857454,
+       "p50": 68.9565000066068,
+       "p95": 75.85011866467539
+      },
+      "temperature": 0.05
+     },
+     "logistic_head": {
+      "accuracy": 0.875,
+      "macro_f1": 0.8614718614718614,
+      "precision": 0.8571428571428571,
+      "recall": 0.9166666666666666,
+      "brier": 0.20952405107405905,
+      "ece_10_bins": 0.2764561250805855,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.875,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.5,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.08333333333333333,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ood": 0.0,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.2727272727272727,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 3,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 69.25224470857454,
+       "p50": 68.9565000066068,
+       "p95": 75.85011866467539
+      },
+      "serialized_kb": 3.193,
+      "head_params_kb": 3.012
+     },
+     "mlp_head": {
+      "accuracy": 0.875,
+      "macro_f1": 0.8614718614718614,
+      "precision": 0.8571428571428571,
+      "recall": 0.9166666666666666,
+      "brier": 0.15938704265421397,
+      "ece_10_bins": 0.08940027902523678,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.875,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.875,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.875,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.875,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ood": 0.0,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.2727272727272727,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 3,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 69.25224470857454,
+       "p50": 68.9565000066068,
+       "p95": 75.85011866467539
+      },
+      "serialized_kb": 272.333,
+      "head_params_kb": 65.012,
+      "hidden_units": 64
+     }
+    },
+    "768d": {
+     "zero_shot": {
+      "accuracy": 0.3333333333333333,
+      "macro_f1": 0.3333333333333333,
+      "precision": 0.39999999999999997,
+      "recall": 0.5,
+      "brier": 0.6611854896385028,
+      "ece_10_bins": 0.009680621325969696,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.25,
+       "ood": 0.0,
+       "paraphrase": 0.46153846153846156
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.27972027972027974,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 3,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 70.88240800415709,
+       "p50": 70.95425052102655,
+       "p95": 76.99821605638135
+      }
+     },
+     "temperature_calibrated": {
+      "accuracy": 0.3333333333333333,
+      "macro_f1": 0.3333333333333333,
+      "precision": 0.39999999999999997,
+      "recall": 0.5,
+      "brier": 0.6523135899550928,
+      "ece_10_bins": 0.1288611466685931,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 0.25,
+       "ood": 0.0,
+       "paraphrase": 0.46153846153846156
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.27972027972027974,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 3,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 70.88240800415709,
+       "p50": 70.95425052102655,
+       "p95": 76.99821605638135
+      },
+      "temperature": 0.07604375
+     },
+     "logistic_head": {
+      "accuracy": 0.875,
+      "macro_f1": 0.8614718614718614,
+      "precision": 0.8571428571428571,
+      "recall": 0.9166666666666666,
+      "brier": 0.1826842764691734,
+      "ece_10_bins": 0.2536845728754998,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 0.875,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.5416666666666666,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.08333333333333333,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.0,
+        "selective_accuracy": 0.0,
+        "risk": 1.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ood": 0.0,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.2727272727272727,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 3,
+       "abstention_rate": 1.0
+      },
+      "latency_ms": {
+       "mean": 70.88240800415709,
+       "p50": 70.95425052102655,
+       "p95": 76.99821605638135
+      },
+      "serialized_kb": 9.193,
+      "head_params_kb": 9.012
+     },
+     "mlp_head": {
+      "accuracy": 0.875,
+      "macro_f1": 0.8614718614718614,
+      "precision": 0.8571428571428571,
+      "recall": 0.9166666666666666,
+      "brier": 0.15023577606434066,
+      "ece_10_bins": 0.09938101718823118,
+      "risk_coverage": [
+       {
+        "threshold": 0.6,
+        "coverage": 1.0,
+        "selective_accuracy": 0.875,
+        "risk": 0.125
+       },
+       {
+        "threshold": 0.75,
+        "coverage": 0.875,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.85,
+        "coverage": 0.875,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       },
+       {
+        "threshold": 0.9,
+        "coverage": 0.8333333333333334,
+        "selective_accuracy": 1.0,
+        "risk": 0.0
+       }
+      ],
+      "per_slice_accuracy": {
+       "adversarial": 1.0,
+       "ood": 0.0,
+       "paraphrase": 1.0
+      },
+      "wording_sensitivity_std_minus_paraphrase": -0.2727272727272727,
+      "order_sensitivity": 0.0,
+      "ood_ambiguous": {
+       "n": 3,
+       "abstention_rate": 0.0
+      },
+      "latency_ms": {
+       "mean": 70.88240800415709,
+       "p50": 70.95425052102655,
+       "p95": 76.99821605638135
+      },
+      "serialized_kb": 782.971,
+      "head_params_kb": 193.012,
+      "hidden_units": 64
+     }
+    }
+   }
+  }
+ }
+}
