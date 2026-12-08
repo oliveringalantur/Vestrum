@@ -19,13 +19,33 @@ export function SourceReader({
   const [confirm, setConfirm] = useState(false);
   const markRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    const mark = markRef.current;
-    const pre = mark?.parentElement;
-    if (pre && mark)
-      pre.scrollTop +=
-        mark.getBoundingClientRect().top -
-        pre.getBoundingClientRect().top -
-        pre.clientHeight / 2;
+    if (!span) return;
+    let raf1 = 0;
+    let raf2 = 0;
+    // Wait for <dialog>.showModal() top-layer flex layout to settle before
+    // centering the highlighted <mark> inside the inner <pre> scroller.
+    const centerMark = () => {
+      const mark = markRef.current;
+      const pre = mark?.parentElement;
+      if (!pre || !mark) return;
+      const preRect = pre.getBoundingClientRect();
+      const markRect = mark.getBoundingClientRect();
+      if (preRect.height <= 0) return;
+      const target =
+        pre.scrollTop +
+        (markRect.top - preRect.top) -
+        (preRect.height - markRect.height) / 2;
+      pre.scrollTop = Math.max(0, target);
+    };
+    centerMark();
+    raf1 = window.requestAnimationFrame(() => {
+      centerMark();
+      raf2 = window.requestAnimationFrame(centerMark);
+    });
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      window.cancelAnimationFrame(raf2);
+    };
   }, [source, span]);
   const bytes = new TextEncoder().encode(source.body);
   const decode = (a: number, b?: number) =>

@@ -335,13 +335,16 @@ Java_org_vestrum_desk_engine_LlamaCppEngine_nativeComplete(
     }
     const auto tPrefillEnd = std::chrono::steady_clock::now();
 
-    // Deterministic greedy sampler; the JSON grammar (when requested)
-    // constrains the logits before argmax.
+    // Deterministic greedy sampler with mild repetition penalty; the JSON
+    // grammar (when requested) constrains the logits before penalties/argmax.
+    // The mild 1.12 repeat penalty over the last 64 tokens prevents 1.7B
+    // multi-turn loops without disturbing JSON keys or exact identifiers.
     (void) seed;
     llama_sampler* smpl = llama_sampler_chain_init(llama_sampler_chain_default_params());
     if (!grammar.empty()) {
         llama_sampler_chain_add(smpl, llama_sampler_init_grammar(vocab, grammar.c_str(), "root"));
     }
+    llama_sampler_chain_add(smpl, llama_sampler_init_penalties(64, 1.12f, 0.0f, 0.0f));
     llama_sampler_chain_add(smpl, llama_sampler_init_greedy());
 
     jmethodID onToken = nullptr;

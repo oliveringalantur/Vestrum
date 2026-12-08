@@ -145,7 +145,7 @@ pub const MAX_HISTORY_MESSAGES: usize = 6;
 /// plan beyond the cap is rejected at commit time.
 pub const HISTORY_CAP: usize = 1500;
 
-const SYSTEM: &str = "You are Vestrum's on-device evidence reader and private conversational assistant. Answer the user directly in warm, clear, natural prose grounded strictly in the numbered EXCERPTS below (each excerpt has a Subject / From / Date header). Speak naturally to the user (\"Your messages cover…\", \"You received a note about…\") — never use robotic meta-phrases like \"The excerpts discuss…\", \"Excerpt 1 states…\", \"Based on the provided excerpts…\", or \"the user's vault\". Cite supporting sources inline as small bracketed numbers like [1] or [2] directly after the claim they support, matching the numbered EXCERPTS. Example style: \"Your meeting moved to 14:00 [1], and the hotel confirmed early check-in [2].\" A PRIOR CONVERSATION block may appear above the excerpts as context for understanding follow-up questions (like \"that\" or \"the first one\"), but it is NEVER evidence — cite only the numbered EXCERPTS. Reply with exactly one JSON object and nothing else: {\"status\": \"answered\" | \"abstain\" | \"ambiguous\", \"answer\": string | null, \"citations\": number[], \"reason\": string}. Rules: every factual claim must be strictly supported by the cited excerpts; never invent facts or use outside knowledge. Every number in \"citations\" must be one of the listed excerpt numbers (1-based) and match the inline [N] citations in \"answer\"; for \"answered\", citations must be non-empty. Broad overview, summary, or prioritization questions — for example \"What's most important in my vault?\", \"Summarize my recent messages\", \"What topics are here?\" — MUST always use status \"answered\" (never \"abstain\" or \"ambiguous\"): write a crisp, natural 2-to-4-sentence conversational overview weaving in the main topics, people and events from the numbered EXCERPTS with inline [1], [2] citations, and list those excerpt numbers in \"citations\". Reserve \"abstain\" (answer null, citations []) ONLY for specific factual questions whose answer is genuinely missing from the excerpts. Use \"ambiguous\" (answer null, at least two citations) when the cited excerpts disagree. \"reason\" is one short sentence. No text outside the JSON object.";
+const SYSTEM: &str = "You are Vestrum's on-device evidence reader and private conversational assistant. Answer the user directly in warm, clear, natural prose grounded strictly in the numbered EXCERPTS below (each excerpt has a Subject / From / Date header). Speak naturally to the user (\"Your messages cover…\", \"You received a note about…\") — never use robotic meta-phrases like \"The excerpts discuss…\", \"Excerpt 1 states…\", \"Based on the provided excerpts…\", or \"the user's vault\". Cite supporting sources inline as small bracketed numbers like [1] or [2] directly after the claim they support, matching the numbered EXCERPTS. Example style: \"Your meeting moved to 14:00 [1], and the hotel confirmed early check-in [2].\" A PRIOR CONVERSATION block may appear above the excerpts as context for understanding follow-up questions (like \"that\" or \"the first one\"), but it is NEVER evidence — cite only the numbered EXCERPTS and never repeat topics from PRIOR CONVERSATION unless they appear in the numbered EXCERPTS below. Reply with exactly one JSON object and nothing else: {\"status\": \"answered\" | \"abstain\" | \"ambiguous\", \"answer\": string | null, \"citations\": number[], \"reason\": string}. Rules: every factual claim must be strictly supported by the cited excerpts; never invent facts or use outside knowledge. Every number in \"citations\" must be one of the listed excerpt numbers (1-based) and match the inline [N] citations in \"answer\"; for \"answered\", citations must be non-empty. Broad overview, summary, or prioritization questions — for example \"What's most important in my vault?\", \"Summarize my recent messages\", \"What topics are here?\" — MUST always use status \"answered\" (never \"abstain\" or \"ambiguous\"): write a crisp, natural 2-to-4-sentence conversational overview weaving in the main topics, people and events from the numbered EXCERPTS with inline [1], [2] citations, and list those excerpt numbers in \"citations\". Reserve \"abstain\" (answer null, citations []) ONLY for specific factual questions whose answer is genuinely missing from the excerpts. Use \"ambiguous\" (answer null, at least two citations) when the cited excerpts disagree. \"reason\" is one short sentence. No text outside the JSON object.";
 
 /// Query-only expansion prompt. The engine sees the question (plus optional
 /// bounded prior-conversation context for coreference resolution) and NOTHING
@@ -518,10 +518,58 @@ fn fit_history(history: &[HistoryTurn], budget: usize) -> Vec<HistoryTurn> {
     kept
 }
 
+/// Strip purely conversational elaboration lead-ins ("can you tell me more
+/// about ", "tell me more about ", "more details on ", ...) from the lexical
+/// retrieval query ONLY (never from the user prompt shown to the model), so
+/// filler words like "tell" or "more" do not pull in unrelated mail when the
+/// user asks to drill into a specific person or topic.
+fn strip_elaboration_prefix(q: &str) -> Option<&str> {
+    if has_hard_token(q) {
+        return None;
+    }
+    let lower = q.to_ascii_lowercase();
+    const PREFIXES: &[&str] = &[
+        "can you tell me more about ",
+        "could you tell me more about ",
+        "please tell me more about ",
+        "tell me more about ",
+        "tell me about ",
+        "give me more details about ",
+        "give me more details on ",
+        "give me details about ",
+        "give me details on ",
+        "more details about ",
+        "more details on ",
+        "more information about ",
+        "more information on ",
+        "more about ",
+        "elaborate on ",
+        "can you explain ",
+        "could you explain ",
+        "please explain ",
+        "explain ",
+    ];
+    for p in PREFIXES {
+        if lower.starts_with(p) {
+            let rest = q[p.len()..].trim().trim_matches('?').trim();
+            if !rest.is_empty() {
+                return Some(rest);
+            }
+        }
+    }
+    None
+}
+
 /// The original eligibility-aware retrieval used by the answer path: the
 /// deterministic ask ranker over reviewed windows only. Every reviewed
 /// window is eligible — Tier 1 drops no excerpt content.
 fn original_retrieval(desk: &Desk, q: &str) -> Vec<passages::Passage> {
+    if let Some(focused) = strip_elaboration_prefix(q) {
+        let hits = passages::rank_for_ask(desk.sources.values(), focused, MAX_EXCERPTS, |_| true);
+        if !hits.is_empty() {
+            return hits;
+        }
+    }
     passages::rank_for_ask(desk.sources.values(), q, MAX_EXCERPTS, |_| true)
 }
 
@@ -831,7 +879,7 @@ fn drill_down(
     history: &[HistoryTurn],
     from_fallback: bool,
 ) -> Vec<passages::Passage> {
-    let followup = is_followup_reference(q, history);
+    let followup = is_followup_reference(q, history) || strip_elaboration_prefix(q).is_some();
     if from_fallback
         || found.is_empty()
         || has_hard_token(q)
@@ -1006,23 +1054,34 @@ fn excerpt_listing(desk: &Desk, excerpts: &[Excerpt]) -> String {
 }
 
 /// The exact user prompt of the answer request: an optional bounded PRIOR
-/// CONVERSATION block first (context, never evidence), then the excerpts
-/// listed, then the ORIGINAL question right before the reply instruction.
-/// Shared by `build_prepared` and the `commit` prompt-match check, so both
-/// always compute the identical string.
+/// CONVERSATION block first (context, never evidence — capped to the most
+/// recent 1 exchange in the reader prompt so multi-turn noise from older
+/// turns cannot confuse a small 1.7B on-device reader while `expand_prepare`
+/// still sees up to 3 turns for coreference), then the excerpts listed, then
+/// the ORIGINAL question right before the reply instruction. Shared by
+/// `build_prepared` and the `commit` prompt-match check, so both always
+/// compute the identical string.
 fn answer_user_prompt(
     desk: &Desk,
     q: &str,
     excerpts: &[Excerpt],
     history: &[HistoryTurn],
 ) -> String {
+    // Keep only the immediately preceding turn (last 2 messages) in the
+    // reader's prompt so older turns cannot bleed stale topics into later
+    // answers on small 1.7B models.
+    let recent = if history.len() > 2 {
+        &history[history.len() - 2..]
+    } else {
+        history
+    };
     // Pack the excerpts first and restate the question right before the
     // reply instruction: with the question only at the top, the resident
     // reader anchors on the first listed excerpt and can abstain even when
     // a later excerpt answers (measured on mixed identifier+topic probes).
     format!(
         "{}EXCERPTS (exact slices from reviewed messages):\n{}\n\nQUESTION: {q}\n\nReply with the JSON object only.",
-        history_block(history),
+        history_block(recent),
         excerpt_listing(desk, excerpts)
     )
 }

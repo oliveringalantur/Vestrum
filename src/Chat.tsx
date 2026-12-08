@@ -449,6 +449,10 @@ export function Chat({
   const [dictation, setDictation] = useState<"idle" | "listening" | "unsupported" | "error">("idle");
   const [micNote, setMicNote] = useState("");
   const turnsRef = useRef<HTMLDivElement>(null);
+  // Stick to the bottom while new messages/tokens arrive, unless the user
+  // deliberately scrolled up to read earlier messages.
+  const stickBottomRef = useRef(true);
+  const prevTurnCountRef = useRef(active.turns.length);
   const composerRef = useRef<HTMLFormElement>(null);
   useDismiss(plusOpen, setPlusOpen, composerRef);
   const areaRef = useRef<HTMLTextAreaElement>(null);
@@ -498,8 +502,25 @@ export function Chat({
   }, [active.draft]);
   useEffect(() => {
     const el = turnsRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (!el) return;
+    // Always snap back to bottom when a new turn is sent or thread changes.
+    if (active.turns.length > prevTurnCountRef.current) {
+      stickBottomRef.current = true;
+    }
+    prevTurnCountRef.current = active.turns.length;
+    if (!stickBottomRef.current) return;
+    const raf = window.requestAnimationFrame(() => {
+      el.scrollTop = el.scrollHeight;
+    });
+    return () => window.cancelAnimationFrame(raf);
   }, [active.turns, active.id]);
+
+  function handleTurnsScroll() {
+    const el = turnsRef.current;
+    if (!el) return;
+    const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    stickBottomRef.current = distFromBottom < 96;
+  }
 
   // Prune the "Review imported source" action as the desk changes: once a
   // pending source is included (reviewed) or removed, it no longer waits,
@@ -602,7 +623,7 @@ export function Chat({
 
   return (
     <section className="conversation" aria-label="Conversation">
-      <div className="turns" ref={turnsRef}>
+      <div className="turns" ref={turnsRef} onScroll={handleTurnsScroll}>
         {active.turns.length === 0 ? (
           <div className="landingWrap">
             <div className="entryWrap">
@@ -636,6 +657,10 @@ export function Chat({
             ))}
           </div>
         )}
+        {/* Explicit flow-level bottom clearance so the last line, footnotes,
+            and Copy/Retry buttons always scroll cleanly above the fixed
+            composer on Android WebView and mobile browsers. */}
+        <div className="turnsBottomSpacer" aria-hidden="true" />
       </div>
       <form
         className="composer"

@@ -102,7 +102,7 @@ function sseStream(chunks: { content?: string; finish?: string | null }[]) {
 
 /** Mock loopback engine; answers the query-only expansion plan with search terms and every
  * ask with the oracle. Returns the posted bodies. */
-async function mockEngine(page: Page) {
+async function mockEngine(page: Page, customAnswer?: string) {
   const posts: string[] = [];
   await page.route(SPLASH + "/**", async (route) => {
     const req = route.request();
@@ -123,7 +123,14 @@ async function mockEngine(page: Page) {
         ? JSON.stringify({
             terms: ["departure", "rail", "chur", "platform", "booking", "revised"],
           })
-        : oracle(post, ANSWER);
+        : customAnswer
+          ? JSON.stringify({
+              status: "answered",
+              answer: customAnswer,
+              citations: [1],
+              reason: "mock custom",
+            })
+          : oracle(post, ANSWER);
       if (body.stream === true) {
         const parts = [content.slice(0, 30), content.slice(30, 70), content.slice(70)];
         return route.fulfill({
@@ -329,4 +336,114 @@ test("Knowledge sources list filters instantly by subject or sender with a count
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
   ).toBe(true);
+});
+
+test("inline footnotes open SourceReader and auto-scroll deep highlighted passages into view", async ({
+  page,
+}) => {
+  // Import a 5 KB synthetic email whose answer sits near the bottom so the
+  // SourceReader <pre> MUST scroll down to center the <mark>.
+  const filler = Array.from(
+    { length: 45 },
+    (_, i) =>
+      `Paragraph ${i + 1}: Routine logistics notes about seasonal schedules, mountain passes, and equipment checks for the winter archive.`,
+  ).join("\n\n");
+  const deepEml = [
+    "From: Archive Desk <desk@example.test>",
+    "To: Owner <owner@example.test>",
+    "Date: Tue, 08 Dec 2026 09:00:00 +0100",
+    "Message-ID: <deep-scroll-1@example.test>",
+    "Subject: Long itinerary with deep footnote target",
+    'Content-Type: text/plain; charset="utf-8"',
+    "",
+    filler,
+    "",
+    "Final verification note: the locker pickup code is DEEP-LOCKER-9918 at the south entrance.",
+  ].join("\r\n");
+
+  await mockEngine(
+    page,
+    "Your locker pickup code is DEEP-LOCKER-9918 at the south entrance [1].",
+  );
+  await nav(page, "Vault");
+  await page.getByLabel("Import mail").setInputFiles({
+    name: "deep-itinerary.eml",
+    mimeType: "message/rfc822",
+    buffer: Buffer.from(deepEml, "utf8"),
+  });
+  await nav(page, "Knowledge");
+  await page.getByRole("button", { name: /Awaiting review \(1\)/ }).click();
+  await page.getByRole("button", { name: /Long itinerary with deep footnote target/ }).click();
+  await expect(page.locator("dialog[open]")).toBeVisible();
+  await page.getByRole("button", { name: "Include in answers" }).click();
+  await page.keyboard.press("Escape");
+
+  await nav(page, "Chat");
+  await send(page, "What is the locker pickup code DEEP-LOCKER-9918?");
+  await expect(page.locator(".turn.phase-verified")).toHaveCount(1, { timeout: 15000 });
+  const inlineFn = page.locator(".turn.phase-verified .fnRef").first();
+  await expect(inlineFn).toHaveText("1");
+  await inlineFn.click();
+  await expect(page.locator("dialog[open] mark")).toBeVisible();
+  // Give the double-rAF scroll helper a tick to center the deep <mark>.
+  await page.waitForTimeout(150);
+  const geom = await page.evaluate(() => {
+    const pre = document.querySelector("dialog[open] .reader pre");
+    const mark = document.querySelector("dialog[open] .reader mark");
+    if (!pre || !mark) return null;
+    const pr = pre.getBoundingClientRect();
+    const mr = mark.getBoundingClientRect();
+    return {
+      scrollTop: Math.round(pre.scrollTop),
+      scrollHeight: Math.round(pre.scrollHeight),
+      clientHeight: Math.round(pre.clientHeight),
+      markTop: Math.round(mr.top),
+      markBottom: Math.round(mr.bottom),
+      preTop: Math.round(pr.top),
+      preBottom: Math.round(pr.bottom),
+    };
+  });
+  expect(geom).not.toBeNull();
+  expect(geom!.scrollTop).toBeGreaterThan(0);
+  expect(geom!.markTop).toBeGreaterThanOrEqual(geom!.preTop - 4);
+  expect(geom!.markBottom).toBeLessThanOrEqual(geom!.preBottom + 4);
+});
+
+test("multi-turn conversation scrolls cleanly above the fixed composer with zero bottom cut-off", async ({
+  page,
+}) => {
+  const longAnswer = Array.from(
+    { length: 4 },
+    (_, i) =>
+      `Detail ${i + 1}: The revised Alpine departure leaves Chur at 09:40 from platform 4 with confirmed seating [1].`,
+  ).join("\n\n");
+  await mockEngine(page, longAnswer);
+  const labels = ["first", "second", "third", "fourth"];
+  for (let i = 0; i < labels.length; i++) {
+    await send(page, `Question ${labels[i]}: when is the revised departure?`);
+    await expect(page.locator(".turn.phase-verified")).toHaveCount(i + 1, { timeout: 15000 });
+  }
+  // Scroll explicitly to bottom and verify the last turn's Copy/Retry row sits
+  // completely above the fixed composer (never cut off behind it).
+  await page.waitForTimeout(150);
+  const clearance = await page.evaluate(() => {
+    const turns = document.querySelector(".turns") as HTMLElement | null;
+    const composer = document.querySelector(".composer") as HTMLElement | null;
+    const lastActions = Array.from(document.querySelectorAll(".turnActions")).pop() as
+      | HTMLElement
+      | undefined;
+    if (!turns || !composer || !lastActions) return null;
+    turns.scrollTop = turns.scrollHeight;
+    const cr = composer.getBoundingClientRect();
+    const ar = lastActions.getBoundingClientRect();
+    return {
+      canScroll: turns.scrollHeight > turns.clientHeight,
+      scrollTop: Math.round(turns.scrollTop),
+      actionsBottom: Math.round(ar.bottom),
+      composerTop: Math.round(cr.top),
+    };
+  });
+  expect(clearance).not.toBeNull();
+  expect(clearance!.canScroll).toBe(true);
+  expect(clearance!.actionsBottom).toBeLessThanOrEqual(clearance!.composerTop);
 });
