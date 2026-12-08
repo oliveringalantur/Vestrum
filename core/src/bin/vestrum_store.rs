@@ -13,10 +13,15 @@
 //!   review   --occurrence-id ID (--include | --exclude)
 //!   delete   --occurrence-id ID
 //!   search   --account A --query Q [--limit N]
+//!   search-hybrid --account A --query Q --encoder-id E [--vector JSON] [--limit N]
 //!   resolve  --occurrence-id ID --locator JSON
 //!   correct  --occurrence-id ID --field F --value V [--note N]
 //!   corrections [--occurrence-id ID]
 //!   rebuild                               rebuild derived FTS5 index
+//!   embed-put --occurrence-id ID --encoder-id E --chunk N --span-start S
+//!             --span-end T --vector '[0.1, ...]'   (JSON array of numbers)
+//!   embed-enqueue --occurrence-id ID --encoder-id E
+//!   embed-jobs --encoder-id E [--limit N]
 //!   stats                                 counts + security pragmas
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -88,7 +93,7 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
     let command = positional
         .first()
         .cloned()
-        .ok_or("missing command (init|ingest|review|delete|search|resolve|correct|corrections|rebuild|stats)")?;
+        .ok_or("missing command (init|ingest|review|delete|search|search-hybrid|resolve|correct|corrections|rebuild|embed-put|embed-enqueue|embed-jobs|stats)")?;
     Ok(Args {
         db,
         key,
@@ -112,7 +117,29 @@ fn stats_json(store: &NativeStore) -> Result<serde_json::Value, StoreError> {
         "fts_rows": c.fts_rows,
         "corrections": c.corrections,
         "orphaned_corrections": c.orphaned_corrections,
+        "embeddings": c.embeddings,
+        "embedding_jobs": c.embedding_jobs,
+        "schema_version": store.schema_version()?,
     }))
+}
+
+/// Parse a JSON array of numbers into a vector of f32 values (fail closed on
+/// malformed JSON or non-finite f64 input).
+fn parse_vector_json(raw: &str) -> Result<Vec<f32>, String> {
+    let values: Vec<f64> =
+        serde_json::from_str(raw).map_err(|e| format!("invalid --vector JSON: {e}"))?;
+    let mut out = Vec::with_capacity(values.len());
+    for v in values {
+        if !v.is_finite() {
+            return Err("vector values must be finite".into());
+        }
+        let f = v as f32;
+        if !f.is_finite() {
+            return Err("vector value is not representable as a finite f32".into());
+        }
+        out.push(f);
+    }
+    Ok(out)
 }
 
 fn run(argv: &[String]) -> Result<String, String> {
@@ -169,6 +196,84 @@ fn run(argv: &[String]) -> Result<String, String> {
                 .search_passages(require(&args, "account")?, require(&args, "query")?, limit)
                 .map_err(|e| e.to_string())?;
             Ok(serde_json::to_string_pretty(&hits).unwrap())
+        }
+        "search-hybrid" => {
+            let store = NativeStore::open(&args.db, &args.key).map_err(|e| e.to_string())?;
+            let limit: usize = flag(&args, "limit")
+                .map(|s| s.parse().map_err(|_| "invalid --limit".to_string()))
+                .transpose()?
+                .unwrap_or(0);
+            let query_vec: Option<Vec<f32>> = match flag(&args, "vector") {
+                Some(raw) => Some(parse_vector_json(raw)?),
+                None => None,
+            };
+            let hits = store
+                .search_hybrid(
+                    require(&args, "account")?,
+                    require(&args, "query")?,
+                    require(&args, "encoder-id")?,
+                    query_vec.as_deref(),
+                    limit,
+                )
+                .map_err(|e| e.to_string())?;
+            Ok(serde_json::to_string_pretty(&hits).unwrap())
+        }
+        "embed-put" => {
+            let mut store = NativeStore::open(&args.db, &args.key).map_err(|e| e.to_string())?;
+            let chunk: u32 = require(&args, "chunk")?
+                .parse()
+                .map_err(|_| "invalid --chunk".to_string())?;
+            let span_start: usize = require(&args, "span-start")?
+                .parse()
+                .map_err(|_| "invalid --span-start".to_string())?;
+            let span_end: usize = require(&args, "span-end")?
+                .parse()
+                .map_err(|_| "invalid --span-end".to_string())?;
+            let vector = parse_vector_json(require(&args, "vector")?)?;
+            store
+                .put_embedding(
+                    require(&args, "occurrence-id")?,
+                    chunk,
+                    require(&args, "encoder-id")?,
+                    span_start,
+                    span_end,
+                    &vector,
+                )
+                .map_err(|e| e.to_string())?;
+            Ok(serde_json::json!({
+                "ok": true,
+                "occurrence_id": require(&args, "occurrence-id")?,
+                "encoder_id": require(&args, "encoder-id")?,
+                "chunk_index": chunk,
+                "dim": vector.len(),
+            })
+            .to_string())
+        }
+        "embed-enqueue" => {
+            let mut store = NativeStore::open(&args.db, &args.key).map_err(|e| e.to_string())?;
+            let enqueued = store
+                .enqueue_embedding_job(
+                    require(&args, "occurrence-id")?,
+                    require(&args, "encoder-id")?,
+                )
+                .map_err(|e| e.to_string())?;
+            Ok(serde_json::json!({ "enqueued": enqueued }).to_string())
+        }
+        "embed-jobs" => {
+            let store = NativeStore::open(&args.db, &args.key).map_err(|e| e.to_string())?;
+            let limit: usize = flag(&args, "limit")
+                .map(|s| s.parse().map_err(|_| "invalid --limit".to_string()))
+                .transpose()?
+                .unwrap_or(0);
+            let limit = if limit == 0 { 256 } else { limit };
+            let jobs = store
+                .pending_embedding_jobs(require(&args, "encoder-id")?, limit)
+                .map_err(|e| e.to_string())?;
+            Ok(serde_json::json!({
+                "encoder_id": require(&args, "encoder-id")?,
+                "jobs": jobs,
+            })
+            .to_string())
         }
         "resolve" => {
             let store = NativeStore::open(&args.db, &args.key).map_err(|e| e.to_string())?;

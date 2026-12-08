@@ -30,6 +30,12 @@ pub struct IngestOutcome {
     /// True when the occurrence is currently in the FTS5 index (reviewed and
     /// not deleted).
     pub indexed: bool,
+    /// Stale `occurrence_embeddings` rows purged because the occurrence moved
+    /// to a different blob (new bytes under the same external id).
+    pub embeddings_purged: i64,
+    /// Fresh `pending` embedding jobs enqueued for the encoders that had jobs
+    /// or embeddings for this occurrence before the content update.
+    pub embedding_jobs_enqueued: i64,
 }
 
 #[derive(Clone, Debug, serde::Serialize)]
@@ -56,6 +62,9 @@ pub struct DeleteOutcome {
     pub blob_removed: bool,
     pub fts_rows_removed: i64,
     pub corrections_orphaned: i64,
+    /// `occurrence_embeddings` rows deleted in the same transaction (the
+    /// target occurrence's plus any purged tombstones'): zero-leak invariant.
+    pub embeddings_removed: i64,
 }
 
 /// Synchronize one FTS5 row with an occurrence's index membership. The FTS
@@ -128,6 +137,8 @@ impl NativeStore {
             params![&blob_hash],
             |r| r.get::<_, i64>(0),
         )? == 0;
+        let mut embeddings_purged = 0i64;
+        let mut embedding_jobs_enqueued = 0i64;
         tx.execute(
             "INSERT OR IGNORE INTO blobs
                 (blob_hash, raw_eml, body, projection_version, body_part, body_sha256, created_at)
@@ -201,11 +212,49 @@ impl NativeStore {
             &doc.body,
         )?;
         // If this occurrence moved to a different blob (new bytes under the
-        // same external id) and nothing references the old blob anymore,
-        // purge the orphaned old blob in the same transaction.
+        // same external id), purge its stale embeddings for the old projection
+        // and enqueue a fresh pending job for every encoder that was registered
+        // or requested for it, so stale vectors can never survive a content
+        // update. All inside the same transaction.
         if let Some((_, old_blob, _)) = &old
             && *old_blob != blob_hash
         {
+            let encoders: Vec<String> = {
+                let mut stmt = tx.prepare(
+                    "SELECT encoder_id FROM embedding_jobs WHERE occurrence_id = ?1
+                     UNION
+                     SELECT encoder_id FROM occurrence_embeddings WHERE occurrence_id = ?1
+                     ORDER BY encoder_id",
+                )?;
+                let rows = stmt.query_map(params![&occurrence_id], |r| r.get::<_, String>(0))?;
+                rows.collect::<std::result::Result<_, _>>()?
+            };
+            embeddings_purged = tx.execute(
+                "DELETE FROM occurrence_embeddings WHERE occurrence_id = ?1",
+                params![&occurrence_id],
+            )? as i64;
+            for encoder_id in &encoders {
+                let job_id = format!(
+                    "job:{}",
+                    sha256_hex(
+                        format!(
+                            "{occurrence_id}\u{1f}{encoder_id}\u{1f}{}\u{1f}{}",
+                            now_unix(),
+                            super::now_nanos()
+                        )
+                        .as_bytes()
+                    )
+                );
+                embedding_jobs_enqueued += tx.execute(
+                    "INSERT INTO embedding_jobs (job_id, occurrence_id, encoder_id, state, attempts, updated_at)
+                     VALUES (?1, ?2, ?3, 'pending', 0, ?4)
+                     ON CONFLICT (occurrence_id, encoder_id) DO UPDATE SET
+                       state = 'pending', attempts = 0, updated_at = ?4",
+                    params![&job_id, &occurrence_id, encoder_id, now_unix()],
+                )? as i64;
+            }
+            // If nothing references the old blob anymore, purge the orphaned
+            // old blob in the same transaction.
             let refs: i64 = tx.query_row(
                 "SELECT count(*) FROM occurrences WHERE blob_hash = ?1",
                 params![old_blob],
@@ -227,6 +276,8 @@ impl NativeStore {
             occurrence_created,
             review_preserved,
             indexed,
+            embeddings_purged,
+            embedding_jobs_enqueued,
         })
     }
 
@@ -282,6 +333,7 @@ impl NativeStore {
                 blob_removed: false,
                 fts_rows_removed: 0,
                 corrections_orphaned: 0,
+                embeddings_removed: 0,
             });
         };
         let mut out = DeleteOutcome {
@@ -290,7 +342,18 @@ impl NativeStore {
             blob_removed: false,
             fts_rows_removed: 0,
             corrections_orphaned: 0,
+            embeddings_removed: 0,
         };
+        // Zero-leak invariant: the occurrence's embeddings and encode jobs are
+        // deleted in the SAME transaction as the occurrence itself.
+        out.embeddings_removed = tx.execute(
+            "DELETE FROM occurrence_embeddings WHERE occurrence_id = ?1",
+            params![occurrence_id],
+        )? as i64;
+        tx.execute(
+            "DELETE FROM embedding_jobs WHERE occurrence_id = ?1",
+            params![occurrence_id],
+        )?;
         if deleted == 0 {
             tx.execute(
                 "UPDATE occurrences SET deleted = 1 WHERE occurrence_id = ?1",
@@ -309,13 +372,24 @@ impl NativeStore {
             )?;
             if live == 0 {
                 // The blob is orphaned: purge its tombstones and the blob
-                // itself. Corrections survive, explicitly orphaned.
+                // itself — including their embeddings and jobs — in the same
+                // transaction. Corrections survive, explicitly orphaned.
                 out.corrections_orphaned += tx.execute(
                     "UPDATE corrections SET orphaned = 1
                      WHERE occurrence_id IN (SELECT occurrence_id FROM occurrences WHERE blob_hash = ?1)
                        AND orphaned = 0",
                     params![&blob_hash],
                 )? as i64;
+                out.embeddings_removed += tx.execute(
+                    "DELETE FROM occurrence_embeddings WHERE occurrence_id IN
+                       (SELECT occurrence_id FROM occurrences WHERE blob_hash = ?1)",
+                    params![&blob_hash],
+                )? as i64;
+                tx.execute(
+                    "DELETE FROM embedding_jobs WHERE occurrence_id IN
+                       (SELECT occurrence_id FROM occurrences WHERE blob_hash = ?1)",
+                    params![&blob_hash],
+                )?;
                 tx.execute(
                     "DELETE FROM mail_fts WHERE rowid IN (SELECT rowid FROM occurrences WHERE blob_hash = ?1)",
                     params![&blob_hash],

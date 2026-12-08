@@ -33,16 +33,29 @@
 //!   derived FTS5 index preserves them, and deleting the underlying
 //!   occurrence explicitly marks them `orphaned` instead of silently
 //!   deleting them or fabricating authority.
+//! - **Encrypted persistent embeddings** (schema v2, ING-598): semantic
+//!   vectors (EmbeddingGemma-2 compatible, little-endian f32, L2-normalized)
+//!   live in `occurrence_embeddings` inside the same SQLCipher database, so
+//!   they are encrypted at rest with the same AES-256 key, and
+//!   `embedding_jobs` queues incremental on-device encoding. `search_hybrid`
+//!   fuses FTS5 lexical rank with exact cosine vector rank via deterministic
+//!   RRF under a hard-token safety invariant, scoped to one account's
+//!   reviewed, non-deleted occurrences with the current projection digest.
+//!   Deleting an occurrence removes its embeddings and jobs in the same
+//!   transaction; re-ingesting changed bytes purges stale vectors and
+//!   re-queues encoding, so stale vectors can never survive a content update.
 //!
 //! This module compiles only on native targets; the WASM host keeps the RAM
 //! desk and never links rusqlite/SQLCipher.
 mod corrections;
 mod ingest;
 mod search;
+mod vectors;
 
 pub use corrections::{Correction, RebuildStats};
 pub use ingest::{DeleteOutcome, IngestOutcome, OccurrenceInfo, occurrence_id_for};
 pub use search::{Counts, SearchPassage};
+pub use vectors::{EmbeddingJob, HybridHit, MAX_EMBEDDING_DIM, RRF_K};
 
 use rusqlite::{Connection, OpenFlags};
 use std::fmt;
@@ -50,7 +63,7 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Schema version recorded in `store_meta`.
-pub const SCHEMA_VERSION: &str = "1";
+pub const SCHEMA_VERSION: &str = "2";
 
 const DDL: &str = r#"
 CREATE TABLE IF NOT EXISTS store_meta (
@@ -98,7 +111,38 @@ CREATE VIRTUAL TABLE IF NOT EXISTS mail_fts USING fts5(
     body,
     tokenize = 'unicode61'
 );
-INSERT OR IGNORE INTO store_meta (key, value) VALUES ('schema_version', '1');
+INSERT OR IGNORE INTO store_meta (key, value) VALUES ('schema_version', '2');
+"#;
+
+/// Schema v2 additions (ING-598): encrypted persistent embedding storage and
+/// the incremental on-device encode-job queue. `CREATE ... IF NOT EXISTS` is
+/// idempotent and touches no existing rows, so running this batch is also the
+/// lossless v1 → v2 migration path (wrapped in one transaction together with
+/// the `store_meta` version bump in [`NativeStore::open`]).
+const DDL_V2: &str = r#"
+CREATE TABLE IF NOT EXISTS occurrence_embeddings (
+    occurrence_id TEXT NOT NULL,
+    chunk_index   INTEGER NOT NULL,
+    encoder_id    TEXT NOT NULL,
+    dim           INTEGER NOT NULL,
+    span_start    INTEGER NOT NULL,
+    span_end      INTEGER NOT NULL,
+    body_sha256   TEXT NOT NULL,
+    vector        BLOB NOT NULL,
+    created_at    INTEGER NOT NULL,
+    PRIMARY KEY (occurrence_id, chunk_index, encoder_id)
+);
+CREATE INDEX IF NOT EXISTS idx_embeddings_encoder ON occurrence_embeddings(encoder_id, dim);
+CREATE INDEX IF NOT EXISTS idx_embeddings_occ_encoder ON occurrence_embeddings(occurrence_id, encoder_id);
+CREATE TABLE IF NOT EXISTS embedding_jobs (
+    job_id        TEXT PRIMARY KEY,
+    occurrence_id TEXT NOT NULL,
+    encoder_id    TEXT NOT NULL,
+    state         TEXT NOT NULL,
+    attempts      INTEGER NOT NULL DEFAULT 0,
+    updated_at    INTEGER NOT NULL,
+    UNIQUE (occurrence_id, encoder_id)
+);
 "#;
 
 /// Store failure. [`StoreError::Auth`] is the fail-closed authentication
@@ -233,8 +277,33 @@ impl NativeStore {
         if has_meta == 0 {
             let tx = conn.transaction()?;
             tx.execute_batch(DDL)?;
+            tx.execute_batch(DDL_V2)?;
             tx.commit()?;
         } else {
+            let version: String = conn.query_row(
+                "SELECT value FROM store_meta WHERE key = 'schema_version'",
+                [],
+                |r| r.get(0),
+            )?;
+            if version == "1" {
+                // Lossless, transactional v1 -> v2 upgrade: add the embedding
+                // tables (CREATE IF NOT EXISTS never touches existing rows —
+                // blobs, occurrences, FTS5 rows and corrections are all
+                // preserved) and bump the recorded version in the same
+                // transaction, so a crash mid-migration rolls back to v1.
+                let tx = conn.transaction()?;
+                tx.execute_batch(DDL_V2)?;
+                let bumped = tx.execute(
+                    "UPDATE store_meta SET value = '2' WHERE key = 'schema_version' AND value = '1'",
+                    [],
+                )?;
+                tx.commit()?;
+                if bumped != 1 {
+                    return Err(StoreError::InvalidInput(
+                        "v1 -> v2 schema migration failed to bump schema_version".into(),
+                    ));
+                }
+            }
             let version: String = conn.query_row(
                 "SELECT value FROM store_meta WHERE key = 'schema_version'",
                 [],
@@ -254,6 +323,16 @@ impl NativeStore {
 
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// The `schema_version` recorded in `store_meta` (verification helper;
+    /// after [`NativeStore::open`] this is always [`SCHEMA_VERSION`]).
+    pub fn schema_version(&self) -> Result<String> {
+        Ok(self.conn.query_row(
+            "SELECT value FROM store_meta WHERE key = 'schema_version'",
+            [],
+            |r| r.get(0),
+        )?)
     }
 
     /// Read one pragma row as a display string (journal_mode, cipher_version,

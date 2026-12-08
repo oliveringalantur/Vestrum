@@ -26,6 +26,8 @@ pub struct Counts {
     pub fts_rows: i64,
     pub corrections: i64,
     pub orphaned_corrections: i64,
+    pub embeddings: i64,
+    pub embedding_jobs: i64,
 }
 
 /// FTS5 phrase for one compound token: its alphanumeric parts in order
@@ -284,6 +286,8 @@ impl NativeStore {
             [],
             |r| r.get::<_, i64>(0),
         )?;
+        let embeddings = self.embedding_count()?;
+        let embedding_jobs = self.embedding_job_count()?;
         Ok(Counts {
             blobs,
             occurrences,
@@ -291,6 +295,8 @@ impl NativeStore {
             fts_rows,
             corrections,
             orphaned_corrections,
+            embeddings,
+            embedding_jobs,
         })
     }
 }

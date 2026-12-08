@@ -28,6 +28,12 @@ pub struct Correction {
 pub struct RebuildStats {
     pub fts_rows_rebuilt: i64,
     pub corrections_preserved: i64,
+    /// `occurrence_embeddings` rows purged because their `body_sha256`
+    /// disagrees with the blob's current projection, or their occurrence is
+    /// gone/deleted (derived state only — never user authority).
+    pub embeddings_purged: i64,
+    /// `embedding_jobs` rows purged because their occurrence is gone/deleted.
+    pub embedding_jobs_purged: i64,
 }
 
 fn correction_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Correction> {
@@ -138,9 +144,12 @@ impl NativeStore {
     }
 
     /// Rebuild every derived index (the FTS5 table) from the canonical
-    /// blobs/occurrences. User corrections are authority, not derived state:
-    /// this never touches the corrections table, so corrections — including
-    /// their orphaned marks — survive a rebuild exactly.
+    /// blobs/occurrences, and purge derived embeddings whose `body_sha256`
+    /// disagrees with the blob's current projection (or whose occurrence is
+    /// gone/deleted) plus their encode jobs. User corrections are authority,
+    /// not derived state: this never touches the corrections table, so
+    /// corrections — including their orphaned marks — survive a rebuild
+    /// exactly.
     pub fn rebuild_derived(&mut self) -> Result<RebuildStats> {
         let tx = self.conn.transaction()?;
         tx.execute("DELETE FROM mail_fts", [])?;
@@ -171,13 +180,34 @@ impl NativeStore {
             )?;
             rebuilt += 1;
         }
-        let corrections = tx.query_row("SELECT count(*) FROM corrections", [], |r| {
+        // Purge derived embeddings that no longer describe the current
+        // projection (stale content updates) or whose occurrence is gone or
+        // deleted — the same zero-leak invariant as delete_occurrence.
+        let embeddings_purged = tx.execute(
+            "DELETE FROM occurrence_embeddings WHERE occurrence_id IN (
+                 SELECT e.occurrence_id FROM occurrence_embeddings e
+                 LEFT JOIN occurrences o ON o.occurrence_id = e.occurrence_id
+                 LEFT JOIN blobs b ON b.blob_hash = o.blob_hash
+                 WHERE o.occurrence_id IS NULL OR o.deleted = 1
+                    OR b.blob_hash IS NULL OR e.body_sha256 != b.body_sha256)",
+            [],
+        )? as i64;
+        let embedding_jobs_purged = tx.execute(
+            "DELETE FROM embedding_jobs WHERE occurrence_id IN (
+                 SELECT j.occurrence_id FROM embedding_jobs j
+                 LEFT JOIN occurrences o ON o.occurrence_id = j.occurrence_id
+                 WHERE o.occurrence_id IS NULL OR o.deleted = 1)",
+            [],
+        )? as i64;
+        let corrections: i64 = tx.query_row("SELECT count(*) FROM corrections", [], |r| {
             r.get::<_, i64>(0)
         })?;
         tx.commit()?;
         Ok(RebuildStats {
             fts_rows_rebuilt: rebuilt,
             corrections_preserved: corrections,
+            embeddings_purged,
+            embedding_jobs_purged,
         })
     }
 }

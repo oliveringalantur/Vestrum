@@ -227,7 +227,7 @@ pub(crate) fn each_window(body: &str, f: &mut impl FnMut(usize, usize)) {
     }
 }
 
-fn window_terms(body: &str, start: usize, end: usize) -> Vec<String> {
+pub(crate) fn window_terms(body: &str, start: usize, end: usize) -> Vec<String> {
     let mut tokens = tokenize(&body[start..end], WINDOW_CAP, WINDOW_CAP).unwrap_or_default();
     if body[..start].chars().next_back().is_some_and(is_word_char) && !tokens.is_empty() {
         tokens.remove(0);
