@@ -344,7 +344,9 @@ Java_org_vestrum_desk_engine_LlamaCppEngine_nativeComplete(
     if (!grammar.empty()) {
         llama_sampler_chain_add(smpl, llama_sampler_init_grammar(vocab, grammar.c_str(), "root"));
     }
-    llama_sampler_chain_add(smpl, llama_sampler_init_penalties(64, 1.12f, 0.0f, 0.0f));
+    llama_sampler_chain_add(
+        smpl,
+        llama_sampler_init_penalties(llama_vocab_n_tokens(vocab), 64, 1.12f, 0.0f, 0.0f));
     llama_sampler_chain_add(smpl, llama_sampler_init_greedy());
 
     jmethodID onToken = nullptr;
