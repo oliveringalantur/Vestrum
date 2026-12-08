@@ -1062,19 +1062,29 @@ dialog h2 {
     flex: 1 1 0;
     min-width: 0;
   }
-  /* The split search bar wraps on handsets: each field gets a full row inside
-     the same pill, divided by a horizontal hairline. */
+  /* The split search bar wraps on handsets: row 1 keeps the magnifier inline
+     with the full-text search input; row 2 keeps the local filter input inline
+     with its right-aligned clear button, separated by a horizontal hairline. */
   .search.withFilter {
     flex-wrap: wrap;
-    row-gap: 0;
+    row-gap: 4px;
+    padding: 8px 12px;
   }
-  .search.withFilter input {
-    flex: 1 1 100%;
+  .search.withFilter > svg {
+    flex: none;
+  }
+  .search.withFilter > input:first-of-type {
+    flex: 1 1 calc(100% - 32px);
   }
   .search.withFilter .searchDivider {
+    flex: 0 0 100%;
     width: 100%;
     height: 1px;
-    margin: 0;
+    margin: 2px 0;
+  }
+  .search.withFilter .sourceFilterInput {
+    flex: 1 1 0;
+    min-width: 0;
   }
   .search .send {
     flex: none;
