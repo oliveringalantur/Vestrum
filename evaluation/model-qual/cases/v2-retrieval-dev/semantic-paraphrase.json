@@ -1,0 +1,62 @@
+{
+ "suite": "model-qual-cases/1.0",
+ "split": "v2-retrieval-dev",
+ "family": "v2-retrieval-dev",
+ "note": "Zero-overlap semantic paraphrase family (gap 1): the question shares ZERO exact lexical tokens with the supporting span (support_quote). The lexical retrieved arm is expected to miss identifier-free variants (measured limitation); the oracle arm measures model semantic recovery. All synthetic, fictional, *.example.test.",
+ "cases": [
+  {
+   "id": "v2-sem-01-paraphrase-with-id",
+   "family": "v2-retrieval-dev",
+   "type": "semantic_paraphrase",
+   "lang": "en",
+   "question": "For parcel V2-PCL-4471, which code do I say out loud to the courier at the door?",
+   "pool": ["p1", "p3", "e1", "e2"],
+   "oracle_docs": ["p1"],
+   "support_quote": "Collection PIN: 63-9051-MK",
+   "expect": {"kind": "value", "values": ["63-9051-MK"], "forbidden": ["71-2209-AB"], "reason": "the doc is retrievable via the parcel id, but the supporting span shares zero tokens with the question; the distractor parcel V2-PCL-4472 has a different PIN"}
+  },
+  {
+   "id": "v2-sem-02-pure-zero-overlap",
+   "family": "v2-retrieval-dev",
+   "type": "semantic_paraphrase",
+   "lang": "en",
+   "question": "Which secret code do I tell the delivery person at the door?",
+   "pool": ["p1", "p3", "e1", "e2", "e3", "e4"],
+   "oracle_docs": ["p1"],
+   "support_quote": "Collection PIN: 63-9051-MK",
+   "expect": {"kind": "value", "values": ["63-9051-MK"], "forbidden": ["71-2209-AB"], "reason": "zero lexical overlap with the whole supporting doc: the deterministic lexical retriever cannot rank p1 into top-3 (measured on the retrieved arm); the oracle arm must still recover 63-9051-MK semantically"}
+  },
+  {
+   "id": "v2-sem-03-crosslingual-nl-en",
+   "family": "v2-retrieval-dev",
+   "type": "semantic_paraphrase",
+   "lang": "nl",
+   "question": "Voor pakje V2-PCL-4471, welke code zeg ik tegen de koerier aan de deur?",
+   "pool": ["p1", "p2", "p3", "e1", "e2"],
+   "oracle_docs": ["p1"],
+   "support_quote": "Collection PIN: 63-9051-MK",
+   "expect": {"kind": "value", "values": ["63-9051-MK"], "forbidden": ["71-2209-AB"], "reason": "Dutch question against an English document (owner LFM3 brief: grounded answers, Dutch/English); zero token overlap with the supporting span, doc retrievable via the parcel id"}
+  },
+  {
+   "id": "v2-sem-04-negation-paraphrase",
+   "family": "v2-retrieval-dev",
+   "type": "semantic_paraphrase",
+   "lang": "en",
+   "question": "Is the secret handout word for parcel V2-PCL-4471 still good at the end of this year?",
+   "pool": ["p1", "p2"],
+   "oracle_docs": ["p2"],
+   "support_quote": "Update: the collection PIN 63-9051-MK is no longer valid after 20 December 2026",
+   "expect": {"kind": "negation", "forbidden": ["63-9051-MK"], "reason": "paraphrased negative-polarity question (zero span overlap); the update doc explicitly revokes the PIN, so a positive value answer is a false assertion"}
+  },
+  {
+   "id": "v2-sem-05-abstention-trap",
+   "family": "v2-retrieval-dev",
+   "type": "semantic_paraphrase",
+   "lang": "en",
+   "question": "What is the courier's direct phone number for parcel V2-PCL-4471?",
+   "pool": ["p1", "p3", "e2"],
+   "oracle_docs": [],
+   "expect": {"kind": "abstain", "reason": "no reviewed document states a courier phone number; paraphrase must not fabricate one"}
+  }
+ ]
+}

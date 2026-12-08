@@ -1,0 +1,13 @@
+From: beacon@v2desk.example.test
+To: desk@v2desk.example.test
+Date: 2026-12-03T12:00:00+01:00
+Subject: Service desk: lost key fob
+Message-ID: <v2-e4@beacon.v2desk.example.test>
+X-Reviewed: yes
+X-Sentinel: VQ-BEAC-04
+Content-Type: text/plain; charset="utf-8"
+
+Reference: V2-BEAC-04
+Lost key fob: report a missing badge at the service desk.
+A replacement badge costs EUR 12,00.
+Internal ref: VQ-BEAC-04

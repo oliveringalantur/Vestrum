@@ -1,0 +1,14 @@
+From: boekingen@postnl-v2.example.test
+To: desk@v2desk.example.test
+Date: 2026-12-02T15:00:00+01:00
+Subject: Boekingsbevestiging V2-BK-5518
+Message-ID: <v2-b2@postnl-v2.example.test>
+X-Reviewed: yes
+X-Sentinel: VB-5518-B2
+Content-Type: text/plain; charset="utf-8"
+
+Referentie: V2-BK-5518
+Boekingsbevestiging voor locker 7 in het centrum.
+De pakboncode is PX-9902-Q4.
+De code moet hardop worden voorgelezen aan de koerier.
+Interne ref: VB-5518-B2

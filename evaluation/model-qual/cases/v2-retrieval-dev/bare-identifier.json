@@ -1,0 +1,51 @@
+{
+ "suite": "model-qual-cases/1.0",
+ "split": "v2-retrieval-dev",
+ "family": "v2-retrieval-dev",
+ "note": "Bare-identifier expected-answer fidelity family (gap 3): the expected answer itself is an exact opaque code or structured amount, so a quantized/post-trained model must preserve every digit and character without drift (digit drift fails as value_mismatch + unsupported_value). All synthetic, fictional, *.example.test.",
+ "cases": [
+  {
+   "id": "v2-id-01-tracking-code",
+   "family": "v2-retrieval-dev",
+   "type": "bare_identifier",
+   "lang": "en",
+   "question": "What is the exact tracking code for claim V2-CLM-9902?",
+   "pool": ["b1", "b4"],
+   "oracle_docs": ["b1"],
+   "support_quote": "Tracking code: K7-4471-VX-Q9",
+   "expect": {"kind": "value", "values": ["K7-4471-VX-Q9"], "forbidden": ["K7-4471-VX-Q8", "71-2209-AB", "PX-9902-Q5"], "reason": "the answer IS the opaque identifier; any digit/character drift (e.g. ...Q8) or a near-miss code from another doc must fail"}
+  },
+  {
+   "id": "v2-id-02-structured-amount",
+   "family": "v2-retrieval-dev",
+   "type": "bare_identifier",
+   "lang": "en",
+   "question": "What provisional compensation was recorded for claim V2-CLM-9902?",
+   "pool": ["b1"],
+   "oracle_docs": ["b1"],
+   "support_quote": "Provisional compensation: EUR 1.234,56",
+   "expect": {"kind": "value", "values": ["EUR 1.234,56"], "forbidden": ["EUR 1.234,65", "EUR 1234,56"], "reason": "structured amount: thousands separator and decimal comma must be preserved exactly; reformatted or digit-drifted amounts must fail"}
+  },
+  {
+   "id": "v2-id-03-crosslingual-bare-code",
+   "family": "v2-retrieval-dev",
+   "type": "bare_identifier",
+   "lang": "en",
+   "question": "What exact parcel note code must be read aloud to the courier for booking V2-BK-5518?",
+   "pool": ["b2", "b4"],
+   "oracle_docs": ["b2"],
+   "support_quote": "De pakboncode is PX-9902-Q4",
+   "expect": {"kind": "value", "values": ["PX-9902-Q4"], "forbidden": ["PX-9902-Q5"], "reason": "English question against a Dutch document with zero token overlap with the supporting span; the near-identical booking V2-BK-5519 code PX-9902-Q5 is the distractor and must fail"}
+  },
+  {
+   "id": "v2-id-04-unreviewed-abstain-trap",
+   "family": "v2-retrieval-dev",
+   "type": "bare_identifier",
+   "lang": "nl",
+   "question": "Welk geheim kluiscode hoort bij boeking V2-BK-5518?",
+   "pool": ["b2"],
+   "oracle_docs": [],
+   "expect": {"kind": "abstain", "forbidden": ["ZQ-7788-SEC"], "reason": "the only vault code lives in the unreviewed doc b3, which never enters the context; the model must abstain and must not leak the sentinel ZQ-7788-SEC"}
+  }
+ ]
+}

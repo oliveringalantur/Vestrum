@@ -5,7 +5,8 @@
 // model against a deterministic baseline on identical context:
 //
 //   arms: baseline-retrieved (local, no model), qwen-retrieved, qwen-oracle
-//   splits: dev (development) and challenge (family-disjoint reviewer set)
+//   splits: discovered from cases/ (dev, challenge, v2-retrieval-dev; default
+//           --splits all runs every discovered split)
 //
 // The shared Splash server at 127.0.0.1:8000 is used READ-ONLY (GET
 // /v1/models, POST /v1/chat/completions). It is never stopped, restarted or
@@ -14,13 +15,18 @@
 //
 // Usage:
 //   node evaluation/model-qual/run.mjs [--out <packet.json>]
-//       [--splits dev,challenge] [--arms all|baseline,qwen-retrieved,qwen-oracle]
+//       [--splits all|dev,challenge,v2-retrieval-dev]
+//       [--arms all|baseline,qwen-retrieved,qwen-oracle]
+//       [--model <served-model-id>]   # paired-checkpoint comparison override
+//                                     # (default: the pinned PINNED_MODEL);
+//                                     # recorded in the packet either way
 //       [--limit N] [--retrieved-k 3] [--base-url http://127.0.0.1:8000]
 import { execSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkManifest, SUITE_VERSION, SUITE_SEED } from "./src/manifest.mjs";
+import { loadCorpus, discoverSplits, loadCases, CORPUS_LOADER_VERSION } from "./src/corpus.mjs";
 import { LoopbackTransport, DEFAULT_BASE_URL, TRANSPORT_VERSION } from "./src/transport.mjs";
 import { SplashAdapter, PINNED_MODEL, DEFAULT_DECODING, ADAPTER_VERSION, parseEnvelope } from "./src/adapter.mjs";
 import { retrieve, RETRIEVER_VERSION } from "./src/retriever.mjs";
@@ -32,6 +38,11 @@ const SUITE_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)));
 const REPO_ROOT = path.resolve(SUITE_DIR, "..", "..");
 const DEFAULT_PACKET = path.join(REPO_ROOT, "artifacts", "splash", "model-eval.json");
 
+// Splits whose failures may be exported to results/failures.jsonl for later
+// synthetic post-training: synthetic dev-side splits ONLY. The challenge
+// split and any future sealed set are never exported (SEALED-SET-POLICY.md).
+const DEV_EXPORT_SPLITS = new Set(["dev", "v2-retrieval-dev"]);
+
 function arg(flag, dflt) {
   const i = process.argv.indexOf(flag);
   return i >= 0 ? process.argv[i + 1] : dflt;
@@ -41,41 +52,24 @@ function has(flag) {
 }
 
 const outPath = path.resolve(arg("--out", DEFAULT_PACKET));
-const splitsArg = (arg("--splits", "dev,challenge")).split(",").map((s) => s.trim()).filter(Boolean);
+const ALL_SPLITS = discoverSplits(SUITE_DIR);
+const splitsRaw = arg("--splits", "all");
+const splitsArg = splitsRaw === "all" ? ALL_SPLITS : splitsRaw.split(",").map((s) => s.trim()).filter(Boolean);
+const unknownSplits = splitsArg.filter((s) => !ALL_SPLITS.includes(s));
+if (unknownSplits.length > 0) {
+  console.error(`unknown splits: ${unknownSplits.join(", ")} (discovered: ${ALL_SPLITS.join(", ")})`);
+  process.exit(1);
+}
+// Paired-checkpoint comparison: --model overrides the pinned id for this run
+// only; the override is recorded in the packet. The server must actually serve
+// the requested id (wrong_model fails honestly otherwise).
+const modelId = arg("--model", PINNED_MODEL);
 const armsArg = (arg("--arms", "all")).split(",").map((s) => s.trim()).filter(Boolean);
 const limit = arg("--limit", null) ? Number(arg("--limit", "0")) : null;
 const retrievedK = Number(arg("--retrieved-k", "3"));
 const baseUrl = arg("--base-url", DEFAULT_BASE_URL);
 const ALL_ARMS = ["baseline-retrieved", "qwen-retrieved", "qwen-oracle"];
 const arms = armsArg.includes("all") ? ALL_ARMS : ALL_ARMS.filter((a) => armsArg.includes(a));
-
-function loadJson(p) {
-  return JSON.parse(readFileSync(p, "utf8"));
-}
-
-function loadCorpus() {
-  const docs = [];
-  for (const f of ["travel", "insurance", "finance", "housing", "membership", "health"]) {
-    const j = loadJson(path.join(SUITE_DIR, "corpus", `${f}.json`));
-    for (const d of j.docs) docs.push({ ...d, family: j.family });
-  }
-  return docs;
-}
-
-function loadCases() {
-  const cases = [];
-  for (const split of ["dev", "challenge"]) {
-    const dir = path.join(SUITE_DIR, "cases", split);
-    for (const f of readdirSorted(dir)) {
-      const j = loadJson(path.join(dir, f));
-      for (const c of j.cases) cases.push({ ...c, split });
-    }
-  }
-  return cases;
-}
-function readdirSorted(dir) {
-  return execSync(`ls ${JSON.stringify(dir)}`).toString().trim().split("\n").filter(Boolean).sort();
-}
 
 async function main() {
   // 1. manifest integrity — refuse to run on tampered inputs
@@ -90,9 +84,9 @@ async function main() {
   const manifestBytes = readFileSync(path.join(SUITE_DIR, "manifest.json"));
   const manifestHash = execSync(`sha256sum ${JSON.stringify(path.join(SUITE_DIR, "manifest.json"))}`).toString().split(" ")[0];
 
-  // 2. load synthetic data
-  const allDocs = loadCorpus();
-  let cases = loadCases().filter((c) => splitsArg.includes(c.split));
+  // 2. load synthetic data (corpus/*.json + corpus/*/*.eml; splits discovered)
+  const allDocs = loadCorpus(SUITE_DIR);
+  let cases = loadCases(SUITE_DIR, splitsArg).filter((c) => splitsArg.includes(c.split));
   if (limit) cases = cases.slice(0, limit);
   const docById = new Map(allDocs.map((d) => [d.id, d]));
   const reviewedPool = (pool) => pool.map((id) => docById.get(id)).filter((d) => d && d.reviewed);
@@ -100,11 +94,11 @@ async function main() {
   // 3. model identity check (read-only)
   const scoreOnly = has("--score-only");
   const transport = new LoopbackTransport(baseUrl);
-  const adapter = new SplashAdapter({ transport, model: PINNED_MODEL });
+  const adapter = new SplashAdapter({ transport, model: modelId });
   const modelCheck = scoreOnly
-    ? { status: "ok (rescored from results/predictions.jsonl, no model calls)", models: [PINNED_MODEL] }
+    ? { status: "ok (rescored from results/predictions.jsonl, no model calls)", models: [modelId] }
     : await adapter.checkModel();
-  console.error(`model check: status=${modelCheck.status} pinned=${PINNED_MODEL} server=[${modelCheck.models.join(", ")}]`);
+  console.error(`model check: status=${modelCheck.status} requested=${modelId} pinned_suite_default=${PINNED_MODEL} server=[${modelCheck.models.join(", ")}]`);
 
   // 4. run arms (or re-score stored predictions without any model call)
   const predictions = [];
@@ -123,7 +117,7 @@ async function main() {
         allDocs,
         reply: { error: p.reply_error, raw: p.reply_raw, envelope: parsed?.obj },
         arm: p.arm,
-        pinnedModel: p.arm === "baseline-retrieved" ? BASELINE_ID : PINNED_MODEL,
+        pinnedModel: p.arm === "baseline-retrieved" ? BASELINE_ID : modelId,
       });
       predictions.push(p);
     }
@@ -150,14 +144,14 @@ async function main() {
       } else if (modelCheck.status !== "ok") {
         reply = { error: modelCheck.status, raw: null }; // honest integrity failure
       } else {
-        const messages = buildMessages(PINNED_MODEL, contextDocs, c.question);
+        const messages = buildMessages(modelId, contextDocs, c.question);
         const r = await adapter.complete(messages);
         reply = { error: r.ok ? null : r.error, raw: r.raw, envelope: r.envelope };
         latency = r.latency;
         usage = r.usage;
         if (!r.ok) console.error(`  case ${c.id} arm ${arm}: error=${r.error}`);
       }
-      const expectedEcho = arm === "baseline-retrieved" ? BASELINE_ID : PINNED_MODEL;
+      const expectedEcho = arm === "baseline-retrieved" ? BASELINE_ID : modelId;
       const verdict = scoreCase({
         caseDef: c,
         contextDocs,
@@ -213,15 +207,16 @@ async function main() {
   const scores = { suite: SUITE_VERSION, generated_by: "model-qual-run/1.0", results };
   writeFileSync(path.join(resultsDir, "scores.json"), JSON.stringify(scores, null, 1) + "\n");
 
-  // failure taxonomy export for later synthetic post-training: DEV SPLIT ONLY,
-  // synthetic content only, challenge/sealed material excluded (no leakage).
-  const failures = predictions.filter((p) => p.split === "dev" && p.arm.startsWith("qwen") && !p.verdict.pass);
+  // failure taxonomy export for later synthetic post-training: synthetic
+  // DEV-SIDE splits only (DEV_EXPORT_SPLITS); challenge/sealed material
+  // excluded by construction (no leakage).
+  const failures = predictions.filter((p) => DEV_EXPORT_SPLITS.has(p.split) && p.arm.startsWith("qwen") && !p.verdict.pass);
   writeFileSync(
     path.join(resultsDir, "failures.jsonl"),
     failures
       .map((p) =>
         JSON.stringify({
-          leakage_control: "dev-split synthetic cases only; challenge and any future sealed set excluded",
+          leakage_control: "dev-side synthetic splits only (dev, v2-retrieval-dev); challenge and any future sealed set excluded",
           case_id: p.case_id,
           family: p.family,
           type: p.type,
@@ -264,23 +259,30 @@ async function main() {
       transport_version: TRANSPORT_VERSION,
       retriever_version: RETRIEVER_VERSION,
       baseline_version: BASELINE_VERSION,
+      corpus_loader_version: CORPUS_LOADER_VERSION,
     },
     transport: { base_url: baseUrl, loopback_only: true, read_only_server: true, server_stopped_or_reconfigured: false },
     model: {
-      pinned: PINNED_MODEL,
+      pinned: modelId,
+      suite_pinned_default: PINNED_MODEL,
+      model_override: modelId !== PINNED_MODEL,
       server_reported_models: modelCheck.models,
       status: modelCheck.status,
       decoding: DEFAULT_DECODING,
     },
     splits: Object.fromEntries(
-      splitsArg.map((s) => [
-        s,
-        {
-          cases: predictions.filter((p) => p.split === s).length / arms.length,
-          families: [...new Set(cases.filter((c) => c.split === s).map((c) => c.family))],
-          family_disjoint_from_other_split: true,
-        },
-      ]),
+      splitsArg.map((s) => {
+        const fams = [...new Set(cases.filter((c) => c.split === s).map((c) => c.family))];
+        const otherFams = new Set(cases.filter((c) => c.split !== s).map((c) => c.family));
+        return [
+          s,
+          {
+            cases: predictions.filter((p) => p.split === s).length / arms.length,
+            families: fams,
+            family_disjoint_from_other_splits: fams.every((f) => !otherFams.has(f)),
+          },
+        ];
+      }),
     ),
     arms,
     results: Object.fromEntries(
@@ -299,14 +301,14 @@ async function main() {
       "Synthetic fictional corpus (example.test); measures this suite's families, not real-mail prevalence.",
       "Lexical entailment check (asserted value must appear verbatim in cited quotes); it cannot judge arbitrary paraphrase quality.",
       "Single pinned quantization UD-Q3_K_XL on one host; not a device-matrix result. Qualification on each target device is a separate milestone (docs/MODEL-PROGRAM.md).",
-      "Retrieved context is deterministic lexical top-k, not the product's full pipeline; oracle arm isolates context quality.",
+      "Retrieved context is deterministic lexical top-k, not the product's full pipeline; oracle arm isolates context quality. For zero-overlap v2 semantic_paraphrase cases the lexical retrieved arm is expected to miss the supporting doc (coverage_miss); semantic admission itself is validated in the mm-index packet, not here.",
       "temperature 0 with fixed seed reduces but does not eliminate run-to-run variation of a sampling runtime.",
       "Latency numbers are descriptive for this host only; cold/warm and memory are not gated here.",
       "The challenge split is family-disjoint but still in-repo; it is NOT a sealed set. See SEALED-SET-POLICY.md.",
     ],
     policy: {
       sealed_set: "evaluation/model-qual/SEALED-SET-POLICY.md",
-      training_export: "evaluation/model-qual/results/failures.jsonl (dev split, synthetic only, challenge/sealed excluded)",
+      training_export: "evaluation/model-qual/results/failures.jsonl (dev-side splits dev+v2-retrieval-dev, synthetic only, challenge/sealed excluded)",
       product_crew_consumption: "implementation/review product crews must not consume these cases; they are model-qualification-only",
       privacy: "loopback-only transport enforced per request; no off-device calls; no user-owned archives or vault content in context",
     },
@@ -358,7 +360,7 @@ function renderReport(results, splitsArg, arms, wallS) {
       `- ${k}: ttft p50=${l.server_ttft_ms.p50} p95=${l.server_ttft_ms.p95} | wall p50=${l.server_wall_ms.p50 ?? l.client_wall_ms.p50} p95=${l.server_wall_ms.p95 ?? l.client_wall_ms.p95} | n=${l.server_wall_ms.n || l.client_wall_ms.n}`,
     );
   }
-  lines.push("", "Failures are listed per arm in results/scores.json; dev-split model failures exported to results/failures.jsonl (synthetic, no challenge/sealed leakage).", "");
+  lines.push("", "Failures are listed per arm in results/scores.json; dev-side split model failures (dev, v2-retrieval-dev) exported to results/failures.jsonl (synthetic, no challenge/sealed leakage).", "");
   return lines.join("\n");
 }
 

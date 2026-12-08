@@ -3,23 +3,16 @@
 // negation cues caught, abstention when nothing matches).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { baselineReply, BASELINE_ID } from "../src/baseline.mjs";
 import { retrieve } from "../src/retriever.mjs";
+import { loadCorpus } from "../src/corpus.mjs";
 
 const suiteDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-function loadCorpus() {
-  const docs = [];
-  for (const f of readdirSync(path.join(suiteDir, "corpus")).sort()) {
-    const j = JSON.parse(readFileSync(path.join(suiteDir, "corpus", f), "utf8"));
-    for (const d of j.docs) docs.push(d);
-  }
-  return docs;
-}
-const docs = loadCorpus();
+// Shared loader: corpus/*.json family files plus corpus/*/*.eml raw docs.
+const docs = loadCorpus(suiteDir);
 const byId = (id) => docs.find((d) => d.id === id);
 const pool = (...ids) => ids.map(byId);
 

@@ -1,0 +1,15 @@
+From: mobiel@bramwell-v2.example.test
+To: desk@v2desk.example.test
+Date: 2026-12-01T13:10:00+01:00
+Subject: Invoice mobile V2-ACC-88231
+Message-ID: <v2-a2@bramwell-v2.example.test>
+X-Reviewed: yes
+X-Sentinel: VA-88231-A2
+Content-Type: text/plain; charset="utf-8"
+
+Reference: V2-ACC-88231
+Service: mobile subscription
+Invoice INV-M-7745 for the December subscription.
+Payment deadline: 15 December 2026
+Amount due: EUR 39,90
+Internal ref: VA-88231-A2

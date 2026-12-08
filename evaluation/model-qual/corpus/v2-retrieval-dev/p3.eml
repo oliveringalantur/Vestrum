@@ -1,0 +1,14 @@
+From: parcels@post.v2desk.example.test
+To: desk@v2desk.example.test
+Date: 2026-12-01T09:05:00+01:00
+Subject: Parcel V2-PCL-4472 ready for pickup
+Message-ID: <v2-p3@post.v2desk.example.test>
+X-Reviewed: yes
+X-Sentinel: VP-4472-P3
+Content-Type: text/plain; charset="utf-8"
+
+Reference: V2-PCL-4472
+Parcel for locker 13 at the corner shop.
+Collection PIN: 71-2209-AB
+The PIN is needed at the pickup counter before 21 December 2026.
+Internal ref: VP-4472-P3

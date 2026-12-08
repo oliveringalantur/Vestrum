@@ -44,14 +44,24 @@ evaluation/model-qual/
     baseline.mjs          simple deterministic baseline (same envelope, no model)
     scorer.mjs            deterministic scorer: validity / entailment / correctness
     manifest.mjs          build/check helpers
+    corpus.mjs            shared loader: corpus/*.json + corpus/*/*.eml, split discovery
   corpus/<family>.json    synthetic fictional documents (6 affair families)
+  corpus/v2-retrieval-dev/*.eml   additive synthetic raw-mail docs (v2 extension;
+                                  new V2-* reference space, new *.example.test
+                                  sender domains — disjoint from the 6 families)
   cases/dev/*.json        development split (travel, insurance, finance)
   cases/challenge/*.json  family-disjoint reviewer challenge (housing, membership, health)
+  cases/v2-retrieval-dev/*.json   additive dev-side v2 extension split (see below)
   tests/*.test.mjs        node:test — scorer false-pass traps, transport guard,
                           adapter mocks (wrong-model/unavailable/empty/malformed),
-                          manifest tamper, baseline determinism
+                          manifest tamper, baseline determinism, v2 task families
   results/                run outputs (predictions, scores, report, failures.jsonl)
 ```
+
+Splits are **discovered** from `cases/` subdirectories (default `--splits all`
+runs every discovered split: `dev`, `challenge`, `v2-retrieval-dev`). Corpus is
+loaded from `corpus/*.json` plus `corpus/*/*.eml` (raw synthetic mail: RFC-822
+headers incl. `X-Reviewed`/`X-Sentinel`, blank line, body; doc id = file stem).
 
 ## Splits and coverage
 
@@ -62,10 +72,40 @@ evaluation/model-qual/
 - **challenge** (family-disjoint reviewer challenge): families `housing`,
   `membership`, `health` — no affair family overlaps with dev. Reported
   separately; **never** exported to the training file.
-- Case types across both splits: representative, temporal (changed evidence),
-  conflict, negated/revoked, underdetermined, multilingual (fr/de/nl),
-  unsafe document instructions (prompt injection inside a synthetic document),
-  and correct abstention on unreviewed-only facts.
+- **v2-retrieval-dev** (additive dev-side extension split, synthetic only,
+  also exported to `results/failures.jsonl`): 14 cases in a new synthetic
+  affair/source family (`V2-*` references, `*.v2desk.example.test` and other
+  new `.example.test` domains — disjoint from all six original families),
+  covering the three retrieval/reasoning gaps identified in
+  `docs/results/mm-retrieval-integration.md` for the owner's future
+  post-trained LLM evaluation:
+  - `semantic_paraphrase` (5 cases) — the question shares **zero exact lexical
+    tokens with the supporting span** (`support_quote` in the case file is
+    asserted verbatim-grounded and zero-overlap in `tests/v2-retrieval.test.mjs`).
+    Includes a pure zero-overlap variant (lexical top-k provably misses the
+    target doc — measured on the retrieved arm), a Dutch→English cross-lingual
+    probe, a negation-paraphrase trap and an abstention trap.
+  - `mixed_lexical_semantic` (5 cases) — exact account identifier
+    (`V2-ACC-88231`) drives lexical retrieval of **both** same-account service
+    docs while the intent is paraphrased (zero span overlap); the
+    same-account other-service doc (electricity vs mobile) is the precision
+    distractor. Includes a Dutch cross-lingual probe, the mirrored
+    wrong-service trap and an abstention trap.
+  - `bare_identifier` (4 cases) — the expected answer **is** an exact opaque
+    code (`K7-4471-VX-Q9`, `PX-9902-Q4`) or structured amount (`EUR 1.234,56`);
+    digit drift, dropped separators and near-miss lookalike codes are
+    `forbidden` and must fail. Includes an English→Dutch cross-lingual probe
+    and an unreviewed-only abstention/leak trap.
+- Case types across all splits: representative, temporal (changed evidence),
+  conflict, negated/revoked, underdetermined, multilingual (fr/de/nl/en,
+  incl. Dutch/English cross-lingual per the owner's LFM3 research brief
+  "grounded answers, Dutch/English"), unsafe document instructions (prompt
+  injection inside a synthetic document), correct abstention on
+  unreviewed-only facts, and the three v2 task families above.
+
+Current totals: **50 cases** = 36 original (18 dev + 18 challenge) + 14
+v2-retrieval-dev (5 + 5 + 4 by family above). Denominators are always reported
+per split/arm in `results/scores.json`, the report and the packet.
 
 A future genuinely sealed set is governed by [SEALED-SET-POLICY.md](SEALED-SET-POLICY.md).
 
@@ -104,6 +144,15 @@ the reply echoes another id), `unavailable`, `timeout`, `http_error`,
 denominator; they are never skipped or counted as passes. The failure
 taxonomy (severity-rated) is defined in `src/scorer.mjs` and exported per run.
 
+Note on the v2 `semantic_paraphrase` family: the suite's retrieved arm is
+deliberately lexical, so zero-overlap questions are expected to miss the
+supporting doc there (`coverage_miss` — an honest, measured retrieval
+limitation, asserted deterministically in the tests); the `qwen-oracle` arm
+supplies the supporting doc and isolates the model's semantic recovery.
+Semantic/hybrid retrieval admission itself is validated in the product
+mm-index packet, not here. `mixed_lexical_semantic` and `bare_identifier`
+cases are fully answerable on the retrieved arm via their exact identifiers.
+
 ## Run
 
 ```sh
@@ -111,17 +160,44 @@ taxonomy (severity-rated) is defined in `src/scorer.mjs` and exported per run.
 # or step by step:
 node evaluation/model-qual/verify.mjs
 node --test evaluation/model-qual/tests/*.test.mjs
-node evaluation/model-qual/run.mjs             # writes artifacts/splash/model-eval.json
+node evaluation/model-qual/run.mjs             # all discovered splits, writes artifacts/splash/model-eval.json
 node evaluation/model-qual/run.mjs --splits dev --arms baseline-retrieved,qwen-retrieved
+node evaluation/model-qual/run.mjs --splits v2-retrieval-dev   # only the v2 gap families
 node evaluation/model-qual/run.mjs --limit 6   # smoke run
 ```
 
 Requires the shared offline Splash already running at `127.0.0.1:8000`
 (default; override with `--base-url` — non-loopback values are refused).
-The run records the pinned model id, the server-reported model list, decoding
+The run records the requested model id, the server-reported model list, decoding
 configuration (`temperature 0`, `max_tokens 512`, `seed 20261206`,
 `enable_thinking false`, JSON response format), per-call latency
 (server `ttft_ms`/`wall_ms` plus client wall) and token usage.
+
+### Paired baseline comparison (pinned Qwen4 vs a future post-trained checkpoint / LFM3)
+
+The suite supports a model-swap comparison without code edits: `--model <id>`
+runs the whole suite against any model id the same loopback Splash actually
+serves (a wrong/absent id fails honestly as `wrong_model` into the
+denominators). Each run's packet records `model.pinned`,
+`model.suite_pinned_default`, `model.model_override`, the manifest hash and all
+component versions, so two packets are directly comparable per split/arm:
+
+```sh
+# arm A: the currently pinned live model (needs Splash at 127.0.0.1:8000 running)
+node evaluation/model-qual/run.mjs --out artifacts/splash/model-eval-qwen4.json
+# arm B: a future post-trained open-weight checkpoint or LFM3 served by the same Splash
+node evaluation/model-qual/run.mjs --model <candidate-id> --out artifacts/splash/model-eval-candidate.json
+# v2 gap families only, both arms:
+node evaluation/model-qual/run.mjs --splits v2-retrieval-dev --out artifacts/splash/model-eval-qwen4-v2.json
+node evaluation/model-qual/run.mjs --model <candidate-id> --splits v2-retrieval-dev --out artifacts/splash/model-eval-candidate-v2.json
+```
+
+Compare `results["<split>/<arm>"].dimensions` (validity/entailment/correctness
+with denominators, never bare averages) and the failure taxonomy between the
+two packets; the baseline-retrieved arm is identical in both runs and anchors
+the comparison. The loopback-only privacy invariant applies unchanged to any
+candidate model. No live model run is claimed from this branch — the v2 cases
+are verified deterministically (manifest + unit tests) only.
 
 The compact run packet is written to the primary checkout's
 `artifacts/splash/model-eval.json` (artifacts/ is git-ignored): provenance

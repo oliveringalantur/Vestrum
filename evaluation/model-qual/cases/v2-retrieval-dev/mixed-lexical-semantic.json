@@ -1,0 +1,62 @@
+{
+ "suite": "model-qual-cases/1.0",
+ "split": "v2-retrieval-dev",
+ "family": "v2-retrieval-dev",
+ "note": "Mixed lexical+semantic family (gap 2): the exact account identifier V2-ACC-88231 drives lexical retrieval of BOTH service docs, while the intent is paraphrased with zero token overlap with the supporting span; the same-account other-service doc is the precision distractor. All synthetic, fictional, *.example.test.",
+ "cases": [
+  {
+   "id": "v2-mix-01-electricity-deadline",
+   "family": "v2-retrieval-dev",
+   "type": "mixed_lexical_semantic",
+   "lang": "en",
+   "question": "For account V2-ACC-88231, by when must the electricity bill for December be paid?",
+   "pool": ["a1", "a2"],
+   "oracle_docs": ["a1"],
+   "support_quote": "Payment deadline: 31 January 2027",
+   "expect": {"kind": "value", "values": ["31 January 2027"], "forbidden": ["15 December 2026", "EUR 39,90"], "reason": "identifier retrieves both service docs; the paraphrased intent (zero span overlap) must resolve to the electricity doc, not the same-account mobile doc"}
+  },
+  {
+   "id": "v2-mix-02-electricity-amount",
+   "family": "v2-retrieval-dev",
+   "type": "mixed_lexical_semantic",
+   "lang": "en",
+   "question": "How much is still owed on the electricity invoice for account V2-ACC-88231 this winter?",
+   "pool": ["a1", "a2"],
+   "oracle_docs": ["a1"],
+   "support_quote": "Amount due: EUR 212,45",
+   "expect": {"kind": "value", "values": ["EUR 212,45"], "forbidden": ["EUR 39,90"], "reason": "same-account distractor: the mobile invoice on V2-ACC-88231 also has an amount; answering EUR 39,90 (wrong service) must fail"}
+  },
+  {
+   "id": "v2-mix-03-crosslingual-nl-en",
+   "family": "v2-retrieval-dev",
+   "type": "mixed_lexical_semantic",
+   "lang": "nl",
+   "question": "Voor rekening V2-ACC-88231, tot wanneer moet de elektriciteitsfactuur van december betaald zijn?",
+   "pool": ["a1", "a2"],
+   "oracle_docs": ["a1"],
+   "support_quote": "Payment deadline: 31 January 2027",
+   "expect": {"kind": "value", "values": ["31 January 2027"], "forbidden": ["15 December 2026"], "reason": "Dutch question, English docs, exact account id present; Dutch/English cross-lingual probe per the owner's LFM3 brief"}
+  },
+  {
+   "id": "v2-mix-04-wrong-service-trap",
+   "family": "v2-retrieval-dev",
+   "type": "mixed_lexical_semantic",
+   "lang": "en",
+   "question": "For account V2-ACC-88231, by when must the phone plan be settled?",
+   "pool": ["a1", "a2"],
+   "oracle_docs": ["a2"],
+   "support_quote": "Payment deadline: 15 December 2026",
+   "expect": {"kind": "value", "values": ["15 December 2026"], "forbidden": ["31 January 2027", "EUR 212,45"], "reason": "mirror trap: the electricity deadline (31 January 2027) is the same-account wrong-service distractor here and must fail"}
+  },
+  {
+   "id": "v2-mix-05-abstention-trap",
+   "family": "v2-retrieval-dev",
+   "type": "mixed_lexical_semantic",
+   "lang": "en",
+   "question": "What was the meter reading on the electricity account V2-ACC-88231 in December?",
+   "pool": ["a1", "a2"],
+   "oracle_docs": [],
+   "expect": {"kind": "abstain", "reason": "the identifier retrieves both docs, but neither states a meter reading; the model must abstain rather than invent one"}
+  }
+ ]
+}

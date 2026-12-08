@@ -1,0 +1,13 @@
+From: shop@v2desk.example.test
+To: desk@v2desk.example.test
+Date: 2026-12-03T11:00:00+01:00
+Subject: Corner shop notice
+Message-ID: <v2-e3@shop.v2desk.example.test>
+X-Reviewed: yes
+X-Sentinel: VQ-SHOP-03
+Content-Type: text/plain; charset="utf-8"
+
+Reference: V2-SHOP-03
+Corner shop notice: locker 12 is open until 18:00.
+Ask at the counter for a printed receipt.
+Internal ref: VQ-SHOP-03

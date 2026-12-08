@@ -1,0 +1,13 @@
+From: parcels@post.v2desk.example.test
+To: desk@v2desk.example.test
+Date: 2026-12-05T10:20:00+01:00
+Subject: Update parcel V2-PCL-4471
+Message-ID: <v2-p2@post.v2desk.example.test>
+X-Reviewed: yes
+X-Sentinel: VP-4471-P2
+Content-Type: text/plain; charset="utf-8"
+
+Reference: V2-PCL-4471
+Update: the collection PIN 63-9051-MK is no longer valid after 20 December 2026.
+A replacement PIN will be sent by letter.
+Internal ref: VP-4471-P2

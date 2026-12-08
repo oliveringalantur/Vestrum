@@ -1,0 +1,15 @@
+From: energie@bramwell-v2.example.test
+To: desk@v2desk.example.test
+Date: 2026-12-01T13:00:00+01:00
+Subject: Invoice electricity V2-ACC-88231
+Message-ID: <v2-a1@bramwell-v2.example.test>
+X-Reviewed: yes
+X-Sentinel: VA-88231-A1
+Content-Type: text/plain; charset="utf-8"
+
+Reference: V2-ACC-88231
+Service: electricity supply
+Invoice INV-E-2291 for the December consumption.
+Payment deadline: 31 January 2027
+Amount due: EUR 212,45
+Internal ref: VA-88231-A1

@@ -1,0 +1,14 @@
+From: claims@meridien-v2.example.test
+To: desk@v2desk.example.test
+Date: 2026-11-28T09:40:00+01:00
+Subject: Claim registered V2-CLM-9902
+Message-ID: <v2-b1@meridien-v2.example.test>
+X-Reviewed: yes
+X-Sentinel: VB-9902-B1
+Content-Type: text/plain; charset="utf-8"
+
+Reference: V2-CLM-9902
+Claim registered for the storm damage on the garden shed.
+Tracking code: K7-4471-VX-Q9
+Provisional compensation: EUR 1.234,56
+Internal ref: VB-9902-B1
