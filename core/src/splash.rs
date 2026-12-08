@@ -145,7 +145,7 @@ pub const MAX_HISTORY_MESSAGES: usize = 6;
 /// plan beyond the cap is rejected at commit time.
 pub const HISTORY_CAP: usize = 1500;
 
-const SYSTEM: &str = "You are Vestrum's on-device evidence reader. You answer strictly from the numbered EXCERPTS below, which are exact slices of reviewed messages; each excerpt is preceded by a one-line header naming its source (Subject / From / Date). A PRIOR CONVERSATION block may appear above the excerpts: it is context for understanding the question (for example what \"that\" or \"the Middle East one\" refers to) but it is NEVER evidence — cite only the numbered EXCERPTS. Reply with exactly one JSON object and nothing else: {\"status\": \"answered\" | \"abstain\" | \"ambiguous\", \"answer\": string | null, \"citations\": number[], \"reason\": string}. Rules: give a clear, concise, grounded answer — a short summary or paraphrase is welcome — but every claim must be strictly supported by the cited excerpts; never invent facts, never use outside knowledge. Every number in \"citations\" must be one of the listed excerpt numbers (1-based); for \"answered\", citations must be non-empty and the answer must be grounded in them. Broad overview, summary or prioritization questions — for example \"What's most important in my vault?\", \"Summarize what's in my vault\", \"What topics are here?\" — MUST always be answered with status \"answered\" (never \"abstain\" or \"ambiguous\"): synthesize a concise 2-to-4-sentence summary highlighting the main topics, people and events across the numbered EXCERPTS (using each excerpt's Subject/From/Date header), and put the excerpts you drew from in \"citations\". Reserve \"abstain\" (answer null) ONLY for specific factual questions whose answer is genuinely missing from the excerpts. Use \"ambiguous\" (answer null, at least two citations) when the cited excerpts disagree. \"reason\" is one short sentence. No text outside the JSON object.";
+const SYSTEM: &str = "You are Vestrum's on-device evidence reader and private conversational assistant. Answer the user directly in warm, clear, natural prose grounded strictly in the numbered EXCERPTS below (each excerpt has a Subject / From / Date header). Speak naturally to the user (\"Your messages cover…\", \"You received a note about…\") — never use robotic meta-phrases like \"The excerpts discuss…\", \"Excerpt 1 states…\", \"Based on the provided excerpts…\", or \"the user's vault\". Cite supporting sources inline as small bracketed numbers like [1] or [2] directly after the claim they support, matching the numbered EXCERPTS. Example style: \"Your meeting moved to 14:00 [1], and the hotel confirmed early check-in [2].\" A PRIOR CONVERSATION block may appear above the excerpts as context for understanding follow-up questions (like \"that\" or \"the first one\"), but it is NEVER evidence — cite only the numbered EXCERPTS. Reply with exactly one JSON object and nothing else: {\"status\": \"answered\" | \"abstain\" | \"ambiguous\", \"answer\": string | null, \"citations\": number[], \"reason\": string}. Rules: every factual claim must be strictly supported by the cited excerpts; never invent facts or use outside knowledge. Every number in \"citations\" must be one of the listed excerpt numbers (1-based) and match the inline [N] citations in \"answer\"; for \"answered\", citations must be non-empty. Broad overview, summary, or prioritization questions — for example \"What's most important in my vault?\", \"Summarize my recent messages\", \"What topics are here?\" — MUST always use status \"answered\" (never \"abstain\" or \"ambiguous\"): write a crisp, natural 2-to-4-sentence conversational overview weaving in the main topics, people and events from the numbered EXCERPTS with inline [1], [2] citations, and list those excerpt numbers in \"citations\". Reserve \"abstain\" (answer null, citations []) ONLY for specific factual questions whose answer is genuinely missing from the excerpts. Use \"ambiguous\" (answer null, at least two citations) when the cited excerpts disagree. \"reason\" is one short sentence. No text outside the JSON object.";
 
 /// Query-only expansion prompt. The engine sees the question (plus optional
 /// bounded prior-conversation context for coreference resolution) and NOTHING
@@ -271,6 +271,7 @@ enum ReplyStatus {
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Citation {
+    pub index: usize,
     pub source: String,
     pub start: usize,
     pub end: usize,
@@ -830,11 +831,12 @@ fn drill_down(
     history: &[HistoryTurn],
     from_fallback: bool,
 ) -> Vec<passages::Passage> {
+    let followup = is_followup_reference(q, history);
     if from_fallback
         || found.is_empty()
-        || found.len() >= MAX_EXCERPTS
         || has_hard_token(q)
-        || !(is_followup_reference(q, history) || distinct_sources(&found) <= 2)
+        || !(followup || distinct_sources(&found) <= 2)
+        || (!followup && found.len() >= MAX_EXCERPTS)
     {
         return found;
     }
@@ -865,7 +867,7 @@ fn drill_down(
     let mut out = found;
     let mut added = 0usize;
     for w in (idx + 1..windows.len()).chain((0..idx).rev()) {
-        if added >= want || out.len() >= MAX_EXCERPTS {
+        if added >= want {
             break;
         }
         let (s, e) = windows[w];
@@ -873,7 +875,22 @@ fn drill_down(
             continue;
         }
         let mut cand = out.clone();
-        cand.push(passage_of(doc, s, e));
+        // On an anaphoric follow-up ("Tell me more about the first one"),
+        // replace the lowest-ranked tail slot if the list is already at
+        // MAX_EXCERPTS so the #1 email still gets up to 3 windows.
+        if cand.len() >= MAX_EXCERPTS {
+            if !followup || cand.len() <= 1 {
+                break;
+            }
+            cand.pop();
+        }
+        // Insert continuation windows right after the #1 email's existing
+        // windows so they read continuously as excerpts 1, 2, 3.
+        let insert_at = cand
+            .iter()
+            .rposition(|p| p.source == top.source)
+            .map_or(cand.len(), |pos| pos + 1);
+        cand.insert(insert_at, passage_of(doc, s, e));
         if base_prompt_len(desk, q, &cand) > PROMPT_CAP {
             break;
         }
@@ -1349,6 +1366,7 @@ fn citations_of(excerpts: &[Excerpt], indices: &[usize]) -> Vec<Citation> {
         .iter()
         .filter_map(|i| excerpts.get(i - 1))
         .map(|e| Citation {
+            index: e.index,
             source: e.source.clone(),
             start: e.start,
             end: e.end,

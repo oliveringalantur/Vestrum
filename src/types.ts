@@ -163,6 +163,7 @@ export type SplashExpansionPlan = {
   history?: SplashMessage[];
 };
 export type SplashCitation = {
+  index?: number;
   source: string;
   start: number;
   end: number;

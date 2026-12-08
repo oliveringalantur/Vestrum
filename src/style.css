@@ -1289,6 +1289,72 @@ dialog h2 {
 .verifiedAnswer p:last-child {
   margin-bottom: 0;
 }
+/* Small inline clickable superscript footnote markers inside conversational prose. */
+.fnRef {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: super;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  margin: 0 1px 0 3px;
+  border-radius: 999px;
+  border: 1px solid #d9cfe0;
+  background: #f1ebf4;
+  color: var(--purple);
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+.fnRef:hover,
+.fnRef:focus-visible {
+  background: #e5d8ec;
+  border-color: var(--purple);
+}
+.fnRef.pending {
+  cursor: default;
+  opacity: 0.55;
+  border-color: var(--line);
+  background: transparent;
+}
+/* Quiet editorial footnote legend below a conversational reply: compact,
+   understated sources with matching superscript numerals instead of tall boxes. */
+.reqCites.footnotes {
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  gap: 4px 12px;
+}
+.reqCites.footnotes .reqCite {
+  border: none;
+  background: transparent;
+  padding: 2px 4px 2px 0;
+  border-radius: 4px;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  text-align: left;
+}
+.reqCites.footnotes .reqCite:hover,
+.reqCites.footnotes .reqCite:focus-visible {
+  background: #f1ebf4;
+  color: var(--purple);
+}
+.reqCites.footnotes .fnNum {
+  flex: none;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--purple);
+  vertical-align: super;
+  line-height: 1;
+}
 .streamingDraft p:last-child::after {
   content: "";
   display: inline-block;

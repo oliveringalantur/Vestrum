@@ -14,9 +14,16 @@ import {
 } from "lucide-react";
 import { nativeHost, parseJson, type NativeEngineState, type NativeSpeechState } from "./nativeHost";
 import { extractStreamingAnswer } from "./splashStream";
+import {
+  parseFootnotes,
+  parseStreamingFootnotes,
+  readableSubject,
+  type InlineSegment,
+  type OrderedFootnote,
+} from "./footnotes";
 import { EFFORTS, effortSupport, type EngineCaps, type Effort } from "./effort";
 import type { ChatApi, Thread, Turn } from "./chatState";
-import type { Locator, Overview } from "./types";
+import type { Locator, Overview, SplashCitation } from "./types";
 
 /** Center dictionary entry, shown until the first send of the active thread:
  * left-aligned headword with a smaller italic language tag and the two
@@ -94,20 +101,76 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
-/** A verified answer rendered as crisp, upright Spectral body text (no
- * italics, no surrounding quotes). Paragraph breaks the model returned
- * (blank-line separated) become separate <p> elements; single newlines
- * (e.g. bullet lists) become clean <br> line breaks. */
-function AnswerBody({ text, streaming = false }: { text: string; streaming?: boolean }) {
-  const paragraphs = text.split(/\n{2,}/).map((p) => p.split("\n"));
+/** A verified or streaming answer rendered as crisp, upright Spectral body
+ * text with small clickable superscript footnotes inline right next to the
+ * claims they support. Tapping any verified footnote opens the exact original
+ * email scrolled to the highlighted passage. */
+function AnswerBody({
+  text,
+  paragraphs,
+  desk,
+  open,
+  streaming = false,
+}: {
+  text: string;
+  paragraphs?: InlineSegment[][][];
+  desk?: Overview;
+  open?: (l: Locator) => void;
+  streaming?: boolean;
+}) {
+  if (streaming || !paragraphs) {
+    const streamParas = parseStreamingFootnotes(text);
+    return (
+      <div className={streaming ? "verifiedAnswer streamingDraft" : "verifiedAnswer"}>
+        {streamParas.map((lines, i) => (
+          <p key={i}>
+            {lines.map((segs, j) => (
+              <Fragment key={j}>
+                {j > 0 && <br />}
+                {segs.map((seg, k) =>
+                  seg.kind === "text" ? (
+                    <Fragment key={k}>{seg.text}</Fragment>
+                  ) : (
+                    <sup key={k} className="fnRef pending" aria-hidden="true">
+                      {seg.label}
+                    </sup>
+                  ),
+                )}
+              </Fragment>
+            ))}
+          </p>
+        ))}
+      </div>
+    );
+  }
   return (
-    <div className={streaming ? "verifiedAnswer streamingDraft" : "verifiedAnswer"}>
+    <div className="verifiedAnswer">
       {paragraphs.map((lines, i) => (
         <p key={i}>
-          {lines.map((line, j) => (
+          {lines.map((segs, j) => (
             <Fragment key={j}>
               {j > 0 && <br />}
-              {line}
+              {segs.map((seg, k) => {
+                if (seg.kind === "text") return <Fragment key={k}>{seg.text}</Fragment>;
+                const subject =
+                  desk?.sources.find((s) => s.id === seg.cite.source)?.subject?.trim() ?? "";
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    className="fnRef"
+                    data-source={seg.cite.source}
+                    aria-label={
+                      `Open source ${seg.num}` +
+                      (subject ? `: ${subject}` : "") +
+                      ` (source ${seg.cite.source})`
+                    }
+                    onClick={() => open?.(seg.cite.locator)}
+                  >
+                    {seg.num}
+                  </button>
+                );
+              })}
             </Fragment>
           ))}
         </p>
@@ -127,7 +190,17 @@ function TurnView({
   open: (l: Locator) => void;
   onRetry: () => void;
 }) {
-  const cites = turn.citations ?? [];
+  const cites: SplashCitation[] = turn.citations ?? [];
+  const parsedAnswer =
+    turn.phase === "verified" &&
+    !turn.fallback &&
+    turn.result?.status === "answered" &&
+    turn.result.answer
+      ? parseFootnotes(turn.result.answer, cites)
+      : null;
+  const orderedFootnotes: OrderedFootnote[] = parsedAnswer
+    ? parsedAnswer.footnotes
+    : cites.map((cite, i) => ({ num: i + 1, cite }));
   // "Copied" confirmation for the Copy action (1.5s), per turn.
   const [copied, setCopied] = useState(false);
   const copyTimer = useRef<number | null>(null);
@@ -190,37 +263,42 @@ function TurnView({
               </>
             ) : (
               <>
-                {turn.result.status === "answered" && turn.result.answer && (
-                  <AnswerBody text={turn.result.answer} />
+                {parsedAnswer && turn.result.answer && (
+                  <AnswerBody
+                    text={turn.result.answer}
+                    paragraphs={parsedAnswer.paragraphs}
+                    desk={desk}
+                    open={open}
+                  />
                 )}
                 {turn.result.status !== "answered" && <p>{turn.result.reason}</p>}
               </>
             )}
-            {cites.length > 0 && (
-              <div className="reqCites">
-                {cites.map((c, j) => {
-                  // Human-readable pill: the cited message's subject
-                  // (ellipsized), falling back to "Excerpt N" only when the
-                  // source has no subject. Exact provenance stays machine-
-                  // checkable via data-source, the aria-label and the .sr
-                  // span (full source hash).
+            {orderedFootnotes.length > 0 && (
+              <div className="reqCites footnotes" aria-label="Sources">
+                {orderedFootnotes.map(({ num, cite: c }) => {
+                  // Quiet editorial footnote: superscript number + softly cased
+                  // subject (exact original preserved in aria-label & SourceReader).
                   const subject =
                     desk.sources.find((s) => s.id === c.source)?.subject?.trim() ?? "";
                   const label = subject
-                    ? `${j + 1} · ${ellipsize(subject, 38)}`
-                    : `Excerpt ${j + 1}`;
+                    ? readableSubject(subject, 44) || ellipsize(subject, 38)
+                    : `Source ${num}`;
                   return (
                     <button
                       className="reqCite"
-                      key={c.source + ":" + c.start}
+                      key={c.source + ":" + c.start + ":" + num}
                       data-source={c.source}
                       aria-label={
-                        `Citation ${j + 1} of ${cites.length}` +
+                        `Citation ${num} of ${orderedFootnotes.length}` +
                         (subject ? `: ${subject}` : "") +
                         ` (source ${c.source})`
                       }
                       onClick={() => open(c.locator)}
                     >
+                      <span className="fnNum" aria-hidden="true">
+                        {num}
+                      </span>
                       <span className="reqCiteLabel">{label}</span>
                       <span className="sr">
                         Read the cited excerpt in the original message
