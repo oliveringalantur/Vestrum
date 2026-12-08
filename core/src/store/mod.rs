@@ -67,7 +67,10 @@ pub use bridge::{BridgeError, BridgeErrorKind, NativeStoreHandle};
 pub use corrections::{Correction, RebuildStats};
 pub use ingest::{DeleteOutcome, ExportedEml, IngestOutcome, OccurrenceInfo, occurrence_id_for};
 pub use search::{Counts, SearchPassage};
-pub use vectors::{EmbeddingJob, HybridHit, MAX_EMBEDDING_DIM, RRF_K};
+pub use vectors::{
+    CHUNK_OVERLAP_BYTES, CHUNK_TARGET_BYTES, EmbeddingJob, HybridHit, MAX_EMBEDDING_DIM,
+    MAX_OCCURRENCE_CHUNKS, OccurrenceChunk, OccurrenceChunks, RRF_K,
+};
 
 use rusqlite::{Connection, OpenFlags};
 use std::fmt;

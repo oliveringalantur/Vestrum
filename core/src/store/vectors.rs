@@ -80,6 +80,120 @@ pub struct HybridHit {
     pub rrf_score: f64,
 }
 
+// ---------------------------------------------------------------------------
+// Deterministic occurrence chunking (VADR-018 / ING-598)
+// ---------------------------------------------------------------------------
+
+/// Target window size in bytes of one deterministic occurrence chunk.
+pub const CHUNK_TARGET_BYTES: usize = 900;
+/// Approximate overlap in bytes between consecutive chunks (the next start is
+/// re-aligned forward to a UTF-8 char boundary, so the effective overlap is
+/// `CHUNK_OVERLAP_BYTES` minus at most 3 bytes).
+pub const CHUNK_OVERLAP_BYTES: usize = 150;
+/// Hard cap on chunks per occurrence (bounds the per-mail encode work).
+pub const MAX_OCCURRENCE_CHUNKS: usize = 64;
+/// A boundary break is only accepted at least this far into the window, so a
+/// pathological body (one huge word) hard-cuts at the target instead of
+/// emitting tiny chunks.
+const CHUNK_MIN_BYTES: usize = 64;
+
+/// One deterministic text chunk of an occurrence's normalized body. The span
+/// is an exact byte range into `blobs.body`, so `body[span_start..span_end] ==
+/// text` always holds and a locator built from the span verifies verbatim.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct OccurrenceChunk {
+    pub chunk_index: u32,
+    pub span_start: usize,
+    pub span_end: usize,
+    pub text: String,
+}
+
+/// The deterministic chunks of one reviewed, non-deleted occurrence.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct OccurrenceChunks {
+    pub occurrence_id: String,
+    pub subject: String,
+    pub chunks: Vec<OccurrenceChunk>,
+}
+
+/// End offset of the chunk starting at `start` (a char boundary with
+/// `start < body.len()`): at most [`CHUNK_TARGET_BYTES`] bytes ahead and never
+/// past the end of `body`. When the window contains a paragraph (`\n\n`),
+/// sentence (`.`, `!`, `?` followed by whitespace) or any other whitespace
+/// boundary at least [`CHUNK_MIN_BYTES`] into the window, the latest such
+/// boundary wins (each is an ASCII byte position, hence a char boundary);
+/// otherwise the chunk is hard-cut at the target, backed off to the nearest
+/// char boundary. Always returns `end > start`.
+fn chunk_break(body: &str, start: usize) -> usize {
+    let n = body.len();
+    let mut max_end = (start + CHUNK_TARGET_BYTES).min(n);
+    while !body.is_char_boundary(max_end) {
+        max_end -= 1;
+    }
+    // `start` is a char boundary and CHUNK_TARGET_BYTES (900) exceeds the max
+    // UTF-8 sequence length (4), so max_end > start always holds here.
+    debug_assert!(max_end > start);
+    let floor = (start + CHUNK_MIN_BYTES).min(max_end);
+    let mut end = max_end;
+    for (i, &b) in body.as_bytes()[start..max_end].iter().enumerate() {
+        let p = start + i;
+        if p >= floor && matches!(b, b' ' | b'\n' | b'\t' | b'\r' | 0x0B | 0x0C) {
+            end = p;
+        }
+    }
+    end
+}
+
+/// Split `body` into deterministic, UTF-8-boundary-safe chunks: windows of at
+/// most [`CHUNK_TARGET_BYTES`] bytes with ~[`CHUNK_OVERLAP_BYTES`] overlap,
+/// capped at [`MAX_OCCURRENCE_CHUNKS`] chunks. The last allowed chunk covers
+/// the remaining tail exactly when it still fits inside
+/// [`passages::WINDOW_CAP`]; a longer tail is truncated at the chunk cap
+/// (documented limit). Pure function of `body`: identical input yields
+/// identical chunks, with `chunk_index` sequential from 0.
+fn chunk_body(body: &str) -> Vec<OccurrenceChunk> {
+    let n = body.len();
+    let mut chunks: Vec<OccurrenceChunk> = Vec::new();
+    if n == 0 {
+        return chunks;
+    }
+    let mut start = 0usize;
+    while start < n && chunks.len() < MAX_OCCURRENCE_CHUNKS {
+        let end = if chunks.len() == MAX_OCCURRENCE_CHUNKS - 1 && n - start <= passages::WINDOW_CAP
+        {
+            n
+        } else {
+            chunk_break(body, start)
+        };
+        chunks.push(OccurrenceChunk {
+            chunk_index: chunks.len() as u32,
+            span_start: start,
+            span_end: end,
+            text: body[start..end].to_string(),
+        });
+        if end >= n {
+            break;
+        }
+        // Next window overlaps the current one by ~CHUNK_OVERLAP_BYTES,
+        // re-aligned forward to the next UTF-8 char boundary. When the chunk
+        // came out shorter than the overlap, skip the overlap entirely
+        // (`next = end`) so coverage still advances; `next` is always
+        // > `start`, so the loop always makes progress.
+        let mut next = end.saturating_sub(CHUNK_OVERLAP_BYTES);
+        if next <= start {
+            next = end;
+        }
+        while next < n && !body.is_char_boundary(next) {
+            next += 1;
+        }
+        if next >= n {
+            break;
+        }
+        start = next;
+    }
+    chunks
+}
+
 /// Validate and L2-normalize a raw vector, failing closed on NaN/Inf, zero
 /// norm, empty or over-cap dimension. Returns the normalized copy whose
 /// little-endian f32 encoding is stored.
@@ -441,6 +555,126 @@ impl NativeStore {
         Ok(rows == 1)
     }
 
+    // -----------------------------------------------------------------------
+    // Deterministic occurrence chunking + missing-job enqueue (VADR-018)
+    // -----------------------------------------------------------------------
+
+    /// Deterministically chunk one occurrence's normalized body for on-device
+    /// embedding (VADR-018 / ING-598). **Fail closed:** an unknown, deleted or
+    /// unreviewed occurrence is an `InvalidInput` error — unreviewed mail is
+    /// never chunked or embedded. On success every chunk carries an exact byte
+    /// span into `blobs.body` (`body[span_start..span_end] == chunk.text`), so
+    /// the locator produced from a chunk verifies verbatim via
+    /// [`NativeStore::resolve_locator`], and every span satisfies
+    /// [`NativeStore::put_embedding`]'s constraints (non-empty, char-boundary
+    /// aligned, within [`passages::WINDOW_CAP`]). An empty body yields zero
+    /// chunks.
+    pub fn chunk_occurrence_text(&self, occurrence_id: &str) -> Result<OccurrenceChunks> {
+        let row = self
+            .conn
+            .query_row(
+                "SELECT o.subject, o.reviewed, o.deleted, b.body
+                 FROM occurrences o JOIN blobs b ON b.blob_hash = o.blob_hash
+                 WHERE o.occurrence_id = ?1",
+                params![occurrence_id],
+                |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, i64>(1)?,
+                        r.get::<_, i64>(2)?,
+                        r.get::<_, String>(3)?,
+                    ))
+                },
+            )
+            .optional()?;
+        let Some((subject, reviewed, deleted, body)) = row else {
+            return Err(StoreError::InvalidInput("Unknown occurrence.".into()));
+        };
+        if deleted == 1 {
+            return Err(StoreError::InvalidInput("Occurrence is deleted.".into()));
+        }
+        if reviewed != 1 {
+            return Err(StoreError::InvalidInput(
+                "Occurrence is not reviewed; unreviewed mail is never chunked (VADR-018).".into(),
+            ));
+        }
+        Ok(OccurrenceChunks {
+            occurrence_id: occurrence_id.to_string(),
+            subject,
+            chunks: chunk_body(&body),
+        })
+    }
+
+    /// Enqueue a `pending` encode job for every reviewed, non-deleted
+    /// occurrence in `account_id` that lacks an up-to-date embedding for
+    /// `encoder_id` (no `occurrence_embeddings` row whose `body_sha256` equals
+    /// the occurrence blob's current projection digest — the same eligibility
+    /// as [`NativeStore::pending_embedding_jobs`]). Returns the number of job
+    /// rows this call transitioned into `pending` (newly inserted rows plus
+    /// `done`/`failed` rows reset because the embedding is missing); an
+    /// occurrence whose job is already `pending` is not re-counted, so the
+    /// call is idempotent. Runs in one transaction; after a body change the
+    /// ingest path has already purged stale vectors, and this call (re-)arms
+    /// the queue for any encoder that is now missing.
+    pub fn enqueue_missing_embeddings(
+        &mut self,
+        account_id: &str,
+        encoder_id: &str,
+    ) -> Result<usize> {
+        if account_id.is_empty() {
+            return Err(StoreError::InvalidInput(
+                "account_id must not be empty.".into(),
+            ));
+        }
+        if encoder_id.is_empty() {
+            return Err(StoreError::InvalidInput(
+                "encoder_id must not be empty.".into(),
+            ));
+        }
+        let tx = self.conn.transaction()?;
+        let ids: Vec<String> = {
+            let mut stmt = tx.prepare(
+                "SELECT o.occurrence_id
+                 FROM occurrences o
+                 JOIN blobs b ON b.blob_hash = o.blob_hash
+                 WHERE o.account_id = ?1 AND o.reviewed = 1 AND o.deleted = 0
+                   AND NOT EXISTS (
+                       SELECT 1 FROM occurrence_embeddings e
+                       WHERE e.occurrence_id = o.occurrence_id
+                         AND e.encoder_id = ?2
+                         AND e.body_sha256 = b.body_sha256)
+                 ORDER BY o.occurrence_id",
+            )?;
+            stmt.query_map(params![account_id, encoder_id], |r| r.get(0))?
+                .collect::<std::result::Result<_, _>>()?
+        };
+        let mut enqueued = 0usize;
+        for occ in &ids {
+            let job_id = format!(
+                "job:{}",
+                sha256_hex(
+                    format!(
+                        "{occ}\u{1f}{encoder_id}\u{1f}{}\u{1f}{}",
+                        now_unix(),
+                        now_nanos()
+                    )
+                    .as_bytes()
+                )
+            );
+            let rows = tx.execute(
+                "INSERT INTO embedding_jobs (job_id, occurrence_id, encoder_id, state, attempts, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, 0, ?5)
+                 ON CONFLICT (occurrence_id, encoder_id) DO UPDATE SET
+                   state = ?4, attempts = 0, updated_at = ?5
+                 WHERE embedding_jobs.state <> ?4",
+                params![&job_id, occ, encoder_id, JOB_PENDING, now_unix()],
+            )?;
+            enqueued += rows;
+        }
+        tx.commit()?;
+        Ok(enqueued)
+    }
+
     /// Exact-cosine vector candidates over eligible persisted embeddings:
     /// strictly scoped to `account_id`, `reviewed = 1`, `deleted = 0`, the
     /// requested encoder, the query vector's dim, and
@@ -738,5 +972,416 @@ impl NativeStore {
         });
         hits.truncate(limit);
         Ok(hits)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Unit tests (all mail synthetic)
+// ---------------------------------------------------------------------------
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::occurrence_id_for;
+    use std::path::PathBuf;
+
+    struct TempStore {
+        dir: PathBuf,
+    }
+
+    impl TempStore {
+        fn new(name: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!(
+                "vestrum-vectors-test-{}-{name}",
+                std::process::id()
+            ));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            TempStore { dir }
+        }
+        fn open(&self) -> NativeStore {
+            NativeStore::open(&self.dir.join("store.db"), "test-passphrase-vectors").unwrap()
+        }
+    }
+
+    impl Drop for TempStore {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    fn mail(mid: &str, subject: &str, body: &str) -> Vec<u8> {
+        format!(
+            "From: Desk <desk@example.test>\nMessage-ID: <{mid}@example.test>\nSubject: {subject}\nDate: Mon, 05 Jan 2026 10:00:00 +0000\nContent-Type: text/plain; charset=\"utf-8\"\n\n{body}"
+        )
+        .into_bytes()
+    }
+
+    /// Deterministic finite non-zero 256-dim vector (the store never computes
+    /// embeddings — tests synthesize them).
+    fn vec256(seed: usize) -> Vec<f32> {
+        (0..256)
+            .map(|i| (((i + seed) % 11) as f32 - 5.0) / 8.0)
+            .collect()
+    }
+
+    fn blob_body(store: &NativeStore, occurrence_id: &str) -> String {
+        store
+            .conn
+            .query_row(
+                "SELECT b.body FROM blobs b JOIN occurrences o ON o.blob_hash = b.blob_hash
+                 WHERE o.occurrence_id = ?1",
+                params![occurrence_id],
+                |r| r.get(0),
+            )
+            .unwrap()
+    }
+
+    fn blob_projection(store: &NativeStore, occurrence_id: &str) -> (String, ProjectionId) {
+        store
+            .conn
+            .query_row(
+                "SELECT b.blob_hash, b.projection_version, b.body_part, b.body_sha256
+                 FROM blobs b JOIN occurrences o ON o.blob_hash = b.blob_hash
+                 WHERE o.occurrence_id = ?1",
+                params![occurrence_id],
+                |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        ProjectionId {
+                            version: r.get::<_, i64>(1)? as u8,
+                            source: r.get::<_, String>(0)?,
+                            part: r.get::<_, String>(2)?,
+                            digest: r.get::<_, String>(3)?,
+                        },
+                    ))
+                },
+            )
+            .unwrap()
+    }
+
+    /// Assert the structural invariants every chunk list must satisfy.
+    fn assert_chunk_invariants(body: &str, chunks: &[OccurrenceChunk]) {
+        let n = body.len();
+        assert!(!chunks.is_empty());
+        for (i, c) in chunks.iter().enumerate() {
+            assert_eq!(c.chunk_index as usize, i);
+            assert!(c.span_start < c.span_end, "chunk {i} must be non-empty");
+            assert!(c.span_end <= n, "chunk {i} past end of body");
+            assert!(
+                c.span_end - c.span_start <= passages::WINDOW_CAP,
+                "chunk {i} exceeds the locator window cap"
+            );
+            assert!(body.is_char_boundary(c.span_start));
+            assert!(body.is_char_boundary(c.span_end));
+            assert_eq!(&body[c.span_start..c.span_end], c.text, "chunk {i} text");
+        }
+        assert_eq!(chunks[0].span_start, 0);
+        // Deterministic overlap: each next start is at or before the previous
+        // end, at most CHUNK_OVERLAP_BYTES (+3 for boundary re-alignment)
+        // behind it, and starts strictly increase.
+        for w in chunks.windows(2) {
+            let (a, b) = (&w[0], &w[1]);
+            assert!(b.span_start > a.span_start, "starts must strictly increase");
+            if a.span_end < n {
+                assert!(
+                    b.span_start <= a.span_end,
+                    "expected overlap or a clean cut"
+                );
+                assert!(
+                    a.span_end - b.span_start <= CHUNK_OVERLAP_BYTES + 3,
+                    "overlap larger than expected"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn chunk_body_utf8_safe_exact_and_deterministic() {
+        // Multibyte Dutch/accented text plus astral emoji: spans must land on
+        // char boundaries and slice back to exactly the chunk text.
+        let mut body = String::new();
+        for i in 0..120 {
+            body.push_str(&format!(
+                "Regel {i} met äccénten, naïve café, — dash, en emoji 🎉🚀 plus frühen über.  "
+            ));
+        }
+        assert!(body.len() > 5000);
+        let chunks = chunk_body(&body);
+        assert!(chunks.len() > 1);
+        assert_chunk_invariants(&body, &chunks);
+        // Full coverage: the last chunk reaches the end of the body.
+        assert_eq!(chunks.last().unwrap().span_end, body.len());
+        // Windows stay at the ~900-byte target (never above it here because
+        // the 64-chunk cap is not hit).
+        for c in &chunks {
+            assert!(c.span_end - c.span_start <= CHUNK_TARGET_BYTES);
+        }
+        // Pure function: identical input, identical output.
+        assert_eq!(chunks, chunk_body(&body));
+    }
+
+    #[test]
+    fn chunk_body_prefers_latest_boundary_and_overlaps() {
+        let para = "alpha beta gamma.\n\n";
+        let body = para.repeat(200); // ~4800 bytes, paragraph breaks every 24
+        let chunks = chunk_body(&body);
+        assert_chunk_invariants(&body, &chunks);
+        assert_eq!(chunks.last().unwrap().span_end, body.len());
+        // With dense whitespace the chosen break is the latest one inside the
+        // window, so windows come out close to the target size.
+        assert!(chunks[0].span_end >= CHUNK_TARGET_BYTES - 32);
+    }
+
+    #[test]
+    fn chunk_body_hard_cuts_one_huge_word() {
+        // No whitespace inside the window: hard cut at the (boundary-aligned)
+        // target instead of degenerate tiny chunks.
+        let body = format!("x {}{}", "y".repeat(5000), " tail");
+        let chunks = chunk_body(&body);
+        assert_chunk_invariants(&body, &chunks);
+        assert!(chunks.len() >= 5);
+        assert_eq!(chunks.last().unwrap().span_end, body.len());
+        assert_eq!(
+            chunks[0].span_end - chunks[0].span_start,
+            CHUNK_TARGET_BYTES
+        );
+        for c in &chunks {
+            assert!(c.span_end - c.span_start <= CHUNK_TARGET_BYTES);
+        }
+    }
+
+    #[test]
+    fn chunk_body_caps_at_max_chunks() {
+        let body = "word ".repeat(60_000); // ~300 KB
+        let chunks = chunk_body(&body);
+        assert_eq!(chunks.len(), MAX_OCCURRENCE_CHUNKS);
+        assert_chunk_invariants(&body, &chunks);
+    }
+
+    #[test]
+    fn chunk_body_short_and_empty_bodies() {
+        assert!(chunk_body("").is_empty());
+        let one = chunk_body("hello world");
+        assert_eq!(one.len(), 1);
+        assert_eq!(one[0].span_start, 0);
+        assert_eq!(one[0].span_end, 11);
+        assert_eq!(one[0].text, "hello world");
+    }
+
+    #[test]
+    fn chunk_occurrence_text_fail_closed_eligibility() {
+        let t = TempStore::new("eligibility");
+        let mut store = t.open();
+        let occ = occurrence_id_for("acct", "m1");
+        store
+            .ingest_eml("acct", "m1", &mail("m1", "Onderwerp", "Body one."), false)
+            .unwrap();
+        // Unreviewed mail is never chunked — fail closed.
+        let err = store.chunk_occurrence_text(&occ).unwrap_err();
+        assert!(matches!(err, StoreError::InvalidInput(_)), "got {err:?}");
+        // Unknown occurrence fails closed too.
+        assert!(matches!(
+            store.chunk_occurrence_text("occ:nope").unwrap_err(),
+            StoreError::InvalidInput(_)
+        ));
+        // After review the chunks match the live blob body verbatim.
+        assert!(store.set_reviewed(&occ, true).unwrap());
+        let got = store.chunk_occurrence_text(&occ).unwrap();
+        assert_eq!(got.occurrence_id, occ);
+        assert_eq!(got.subject, "Onderwerp");
+        let body = blob_body(&store, &occ);
+        assert_eq!(got.chunks.len(), 1);
+        assert_eq!(
+            &body[got.chunks[0].span_start..got.chunks[0].span_end],
+            got.chunks[0].text
+        );
+        // Deleted occurrences fail closed.
+        store.delete_occurrence(&occ).unwrap();
+        assert!(matches!(
+            store.chunk_occurrence_text(&occ).unwrap_err(),
+            StoreError::InvalidInput(_)
+        ));
+    }
+
+    #[test]
+    fn chunk_occurrence_text_spans_resolve_verbatim() {
+        let t = TempStore::new("resolve");
+        let mut store = t.open();
+        let mut body = String::new();
+        for i in 0..400 {
+            body.push_str(&format!("Zin nummer {i} metueller tekst enCIAL 🎉. "));
+        }
+        let occ = occurrence_id_for("acct", "big1");
+        store
+            .ingest_eml("acct", "big1", &mail("big1", "Groot bericht", &body), true)
+            .unwrap();
+        let got = store.chunk_occurrence_text(&occ).unwrap();
+        assert!(got.chunks.len() > 1);
+        let stored = blob_body(&store, &occ);
+        assert_chunk_invariants(&stored, &got.chunks);
+        let (blob_hash, projection) = blob_projection(&store, &occ);
+        for c in &got.chunks {
+            // The exact span is the blob slice...
+            assert_eq!(&stored[c.span_start..c.span_end], c.text);
+            // ...and resolves through the versioned locator verbatim.
+            let loc = Locator {
+                source: blob_hash.clone(),
+                projection: projection.clone(),
+                start: c.span_start,
+                end: c.span_end,
+            };
+            let resolved = store.resolve_locator(&occ, &loc).unwrap();
+            assert_eq!(resolved.span.text, c.text);
+        }
+    }
+
+    #[test]
+    fn enqueue_missing_embeddings_scoping_and_idempotency() {
+        let t = TempStore::new("enqueue");
+        let mut store = t.open();
+        let enc = "embeddinggemma-2-text-270m@256d";
+        for i in 0..3 {
+            store
+                .ingest_eml(
+                    "acct",
+                    &format!("e{i}"),
+                    &mail(&format!("e{i}"), "s", "body"),
+                    true,
+                )
+                .unwrap();
+        }
+        // Unreviewed and other-account occurrences are excluded.
+        store
+            .ingest_eml("acct", "unrev", &mail("unrev", "s", "body"), false)
+            .unwrap();
+        store
+            .ingest_eml("other", "o1", &mail("o1", "s", "body"), true)
+            .unwrap();
+        assert_eq!(store.enqueue_missing_embeddings("acct", enc).unwrap(), 3);
+        // Idempotent: second call enqueues nothing new.
+        assert_eq!(store.enqueue_missing_embeddings("acct", enc).unwrap(), 0);
+        assert_eq!(store.pending_embedding_jobs(enc, 100).unwrap().len(), 3);
+        // Empty identifiers fail closed.
+        assert!(matches!(
+            store.enqueue_missing_embeddings("", enc).unwrap_err(),
+            StoreError::InvalidInput(_)
+        ));
+        assert!(matches!(
+            store.enqueue_missing_embeddings("acct", "").unwrap_err(),
+            StoreError::InvalidInput(_)
+        ));
+        // Once an occurrence has an up-to-date embedding it is no longer
+        // eligible, but the still-pending others are not re-counted.
+        let occ0 = occurrence_id_for("acct", "e0");
+        let body = blob_body(&store, &occ0);
+        store
+            .put_embedding(&occ0, 0, enc, 0, body.len(), &vec256(1))
+            .unwrap();
+        assert_eq!(store.enqueue_missing_embeddings("acct", enc).unwrap(), 0);
+        assert_eq!(store.pending_embedding_jobs(enc, 100).unwrap().len(), 2);
+        // A different encoder is a different model space: every occurrence
+        // lacks up-to-date embeddings for it, so all are (re-)enqueued.
+        let enc2 = "embeddinggemma-2-text-270m@512d";
+        assert_eq!(store.enqueue_missing_embeddings("acct", enc2).unwrap(), 3);
+    }
+
+    #[test]
+    fn enqueue_missing_embeddings_reenqueue_after_body_change() {
+        let t = TempStore::new("reenqueue");
+        let mut store = t.open();
+        let enc = "embeddinggemma-2-text-270m@256d";
+        let occ = occurrence_id_for("acct", "r1");
+        store
+            .ingest_eml(
+                "acct",
+                "r1",
+                &mail("r1", "s", "eerste versie van de body"),
+                true,
+            )
+            .unwrap();
+        assert_eq!(store.enqueue_missing_embeddings("acct", enc).unwrap(), 1);
+        let body = blob_body(&store, &occ);
+        store
+            .put_embedding(&occ, 0, enc, 0, body.len(), &vec256(2))
+            .unwrap();
+        assert_eq!(store.enqueue_missing_embeddings("acct", enc).unwrap(), 0);
+        // Re-ingest changed bytes under the same external id: the ingest path
+        // purges the stale vectors in the same transaction.
+        let out = store
+            .ingest_eml(
+                "acct",
+                "r1",
+                &mail("r1", "s", "tweede versie van de body, anders"),
+                true,
+            )
+            .unwrap();
+        assert_eq!(out.embeddings_purged, 1);
+        assert!(out.embedding_jobs_enqueued >= 1);
+        // The occurrence lacks an up-to-date embedding again and is queued.
+        assert!(
+            store
+                .pending_embedding_jobs(enc, 100)
+                .unwrap()
+                .iter()
+                .any(|j| j.occurrence_id == occ)
+        );
+        // A failed job for a now-missing embedding is re-enqueued by this op.
+        assert!(store.fail_embedding_job(&occ, enc).unwrap());
+        assert_eq!(store.enqueue_missing_embeddings("acct", enc).unwrap(), 1);
+        assert_eq!(store.enqueue_missing_embeddings("acct", enc).unwrap(), 0);
+        // Storing the fresh embedding makes it up-to-date again.
+        let body2 = blob_body(&store, &occ);
+        store
+            .put_embedding(&occ, 0, enc, 0, body2.len(), &vec256(3))
+            .unwrap();
+        assert_eq!(store.enqueue_missing_embeddings("acct", enc).unwrap(), 0);
+        assert!(
+            !store
+                .pending_embedding_jobs(enc, 100)
+                .unwrap()
+                .iter()
+                .any(|j| j.occurrence_id == occ)
+        );
+    }
+
+    #[test]
+    fn chunked_spans_are_put_embedding_compatible() {
+        // Every chunk the chunker emits must be accepted by put_embedding
+        // (span non-empty, in-body, boundary-aligned, within the window cap).
+        let t = TempStore::new("put-compat");
+        let mut store = t.open();
+        let enc = "embeddinggemma-2-text-270m@256d";
+        let mut body = String::new();
+        for i in 0..300 {
+            body.push_str(&format!(
+                "Afdeling {i}: rapport met cijfers 7741 en emoji 🚀. "
+            ));
+        }
+        let occ = occurrence_id_for("acct", "c1");
+        store
+            .ingest_eml("acct", "c1", &mail("c1", "Rapport", &body), true)
+            .unwrap();
+        let got = store.chunk_occurrence_text(&occ).unwrap();
+        assert!(got.chunks.len() > 1);
+        for c in &got.chunks {
+            store
+                .put_embedding(
+                    &occ,
+                    c.chunk_index,
+                    enc,
+                    c.span_start,
+                    c.span_end,
+                    &vec256(9),
+                )
+                .unwrap();
+        }
+        assert_eq!(
+            store.embedding_count_for(&occ).unwrap(),
+            got.chunks.len() as i64
+        );
+        // And the hybrid vector channel sees the chunks.
+        let hits = store.search_vectors("acct", enc, &vec256(9), 8).unwrap();
+        assert!(!hits.is_empty());
     }
 }

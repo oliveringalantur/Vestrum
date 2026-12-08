@@ -303,6 +303,19 @@ struct EnqueueJobParams {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct ChunkOccurrenceParams {
+    occurrence_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EnqueueMissingParams {
+    account_id: String,
+    encoder_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct EmptyParams {}
 
 /// Decode one op document and run it against the store. Returns the `data`
@@ -378,6 +391,15 @@ pub fn dispatch(store: &mut NativeStore, op_json: &str) -> BridgeResult<Value> {
         "pending_embedding_jobs" => {
             let p: PendingJobsParams = params(&op, value)?;
             json!(store.pending_embedding_jobs(&p.encoder_id, p.limit)?)
+        }
+        "chunk_occurrence_text" => {
+            let p: ChunkOccurrenceParams = params(&op, value)?;
+            json!(store.chunk_occurrence_text(&p.occurrence_id)?)
+        }
+        "enqueue_missing_embeddings" => {
+            let p: EnqueueMissingParams = params(&op, value)?;
+            let enqueued = store.enqueue_missing_embeddings(&p.account_id, &p.encoder_id)?;
+            json!({ "enqueued": enqueued })
         }
         "search_hybrid" => {
             let p: SearchHybridParams = params(&op, value)?;
@@ -639,6 +661,7 @@ pub fn schema_version_const() -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::store::occurrence_id_for;
     use std::path::PathBuf;
 
     struct TempStore {
@@ -664,6 +687,31 @@ mod tests {
         }
     }
 
+    struct TempDir {
+        dir: PathBuf,
+    }
+
+    impl TempDir {
+        fn new(name: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!(
+                "vestrum-bridge-vectors-test-{}-{name}",
+                std::process::id()
+            ));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            TempDir { dir }
+        }
+        fn db(&self) -> String {
+            self.dir.join("store.db").to_str().unwrap().to_string()
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
+    }
+
     /// Minimal synthetic RFC 822 message (never the public archive).
     fn eml(mid: &str, subject: &str, body: &str) -> Vec<u8> {
         format!(
@@ -674,6 +722,15 @@ mod tests {
              Content-Type: text/plain; charset=\"utf-8\"\r\n\
              \r\n\
              {body}\r\n"
+        )
+        .into_bytes()
+    }
+
+    const KEY: [u8; 32] = [0x3Cu8; 32];
+
+    fn mail(mid: &str, subject: &str, body: &str) -> Vec<u8> {
+        format!(
+            "From: Desk <desk@example.test>\nMessage-ID: <{mid}@example.test>\nSubject: {subject}\nDate: Mon, 05 Jan 2026 10:00:00 +0000\nContent-Type: text/plain; charset=\"utf-8\"\n\n{body}"
         )
         .into_bytes()
     }
@@ -822,5 +879,216 @@ mod tests {
         // Unknown op still fails closed.
         let err = dispatch(&mut s, &json!({"op": "nope"}).to_string()).unwrap_err();
         assert_eq!(err.kind, BridgeErrorKind::InvalidInput);
+    }
+
+    fn open_store(t: &TempDir) -> NativeStoreHandle {
+        open_raw_key(&t.db(), &KEY).unwrap()
+    }
+
+    fn call(handle: NativeStoreHandle, op_json: &str) -> Value {
+        call_json(handle, op_json).unwrap()
+    }
+
+    fn call_err(handle: NativeStoreHandle, op_json: &str) -> BridgeError {
+        call_json(handle, op_json).unwrap_err()
+    }
+
+    fn ingest(
+        handle: NativeStoreHandle,
+        account: &str,
+        ext: &str,
+        body: &str,
+        reviewed: bool,
+    ) -> String {
+        let raw = STANDARD.encode(mail(ext, "Onderwerp", body));
+        let out = call(
+            handle,
+            &json!({
+                "op": "ingest_eml",
+                "account_id": account,
+                "external_id": ext,
+                "raw_eml_base64": raw,
+                "reviewed": reviewed,
+            })
+            .to_string(),
+        );
+        out["occurrence_id"].as_str().unwrap().to_string()
+    }
+
+    #[test]
+    fn chunk_occurrence_text_op_round_trip() {
+        let t = TempDir::new("chunk");
+        let h = open_store(&t);
+        let occ = ingest(
+            h,
+            "acct",
+            "c1",
+            "Eerste zin. Tweede zin met 🎉 emoji.",
+            true,
+        );
+        assert_eq!(occ, occurrence_id_for("acct", "c1"));
+        let data = call(
+            h,
+            &json!({ "op": "chunk_occurrence_text", "occurrence_id": occ }).to_string(),
+        );
+        assert_eq!(data["occurrence_id"], occ);
+        assert_eq!(data["subject"], "Onderwerp");
+        let chunks = data["chunks"].as_array().unwrap();
+        assert_eq!(chunks.len(), 1);
+        let c = &chunks[0];
+        assert_eq!(c["chunk_index"], 0);
+        assert_eq!(c["span_start"], 0);
+        let end = c["span_end"].as_u64().unwrap() as usize;
+        assert!(end > 0);
+        // The chunk text is exactly the blob body slice.
+        assert_eq!(c["text"].as_str().unwrap().len(), end);
+        close_handle(h).unwrap();
+    }
+
+    #[test]
+    fn chunk_occurrence_text_op_fail_closed_and_strict() {
+        let t = TempDir::new("chunk-strict");
+        let h = open_store(&t);
+        // Unknown occurrence -> invalid_input.
+        let e = call_err(
+            h,
+            r#"{"op":"chunk_occurrence_text","occurrence_id":"occ:nope"}"#,
+        );
+        assert_eq!(e.kind, BridgeErrorKind::InvalidInput);
+        // Unreviewed mail is never chunked -> invalid_input (VADR-018).
+        let occ = ingest(h, "acct", "u1", "unreviewed body", false);
+        let e = call_err(
+            h,
+            &json!({ "op": "chunk_occurrence_text", "occurrence_id": occ }).to_string(),
+        );
+        assert_eq!(e.kind, BridgeErrorKind::InvalidInput);
+        // deny_unknown_fields: extra field fails closed.
+        let e = call_err(
+            h,
+            &json!({ "op": "chunk_occurrence_text", "occurrence_id": occ, "extra": 1 }).to_string(),
+        );
+        assert_eq!(e.kind, BridgeErrorKind::InvalidInput);
+        // Missing field fails closed.
+        let e = call_err(h, r#"{"op":"chunk_occurrence_text"}"#);
+        assert_eq!(e.kind, BridgeErrorKind::InvalidInput);
+        // Unknown op fails closed.
+        let e = call_err(h, r#"{"op":"chunk_occurrence_texts"}"#);
+        assert_eq!(e.kind, BridgeErrorKind::InvalidInput);
+        close_handle(h).unwrap();
+    }
+
+    #[test]
+    fn enqueue_missing_embeddings_op_round_trip() {
+        let t = TempDir::new("enqueue");
+        let h = open_store(&t);
+        let enc = "embeddinggemma-2-text-270m@256d";
+        ingest(h, "acct", "a1", "body one", true);
+        ingest(h, "acct", "a2", "body two", true);
+        ingest(h, "acct", "a3", "body three", false); // unreviewed: excluded
+        ingest(h, "other", "b1", "body four", true); // other account: excluded
+        let data = call(
+            h,
+            &json!({ "op": "enqueue_missing_embeddings", "account_id": "acct", "encoder_id": enc })
+                .to_string(),
+        );
+        assert_eq!(data["enqueued"], 2);
+        // Idempotent.
+        let data = call(
+            h,
+            &json!({ "op": "enqueue_missing_embeddings", "account_id": "acct", "encoder_id": enc })
+                .to_string(),
+        );
+        assert_eq!(data["enqueued"], 0);
+        // The pending queue agrees.
+        let jobs = call(
+            h,
+            &json!({ "op": "pending_embedding_jobs", "encoder_id": enc, "limit": 100 }).to_string(),
+        );
+        assert_eq!(jobs.as_array().unwrap().len(), 2);
+        // Strict params.
+        let e = call_err(
+            h,
+            &json!({ "op": "enqueue_missing_embeddings", "account_id": "acct", "encoder_id": enc, "x": 0 })
+                .to_string(),
+        );
+        assert_eq!(e.kind, BridgeErrorKind::InvalidInput);
+        let e = call_err(
+            h,
+            r#"{"op":"enqueue_missing_embeddings","account_id":"acct"}"#,
+        );
+        assert_eq!(e.kind, BridgeErrorKind::InvalidInput);
+        close_handle(h).unwrap();
+    }
+
+    #[test]
+    fn full_indexing_flow_over_the_bridge() {
+        // enqueue -> pending -> chunk -> put_embedding -> queue drains.
+        let t = TempDir::new("flow");
+        let h = open_store(&t);
+        let enc = "embeddinggemma-2-text-270m@256d";
+        let mut body = String::new();
+        for i in 0..200 {
+            body.push_str(&format!("Paragraaf {i} met nexus-99{i} en café 🎉. "));
+        }
+        let occ = ingest(h, "acct", "f1", &body, true);
+        assert_eq!(
+            call(
+                h,
+                &json!({ "op": "enqueue_missing_embeddings", "account_id": "acct", "encoder_id": enc })
+                    .to_string()
+            )["enqueued"],
+            1
+        );
+        let jobs = call(
+            h,
+            &json!({ "op": "pending_embedding_jobs", "encoder_id": enc, "limit": 8 }).to_string(),
+        );
+        assert_eq!(jobs.as_array().unwrap().len(), 1);
+        let chunks = call(
+            h,
+            &json!({ "op": "chunk_occurrence_text", "occurrence_id": occ }).to_string(),
+        )["chunks"]
+            .as_array()
+            .unwrap()
+            .clone();
+        assert!(chunks.len() > 1);
+        let vec: Vec<f32> = (0..256).map(|i| ((i % 5) as f32 - 2.0) / 4.0).collect();
+        for c in &chunks {
+            let out = call(
+                h,
+                &json!({
+                    "op": "put_embedding",
+                    "occurrence_id": occ,
+                    "chunk_index": c["chunk_index"],
+                    "encoder_id": enc,
+                    "span_start": c["span_start"],
+                    "span_end": c["span_end"],
+                    "vector": vec,
+                })
+                .to_string(),
+            );
+            assert_eq!(out["stored"], true);
+        }
+        // Up-to-date now: nothing pending, nothing to re-enqueue.
+        assert_eq!(
+            call(
+                h,
+                &json!({ "op": "pending_embedding_jobs", "encoder_id": enc, "limit": 100 })
+                    .to_string()
+            )
+            .as_array()
+            .unwrap()
+            .len(),
+            0
+        );
+        assert_eq!(
+            call(
+                h,
+                &json!({ "op": "enqueue_missing_embeddings", "account_id": "acct", "encoder_id": enc })
+                    .to_string()
+            )["enqueued"],
+            0
+        );
+        close_handle(h).unwrap();
     }
 }
