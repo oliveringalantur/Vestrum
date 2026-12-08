@@ -51,6 +51,7 @@ import {
   markPersistedActive,
   savePersistedEml,
   setPersistedReviewed,
+  vaultPersistenceActive,
 } from "./vaultPersistence";
 import type {
   Answer,
@@ -234,11 +235,13 @@ function App() {
     // raw bytes come from the desk's own read() (base64 of the raw .eml),
     // so mbox splits are persisted message-by-message. Bundled demo/sample
     // sources never pass through here and are NOT persisted.
-    for (const id of pending) {
-      try {
-        savePersistedEml(id, (await call("read", id)).eml, false);
-      } catch {
-        // Persistence is best-effort; the in-RAM import already succeeded.
+    if (vaultPersistenceActive()) {
+      for (const id of pending) {
+        try {
+          savePersistedEml(id, (await call("read", id)).eml, false);
+        } catch {
+          // Persistence is best-effort; the in-RAM import already succeeded.
+        }
       }
     }
     return { imported, unsupported, pending };

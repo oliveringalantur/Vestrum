@@ -7,6 +7,7 @@ import {
   clearPersistedVault,
   isPersistedActive,
   savePersistedEml,
+  vaultPersistenceActive,
   vaultStatus,
 } from "./vaultPersistence";
 export function Vault({
@@ -132,15 +133,17 @@ export function Vault({
                   );
                   await refresh();
                   // Mirror each newly imported user message into the
-                  // encrypted on-device vault (Android only; no-op on the
-                  // web) under its exact Rust-assigned source id.
-                  const after = await call("overview");
-                  for (const s of after.sources) {
-                    if (!before.has(s.id)) {
-                      try {
-                        savePersistedEml(s.id, (await call("read", s.id)).eml, false);
-                      } catch {
-                        // Best-effort persistence mirror.
+                  // encrypted on-device vault (Android only; skip extra
+                  // worker round-trips completely in a plain browser).
+                  if (vaultPersistenceActive()) {
+                    const after = await call("overview");
+                    for (const s of after.sources) {
+                      if (!before.has(s.id)) {
+                        try {
+                          savePersistedEml(s.id, (await call("read", s.id)).eml, false);
+                        } catch {
+                          // Best-effort persistence mirror.
+                        }
                       }
                     }
                   }
