@@ -12,7 +12,6 @@ import {
   Feather,
   FileStack,
   FolderOpen,
-  Menu,
   Search,
   ShieldCheck,
   TrainFront,
@@ -374,7 +373,20 @@ function App() {
           aria-expanded={drawer}
           onClick={openDrawer}
         >
-          <Menu size={22} />
+          <svg
+            width={22}
+            height={22}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+            aria-hidden="true"
+          >
+            <line x1="6" y1="5" x2="6" y2="19" />
+            <line x1="12" y1="5" x2="12" y2="19" />
+            <line x1="18" y1="5" x2="18" y2="19" />
+          </svg>
         </button>
         <button
           className="tier"

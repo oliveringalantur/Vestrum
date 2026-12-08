@@ -295,16 +295,24 @@ test("unreviewed mail is never sent to the engine", async ({ page }) => {
     .getByRole("textbox", { name: "Ask the on-device engine" })
     .fill("Facture décembre amount EUR 37,50");
   await page.getByRole("button", { name: "Ask engine", exact: true }).click();
-  // Either Rust refused to prepare (no eligible reviewed excerpts) or the
-  // engine saw a prompt that never contained the unreviewed invoice.
+  // Retrieval over reviewed sources is empty, so the only engine request
+  // allowed is the single bounded query-only expansion: it may carry the
+  // validated original question itself (user input — the mock's
+  // answer-shaped "leak" reply to it is rejected by Rust and fails closed)
+  // but never excerpts, and the unreviewed invoice's own text must never
+  // reach the engine.
   const panel = page.locator(".splashResult");
   await expect(panel).toBeVisible({ timeout: 15000 });
   const txt = await panel.textContent();
   expect(txt).toMatch(/abstain|no result/);
+  expect(posts.length).toBe(1);
+  expect(posts[0]).toContain("keyword expander"); // the query-only plan
   for (const p of posts) {
-    expect(p).not.toContain("Facture");
-    expect(p).not.toContain("37,50");
+    expect(p).not.toContain("EXCERPTS");
     expect(p).not.toContain("Zoë");
+    expect(p).not.toContain("Z-9");
+    expect(p).not.toContain("Réservation");
+    expect(p).not.toContain("atelier@example.test");
   }
 });
 

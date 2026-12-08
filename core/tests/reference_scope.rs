@@ -138,8 +138,11 @@ fn numeric_anchors_other_than_the_reference_are_never_relaxed() {
     // "39.00" is a hard token that is not the parsed reference: no scoped
     // window contains it, so the query fails closed instead of relaxing it.
     assert!(
-        d.splash_prepare("What amount is on record for BH-4242 in EUR 39.00?", "default")
-            .is_err()
+        d.splash_prepare(
+            "What amount is on record for BH-4242 in EUR 39.00?",
+            "default"
+        )
+        .is_err()
     );
     // Unknown hard token: fail closed as well.
     assert!(

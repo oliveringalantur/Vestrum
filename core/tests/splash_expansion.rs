@@ -94,7 +94,10 @@ fn source_with(d: &Desk, needle: &str) -> String {
 fn expand_prepare_is_only_allowed_when_original_retrieval_is_empty() {
     let d = seeded();
     // Lexical questions keep the existing path: prepare succeeds, no expansion.
-    assert!(d.splash_prepare("Which pickup counter for PX-314?", "default").is_ok());
+    assert!(
+        d.splash_prepare("Which pickup counter for PX-314?", "default")
+            .is_ok()
+    );
     let err = d
         .splash_expand_prepare("Which pickup counter for PX-314?")
         .unwrap_err();
