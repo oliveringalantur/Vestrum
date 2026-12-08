@@ -1161,7 +1161,16 @@ fn anaphoric_followup_routes_through_coreference_expansion_even_when_filler_word
         ),
     ]);
     let q = "Tell me more about the first one you mentioned";
-    // Direct prepare declines so the host routes through coreference expansion.
+    // Concrete follow-ups that already name domain nouns stay on direct prepare.
+    assert!(
+        d.splash_prepare_history(
+            "Which platform do I need for that departure?",
+            "default",
+            &h
+        )
+        .is_ok()
+    );
+    // Pure anaphoric follow-ups decline direct prepare so the host routes through coreference expansion.
     assert!(d.splash_prepare_history(q, "default", &h).is_err());
     // Expand prepare succeeds EVEN THOUGH "first" and "mentioned" exist in filler mail.
     let plan: Value =

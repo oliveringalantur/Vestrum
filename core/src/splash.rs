@@ -544,17 +544,19 @@ fn has_hard_token(q: &str) -> bool {
 }
 
 /// True when a follow-up question in a multi-turn thread refers back to prior
-/// conversation via anaphora or ordinals ("that", "the first one", "tell me
-/// more", "who sent it", "the Middle East one") without naming a hard
-/// identifier. Such follow-ups often share incidental filler words ("first",
-/// "mentioned", "more") with unrelated mail, so lexical retrieval on `q` alone
-/// would fetch irrelevant excerpts instead of resolving the reference through
-/// the query-only expander.
+/// conversation via pure anaphora/ordinals ("Tell me more about the first one
+/// you mentioned", "Who sent that?", "Give me more details on it") without
+/// naming any concrete domain topic words or hard identifiers. Such follow-ups
+/// often share incidental filler words ("first", "mentioned", "more") with
+/// unrelated mail, so lexical retrieval on `q` alone would fetch irrelevant
+/// excerpts instead of resolving the reference through the query-only expander.
+/// Concrete follow-ups that already name domain nouns ("Which platform do I
+/// need for that departure?") stay on the fast direct-retrieval path.
 fn is_followup_reference(q: &str, history: &[HistoryTurn]) -> bool {
     if history.is_empty() || has_hard_token(q) {
         return false;
     }
-    const MARKERS: &[&str] = &[
+    const ANAPHORA: &[&str] = &[
         "that",
         "this",
         "it",
@@ -562,6 +564,7 @@ fn is_followup_reference(q: &str, history: &[HistoryTurn]) -> bool {
         "those",
         "these",
         "one",
+        "ones",
         "first",
         "second",
         "third",
@@ -584,8 +587,105 @@ fn is_followup_reference(q: &str, history: &[HistoryTurn]) -> bool {
         "further",
         "details",
     ];
-    q.split(|c: char| !c.is_alphanumeric())
-        .any(|w| !w.is_empty() && MARKERS.contains(&w.to_ascii_lowercase().as_str()))
+    const GENERIC: &[&str] = &[
+        "a",
+        "an",
+        "the",
+        "of",
+        "to",
+        "in",
+        "on",
+        "for",
+        "with",
+        "at",
+        "by",
+        "from",
+        "as",
+        "is",
+        "are",
+        "was",
+        "were",
+        "be",
+        "been",
+        "being",
+        "do",
+        "does",
+        "did",
+        "can",
+        "could",
+        "would",
+        "should",
+        "will",
+        "about",
+        "into",
+        "over",
+        "tell",
+        "me",
+        "us",
+        "you",
+        "your",
+        "i",
+        "my",
+        "we",
+        "our",
+        "who",
+        "what",
+        "when",
+        "where",
+        "why",
+        "how",
+        "which",
+        "give",
+        "show",
+        "explain",
+        "summarize",
+        "say",
+        "said",
+        "mean",
+        "means",
+        "sent",
+        "write",
+        "wrote",
+        "point",
+        "item",
+        "topic",
+        "part",
+        "thing",
+        "message",
+        "email",
+        "mail",
+        "source",
+        "excerpt",
+        "else",
+        "please",
+        "and",
+        "or",
+        "but",
+        "not",
+        "no",
+        "yes",
+        "so",
+        "just",
+        "only",
+        "also",
+        "too",
+    ];
+    let mut has_anaphora = false;
+    for raw in q.split(|c: char| !c.is_alphanumeric()) {
+        if raw.is_empty() {
+            continue;
+        }
+        let w = raw.to_ascii_lowercase();
+        if ANAPHORA.contains(&w.as_str()) {
+            has_anaphora = true;
+        } else if !GENERIC.contains(&w.as_str()) {
+            // Concrete domain word present (e.g. "platform", "departure",
+            // "diplomacy"): direct retrieval can resolve it without an extra
+            // expansion hop.
+            return false;
+        }
+    }
+    has_anaphora
 }
 
 /// Search query used after query expansion: for an anaphoric follow-up in a
