@@ -1,6 +1,7 @@
 package org.vestrum.desk.engine
 
 import android.util.Log
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
@@ -11,18 +12,65 @@ import java.net.Socket
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.locks.ReentrantLock
 
+/** One parsed chat-completions request. */
+data class ChatRequest(
+    val model: String,
+    val system: String,
+    val user: String,
+    val maxTokens: Int,
+    val seed: Int,
+    val jsonObject: Boolean,
+    val stream: Boolean,
+)
+
+/** One engine reply with a truthful finish reason and usage counts. */
+data class ChatReply(
+    val content: String,
+    val finishReason: String,
+    val promptTokens: Int,
+    val completionTokens: Int,
+)
+
+/**
+ * The engine surface the HTTP endpoint drives. [EngineHost] backs it with the
+ * currently loaded manifest-verified [OnDeviceEngine] (LiteRT-LM `.litertlm`
+ * or llama.cpp `.gguf`).
+ */
+interface EngineApi {
+    /** The /v1/models listing while a verified model is loaded, else null. */
+    fun modelsJson(): String?
+
+    /** Whether the active engine can stream tokens (SSE) at all. */
+    fun streamingSupported(): Boolean
+
+    /** One buffered completion (single-flight). */
+    fun chat(req: ChatRequest): ChatReply
+
+    /**
+     * One completion with true token streaming: [emit] receives each
+     * generated piece as soon as the engine produces it. Implementations must
+     * refuse (throw) when the active engine cannot stream.
+     */
+    fun chatStream(req: ChatRequest, emit: (String) -> Unit): ChatReply
+}
+
 /**
  * The on-device engine endpoint, bound to 127.0.0.1:8000 only — the fixed
  * address the product transport policy already allows (src/splashPolicy.ts
  * SPLASH_BASE) and the app CSP already permits. It serves exactly
  * `GET /v1/models` and `POST /v1/chat/completions`, CORS-limited to the app
- * origin http://127.0.0.1:5173, refuses foreign Host/Origin headers, caps
+ * origins in APP_ORIGINS (the Android shell serves the app on
+ * http://127.0.0.1:5173), refuses foreign Host/Origin headers, caps
  * request bodies, and runs one completion at a time. Backed solely by the
- * LiteRT-LM engine loaded from a manifest-verified .litertlm file.
+ * manifest-verified on-device engine (LiteRT-LM or llama.cpp) that
+ * [EngineApi] exposes.
+ *
+ * Request bodies are read as exactly the declared Content-Length bytes — never
+ * until EOF, which would hang keep-alive clients such as WebView `fetch()`
+ * that hold their side open while waiting for our response.
  */
 class EngineServer(
-    private val modelsJson: () -> String?,
-    private val chat: (system: String, user: String, maxTokens: Int, seed: Int, jsonObject: Boolean) -> String,
+    private val api: EngineApi,
 ) : Runnable {
     private val lock = ReentrantLock()
     @Volatile private var running = false
@@ -85,69 +133,92 @@ class EngineServer(
             return respond(out, null, 403, "text/plain; charset=utf-8", "foreign host refused".toByteArray())
         }
         val origin = headers["origin"]
-        val cors = origin != null && origin == APP_ORIGIN
+        // The same app origins the product policy allows (src/splashPolicy.ts
+        // APP_ORIGINS): the Android shell serves the app on 127.0.0.1:5173 and
+        // the web preview/dev on 127.0.0.1:4173/5173.
+        val cors = origin != null && APP_ORIGINS.contains(origin)
         if (origin != null && !cors) {
             return respond(out, null, 403, "text/plain; charset=utf-8", "foreign origin refused".toByteArray())
         }
         val path = target.substringBefore('?')
         if (method == "OPTIONS") {
-            return respond(out, if (cors) corsHeaders() else null, 204, "text/plain; charset=utf-8", ByteArray(0))
+            return respond(out, if (cors) corsHeaders(origin) else null, 204, "text/plain; charset=utf-8", ByteArray(0))
         }
         if (method == "GET" || method == "HEAD") {
             if (path == "/v1/models") {
-                val listing = modelsJson()
+                val listing = api.modelsJson()
                 if (listing == null) {
-                    return respond(out, if (cors) corsHeaders() else null, 503, "application/json", errorJson("no verified on-device model loaded").toByteArray())
+                    return respond(out, if (cors) corsHeaders(origin) else null, 503, "application/json", errorJson("no verified on-device model loaded").toByteArray())
                 }
-                return respond(out, if (cors) corsHeaders() else null, 200, "application/json", listing.toByteArray(StandardCharsets.UTF_8), head = method == "HEAD")
+                return respond(out, if (cors) corsHeaders(origin) else null, 200, "application/json", listing.toByteArray(StandardCharsets.UTF_8), head = method == "HEAD")
             }
-            return respond(out, if (cors) corsHeaders() else null, 404, "application/json", errorJson("not found").toByteArray())
+            return respond(out, if (cors) corsHeaders(origin) else null, 404, "application/json", errorJson("not found").toByteArray())
         }
         if (method == "POST" && path == "/v1/chat/completions") {
-            // HTTP/1.1 clients (the Android WebView's fetch) keep the socket
-            // open while waiting for the response, so a body read to EOF
-            // would hang the POST until the socket timeout. The body MUST be
-            // framed by Content-Length: require a valid non-negative length,
-            // then read exactly that many bytes.
+            if (headers["transfer-encoding"] != null) {
+                return respond(out, if (cors) corsHeaders(origin) else null, 400, "application/json", errorJson("chunked transfer-encoding is not supported; send content-length").toByteArray())
+            }
             val declared = headers["content-length"]?.toLongOrNull()
             if (declared == null || declared < 0) {
-                return respond(out, if (cors) corsHeaders() else null, 411, "application/json", errorJson("content-length required").toByteArray())
+                return respond(out, if (cors) corsHeaders(origin) else null, 411, "application/json", errorJson("content-length required").toByteArray())
             }
             if (declared > MAX_REQUEST_BYTES) {
-                return respond(out, if (cors) corsHeaders() else null, 413, "application/json", errorJson("request too large").toByteArray())
+                return respond(out, if (cors) corsHeaders(origin) else null, 413, "application/json", errorJson("request too large").toByteArray())
             }
+            // Exactly Content-Length bytes — never until EOF (that hangs
+            // keep-alive POSTs such as WebView fetch()) and never more (a
+            // pipelined request would be consumed). Null means the peer
+            // closed before sending the declared body.
             val body = readBody(input, declared)
             if (body == null) {
-                return respond(out, if (cors) corsHeaders() else null, 400, "application/json", errorJson("truncated request body").toByteArray())
+                return respond(out, if (cors) corsHeaders(origin) else null, 400, "application/json", errorJson("request body ended before content-length").toByteArray())
             }
-            val reply = try {
-                handleChat(body)
+            val req = try {
+                parseRequest(body)
             } catch (t: ModelNotFound) {
                 // Mirror the Splash runtime: a wrong model id is a 404.
-                return respond(out, if (cors) corsHeaders() else null, 404, "application/json", errorJson(t.message ?: "model_not_found").toByteArray())
+                return respond(out, if (cors) corsHeaders(origin) else null, 404, "application/json", errorJson(t.message ?: "model_not_found").toByteArray())
+            } catch (t: Throwable) {
+                return respond(out, if (cors) corsHeaders(origin) else null, 400, "application/json", errorJson(t.message ?: "bad request").toByteArray())
+            }
+            if (req.stream) {
+                // Refuse cleanly (before any SSE bytes) when the active engine
+                // cannot stream; the reply must stay truthful about that.
+                if (!api.streamingSupported()) {
+                    return respond(out, if (cors) corsHeaders(origin) else null, 400, "application/json", errorJson("streaming is not supported by the active engine").toByteArray())
+                }
+                return handleStream(out, cors, origin, req)
+            }
+            val reply = try {
+                // One completion at a time; the transport is single-flight by design.
+                lock.lock()
+                try {
+                    api.chat(req)
+                } finally {
+                    lock.unlock()
+                }
             } catch (t: Throwable) {
                 Log.w(TAG, "chat failed: ${t.message}")
-                return respond(out, if (cors) corsHeaders() else null, 500, "application/json", errorJson("engine error: ${t.message}").toByteArray())
+                return respond(out, if (cors) corsHeaders(origin) else null, 500, "application/json", errorJson("engine error: ${t.message}").toByteArray())
             }
-            return respond(out, if (cors) corsHeaders() else null, 200, "application/json", reply.toByteArray(StandardCharsets.UTF_8))
+            return respond(out, if (cors) corsHeaders(origin) else null, 200, "application/json", completionJson(req.model, reply).toByteArray(StandardCharsets.UTF_8))
         }
-        respond(out, if (cors) corsHeaders() else null, 404, "application/json", errorJson("not found").toByteArray())
+        respond(out, if (cors) corsHeaders(origin) else null, 404, "application/json", errorJson("not found").toByteArray())
     }
 
-    private fun handleChat(body: ByteArray): String {
+    private fun parseRequest(body: ByteArray): ChatRequest {
         val req = try {
             JSONObject(String(body, StandardCharsets.UTF_8))
         } catch (t: Throwable) {
             throw IllegalArgumentException("request is not JSON")
         }
         val model = req.optString("model")
-        val activeModel = modelsJson()?.let {
+        val activeModel = api.modelsJson()?.let {
             JSONObject(it).getJSONArray("data").getJSONObject(0).getString("id")
         } ?: throw IllegalStateException("no model loaded")
         if (model != activeModel) {
             throw ModelNotFound(model)
         }
-        if (req.optBoolean("stream", false)) throw IllegalArgumentException("streaming is not supported")
         val messages = req.getJSONArray("messages")
         var system = ""
         var user = ""
@@ -159,39 +230,99 @@ class EngineServer(
             }
         }
         if (user.isEmpty()) throw IllegalArgumentException("no user message")
-        val maxTokens = req.optInt("max_tokens", LiteRtEngine.MAX_OUTPUT_CAP)
+        val maxTokens = req.optInt("max_tokens", LlamaCppEngine.MAX_OUTPUT_CAP)
         val seed = req.optInt("seed", 42)
         val jsonObject = req.optJSONObject("response_format")?.optString("type") == "json_object"
-        // One completion at a time; the transport is single-flight by design.
-        lock.lock()
-        val content = try {
-            chat(system, user, maxTokens, seed, jsonObject)
-        } finally {
-            lock.unlock()
-        }
-        val completion = JSONObject()
+        val stream = req.optBoolean("stream", false)
+        return ChatRequest(model, system, user, maxTokens, seed, jsonObject, stream)
+    }
+
+    private fun completionJson(model: String, reply: ChatReply): String {
+        // finish_reason is the engine's own report, never fabricated: "stop" on
+        // EOS/EOT and "length" on the output cap from LlamaCppEngine; LiteRT-LM
+        // (litertlm-android 0.20.1) exposes no finish-reason metadata, so its
+        // "stop" records "the SDK returned a complete response object" —
+        // completeness is still enforced downstream, where Rust splashCommit
+        // requires the content to parse as the strict JSON reply object and a
+        // "length"/missing stop is rejected there.
+        return JSONObject()
             .put("id", "chatcmpl-vestrum-${System.currentTimeMillis()}")
             .put("object", "chat.completion")
             .put("created", System.currentTimeMillis() / 1000)
-            .put("model", activeModel)
-            .put("choices", org.json.JSONArray().put(JSONObject()
+            .put("model", model)
+            .put("choices", JSONArray().put(JSONObject()
                 .put("index", 0)
-                .put("message", JSONObject().put("role", "assistant").put("content", content))
-                // SDK limitation: LiteRT-LM (litertlm-android 0.20.1)
-                // Conversation.sendMessage returns only the reply text — it
-                // exposes no finish-reason or truncation metadata — so "stop"
-                // here records "the SDK returned a complete response object",
-                // not a server-observed stop. Completeness is still enforced
-                // downstream: Rust splashCommit requires the content to parse
-                // as the strict JSON reply object, so a reply truncated by
-                // maxOutputToken fails that parse and is rejected there.
-                .put("finish_reason", "stop")))
-            .put("usage", JSONObject().put("prompt_tokens", 0).put("completion_tokens", 0).put("total_tokens", 0))
-        return completion.toString()
+                .put("message", JSONObject().put("role", "assistant").put("content", reply.content))
+                .put("finish_reason", reply.finishReason)))
+            .put("usage", JSONObject()
+                .put("prompt_tokens", reply.promptTokens)
+                .put("completion_tokens", reply.completionTokens)
+                .put("total_tokens", reply.promptTokens + reply.completionTokens))
+            .toString()
     }
 
-    private fun corsHeaders(): Map<String, String> = mapOf(
-        "Access-Control-Allow-Origin" to APP_ORIGIN,
+    /**
+     * SSE (`stream: true`) reply: one `data:` chunk per generated token while
+     * the engine streams, then a final chunk with the truthful finish_reason
+     * ("stop"/"length") and usage, then `data: [DONE]`. Every chunk carries
+     * `"model"` = the active pinned model id (validated against /v1/models in
+     * parseRequest), so src/splashStream.ts records only the server-reported
+     * model and Rust `splashCommit` fails closed on a mismatch. Only engines
+     * that actually stream ([OnDeviceEngine.supportsStreaming]) get here;
+     * otherwise a clear 400 before any SSE bytes.
+     */
+    private fun handleStream(out: OutputStream, cors: Boolean, origin: String?, req: ChatRequest) {
+        lock.lock()
+        val sseHead = StringBuilder("HTTP/1.1 200 OK\r\n")
+            .append("Content-Type: text/event-stream; charset=utf-8\r\n")
+            .append("Cache-Control: no-store\r\n")
+            .append("Connection: close\r\n")
+        if (cors) corsHeaders(origin).forEach { (k, v) -> sseHead.append("$k: $v\r\n") }
+        sseHead.append("\r\n")
+        out.write(sseHead.toString().toByteArray(StandardCharsets.US_ASCII))
+        try {
+            val id = "chatcmpl-vestrum-${System.currentTimeMillis()}"
+            val created = System.currentTimeMillis() / 1000
+            fun chunk(obj: JSONObject) {
+                out.write("data: ${obj.toString()}\n\n".toByteArray(StandardCharsets.UTF_8))
+                out.flush()
+            }
+            fun deltaChunk(content: String?, finish: String?): JSONObject = JSONObject()
+                .put("id", id)
+                .put("object", "chat.completion.chunk")
+                .put("created", created)
+                .put("model", req.model)
+                .put("choices", JSONArray().put(JSONObject()
+                    .put("index", 0)
+                    .put("delta", JSONObject().apply {
+                        if (content != null) put("content", content)
+                        if (finish == null && content == null) put("role", "assistant")
+                    })
+                    .put("finish_reason", finish ?: JSONObject.NULL)))
+            chunk(deltaChunk(null, null))
+            val reply = api.chatStream(req) { piece -> chunk(deltaChunk(piece, null)) }
+            val finalChunk = deltaChunk(null, reply.finishReason)
+            finalChunk.put("usage", JSONObject()
+                .put("prompt_tokens", reply.promptTokens)
+                .put("completion_tokens", reply.completionTokens)
+                .put("total_tokens", reply.promptTokens + reply.completionTokens))
+            chunk(finalChunk)
+            out.write("data: [DONE]\n\n".toByteArray(StandardCharsets.UTF_8))
+            out.flush()
+        } catch (t: Throwable) {
+            Log.w(TAG, "stream failed: ${t.message}")
+            try {
+                out.write("data: ${errorJson("engine error: ${t.message}").replace("\n", "")}\n\n".toByteArray(StandardCharsets.UTF_8))
+                out.flush()
+            } catch (_: Throwable) {
+            }
+        } finally {
+            lock.unlock()
+        }
+    }
+
+    private fun corsHeaders(origin: String? = null): Map<String, String> = mapOf(
+        "Access-Control-Allow-Origin" to (origin ?: APP_ORIGIN),
         "Access-Control-Allow-Headers" to "content-type",
         "Access-Control-Allow-Methods" to "GET, HEAD, POST, OPTIONS",
         "Vary" to "Origin",
@@ -200,8 +331,7 @@ class EngineServer(
     private fun respond(out: OutputStream, extra: Map<String, String>?, code: Int, mime: String, body: ByteArray, head: Boolean = false) {
         val reason = when (code) {
             200 -> "OK"; 204 -> "No Content"; 400 -> "Bad Request"; 403 -> "Forbidden"
-            404 -> "Not Found"; 411 -> "Length Required"; 413 -> "Payload Too Large"
-            500 -> "Internal Server Error"; else -> "Error"
+            404 -> "Not Found"; 411 -> "Length Required"; 413 -> "Payload Too Large"; 500 -> "Internal Server Error"; else -> "Error"
         }
         val sb = StringBuilder("HTTP/1.1 $code $reason\r\n")
             .append("Content-Type: $mime\r\n")
@@ -221,8 +351,10 @@ class EngineServer(
     /** Read EXACTLY [declared] bytes (pre-validated: 0 <= declared <=
      * MAX_REQUEST_BYTES). Partial reads are looped; premature EOF (fewer
      * bytes than declared) returns null. Never reads past the declared
-     * length and never reads to EOF, so a keep-alive HTTP/1.1 client is not
-     * left hanging on an open socket. */
+     * length and never reads to EOF — a keep-alive HTTP/1.1 client (the
+     * Android WebView's fetch) waits for our response while holding its
+     * write side open, so reading to EOF would hang the POST until the
+     * socket timeout — and a pipelined next request is not consumed. */
     private fun readBody(input: InputStream, declared: Long): ByteArray? {
         val buf = ByteArrayOutputStream(declared.toInt())
         val chunk = ByteArray(65536)
@@ -257,8 +389,9 @@ class EngineServer(
     companion object {
         private const val TAG = "vestrum-engine-http"
         const val PORT = 8000
-        /** The only app origin allowed to call the engine (WebView origin). */
+        /** The only app origins allowed to call the engine (WebView origins). */
         const val APP_ORIGIN = "http://127.0.0.1:5173"
+        val APP_ORIGINS: List<String> = listOf("http://127.0.0.1:4173", "http://127.0.0.1:5173")
         const val MAX_REQUEST_BYTES = 64 * 1024
         const val SOCKET_TIMEOUT_MS = 180_000
     }

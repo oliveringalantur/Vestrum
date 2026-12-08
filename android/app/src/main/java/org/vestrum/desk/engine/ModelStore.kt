@@ -18,7 +18,8 @@ data class StagedModel(val name: String, val size: Long, val pinned: Boolean, va
  * builds still allow it); scoped storage normally refuses it and SAF is used.
  *
  * Every import copies into app-private storage and hashes while copying; the
- * digest is checked against [PinnedManifest] before anything loads.
+ * digest is checked against [PinnedManifest] before anything loads. Both
+ * `.litertlm` (LiteRT-LM) and `.gguf` (llama.cpp) staged files are listed.
  */
 class ModelStore(private val context: Context) {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -74,7 +75,7 @@ class ModelStore(private val context: Context) {
                 )?.use { c ->
                     while (c.moveToNext()) {
                         val name = c.getString(1) ?: continue
-                        if (!name.endsWith(".litertlm")) continue
+                        if (!isModelFile(name)) continue
                         val size = c.getLong(2)
                         val pinned = PinnedManifest.find(name)?.let { it.bytes == size } == true
                         out[name] = StagedModel(name, size, pinned, name == activeName())
@@ -86,7 +87,7 @@ class ModelStore(private val context: Context) {
         }
         try {
             File(STAGING_DIR).listFiles()
-                ?.filter { it.isFile && it.name.endsWith(".litertlm") }
+                ?.filter { it.isFile && isModelFile(it.name) }
                 ?.forEach { f ->
                     if (!out.containsKey(f.name)) {
                         val pinned = PinnedManifest.find(f.name)?.let { it.bytes == f.length() } == true
@@ -159,5 +160,9 @@ class ModelStore(private val context: Context) {
         private const val PREFS = "vestrum_engine"
         /** Principal staging location on the phone. */
         const val STAGING_DIR = "/storage/emulated/0/Download/Vestrum"
+
+        /** Staged model files: LiteRT-LM packages and official GGUF checkpoints. */
+        fun isModelFile(name: String): Boolean =
+            name.endsWith(".litertlm") || name.endsWith(".gguf")
     }
 }

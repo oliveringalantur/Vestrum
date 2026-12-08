@@ -17,22 +17,30 @@ import java.io.File
  * Thin wrapper over the pinned official LiteRT-LM Android Kotlin API
  * (com.google.ai.edge.litertlm:litertlm-android:0.20.1). One Engine per loaded
  * .litertlm file; one fresh Conversation per request, so requests stay
- * independent and no recurrent state carries over between asks. There is no
- * GGUF path in this app — only the LiteRT-LM package format.
+ * independent and no recurrent state carries over between asks. This engine
+ * serves only the LiteRT-LM package format; official .gguf checkpoints run on
+ * [LlamaCppEngine]. Replies are buffered (the 0.20.1 Kotlin API used here has
+ * no token-streaming callback), so `supportsStreaming` is false.
  */
 class LiteRtEngine(
     private val modelPath: String,
     cacheDir: File,
-) : AutoCloseable {
+) : OnDeviceEngine {
     private val cacheDirPath = cacheDir.absolutePath
     private var engine: Engine? = null
 
     /** Which LiteRT-LM backend actually loaded (recorded for evidence). */
-    var backendName: String = "none"
+    override var backendName: String = "none"
         private set
 
+    override val supportsStreaming: Boolean = false
+
+    override val maxOutputCap: Int = MAX_OUTPUT_CAP
+
+    override val thinking: Boolean = THINKING_SUPPORTED
+
     @Synchronized
-    fun load() {
+    override fun load() {
         // GPU first (Adreno via litert-gpu); CPU keeps the same .litertlm
         // engine — never a different runtime or model format.
         val backends = listOf<Backend>(Backend.GPU(), Backend.CPU(threadCount = 4))
@@ -62,16 +70,18 @@ class LiteRtEngine(
     /**
      * One bounded chat completion. Deterministic sampler (temperature 0,
      * fixed seed from the request), thinking disabled, optional JSON-object
-     * response format. Returns the assistant text.
+     * response format. Returns the assistant text with a truthful
+     * finish_reason ("stop"; the LiteRT-LM API does not report token counts,
+     * so usage stays 0 here and is only exact on the llama.cpp engine).
      */
     @Synchronized
-    fun complete(
+    override fun complete(
         system: String,
         user: String,
         maxTokens: Int,
         seed: Int,
         jsonObject: Boolean,
-    ): String {
+    ): Completion {
         val e = engine ?: throw IllegalStateException("engine not loaded")
         val sampler = SamplerConfig(topK = 1, topP = 1.0, temperature = 0.0, seed = seed)
         fun newConversation(withFormat: Boolean): Conversation = e.createConversation(
@@ -85,7 +95,7 @@ class LiteRtEngine(
         )
         var conv = newConversation(jsonObject)
         try {
-            return try {
+            val content = try {
                 send(conv, user, jsonObject)
             } catch (t: Throwable) {
                 if (jsonObject) {
@@ -97,6 +107,7 @@ class LiteRtEngine(
                     throw t
                 }
             }
+            return Completion(content, "stop", 0, 0)
         } finally {
             try {
                 conv.close()

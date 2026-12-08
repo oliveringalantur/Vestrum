@@ -3,20 +3,23 @@
 // browser the object is absent and the app keeps its pure web behavior
 // (see src/envelope.ts for the saveBytes hook and android/…/HostBridge.java).
 //
-// Inference-related members (the on-device LiteRT-LM engine):
+// Inference-related members (the on-device engine: LiteRT-LM .litertlm or
+// llama.cpp .gguf, behind one native host surface):
 // - engineIdentity(): JSON `{"model": string, "sha256"?: string}` pinned by
 //   the native host after it verified the model file against its provenance
-//   manifest, or "" while no model is loaded. The page forwards it to the
-//   Rust core (splashSetEnginePin), which pins every engine check to it.
+//   manifest, or "" while no model is loaded. The model id carries the
+//   runtime format and digest, e.g. `litertlm/<file>@sha256:<hex>` or
+//   `llamacpp/<file>@sha256:<hex>`. The page forwards it to the Rust core
+//   (splashSetEnginePin), which pins every engine check to it.
 // - engineState(): JSON status of the native engine loader:
-//   `{state: "none"|"loading"|"ready"|"error", file?, bytes?, sha256?, model?, error?}`.
+//   `{state: "none"|"loading"|"ready"|"error", file?, bytes?, sha256?, model?, backend?, load_ms?, error?}`.
 // - listModels(): JSON array of staged model files:
 //   `[{name, size, pinned, active}]` from the user-granted staging folder.
 // - pickModelFolder(): opens the system folder picker (SAF tree grant) for
 //   the staging folder, e.g. Download/Vestrum.
 // - selectModel(name): starts a background load of that staged file
-//   (copy to app-private storage → SHA-256 → manifest check → LiteRT-LM
-//   engine load); returns JSON `{started: boolean, error?: string}`.
+//   (copy to app-private storage → SHA-256 → manifest check → engine load);
+//   returns JSON `{started: boolean, error?: string}`.
 export type NativeModelEntry = {
   name: string;
   size: number;
@@ -29,11 +32,13 @@ export type NativeEngineState = {
   bytes?: number;
   sha256?: string;
   model?: string;
+  backend?: string;
+  load_ms?: number;
   error?: string;
-  // Capabilities of the loaded on-device adapter (LiteRtEngine.kt): the
-  // output-token cap for one reply and whether the reasoning template is
-  // enabled. The effort control uses them to disable levels the adapter
-  // cannot honor (see src/effort.ts).
+  // Capabilities of the ACTIVE on-device engine (LiteRtEngine.kt or
+  // LlamaCppEngine.kt): the output-token cap for one reply and whether the
+  // reasoning template is enabled. The effort control uses them to disable
+  // levels the engine cannot honor (see src/effort.ts).
   maxOutputCap?: number;
   thinking?: boolean;
 };

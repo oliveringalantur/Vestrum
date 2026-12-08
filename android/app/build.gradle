@@ -2,6 +2,12 @@ plugins {
     id "com.android.application"
 }
 
+// llama.cpp source tree for the native GGUF engine (read-only reference;
+// override with -PllamaCppDir=/path/to/llama.cpp or the LLAMA_CPP_DIR env var).
+def llamaCppDir = findProperty("llamaCppDir")
+    ?: System.getenv("LLAMA_CPP_DIR")
+    ?: "${System.getProperty("user.home")}/Projects/vestrum-app/.tooling/llama.cpp"
+
 android {
     namespace "org.vestrum.desk"
     compileSdk 37
@@ -10,8 +16,45 @@ android {
         applicationId "org.vestrum.desk"
         minSdk 26
         targetSdk 37
-        versionCode 3
-        versionName "0.2.0-android-litertlm"
+        versionCode 4
+        versionName "0.3.0-android-dual-engine"
+        ndk {
+            // The native llama.cpp bridge is built for arm64-v8a only.
+            abiFilters "arm64-v8a"
+        }
+        externalNativeBuild {
+            cmake {
+                arguments "-DLLAMA_CPP_DIR=${llamaCppDir}",
+                    // assembleDebug makes AGP pass -DCMAKE_BUILD_TYPE=Debug,
+                    // which compiles all of ggml/llama (the quantized Q4_0
+                    // matmul kernels) at -O0 — measured ~50-100x slower than
+                    // optimized code on the handset. Force Release so the
+                    // native engine is always -O3 (src/main/cpp/CMakeLists.txt
+                    // forces it in-cache as well, in case AGP appends its own
+                    // -D after these arguments).
+                    "-DCMAKE_BUILD_TYPE=Release",
+                    // Snapdragon 8 Gen 3 (SM8550-class) cores: armv8.2-a with
+                    // dotprod + fp16 vector arithmetic + i8mm. ggml selects its
+                    // kernels off the __ARM_FEATURE_* macros these flags define
+                    // (verified with the NDK clang: all three macros appear).
+                    // GGML_CPU_ALL_VARIANTS is not an option here: it requires
+                    // GGML_BACKEND_DL, and this build is static on purpose.
+                    "-DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16+i8mm",
+                    // Explicit (upstream default is ON anyway): the llamafile
+                    // sgemm kernels are compiled in and runtime-gated on the
+                    // same __ARM_FEATURE_* macros.
+                    "-DGGML_LLAMAFILE=ON",
+                    // Audit the effective per-file flags after the build.
+                    "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON"
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path "src/main/cpp/CMakeLists.txt"
+            version "3.31.6"
+        }
     }
 
     buildFeatures {
@@ -50,6 +93,7 @@ dependencies {
     // Pinned official LiteRT-LM Android Kotlin API (Google Maven, Apache-2.0).
     // Its POM pins the rest of the stack exactly: litert + litert-gpu 2.4.1,
     // gson 2.14.0, kotlin-reflect 2.4.0, kotlinx-coroutines-android 1.11.0.
-    // Only the .litertlm package format is supported — there is no GGUF path.
+    // Serves the .litertlm package format; official .gguf checkpoints run on
+    // the native llama.cpp bridge built from src/main/cpp (libvestrumllama).
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.1")
 }

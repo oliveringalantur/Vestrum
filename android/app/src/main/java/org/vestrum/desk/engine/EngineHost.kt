@@ -11,14 +11,17 @@ import java.io.File
 import java.util.concurrent.Executors
 
 /**
- * Owns the on-device LiteRT-LM engine lifecycle for the debug shell: the
- * loopback engine endpoint (127.0.0.1:8000), the staged-model store with its
- * SHA-256 provenance gate, and the pinned identity handed to the web app (and
- * through it to the Rust core) once a manifest-verified model is loaded.
+ * Owns the on-device engine lifecycle for the debug shell: the loopback engine
+ * endpoint (127.0.0.1:8000), the staged-model store with its SHA-256
+ * provenance gate, and the pinned identity handed to the web app (and through
+ * it to the Rust core) once a manifest-verified model is loaded.
  *
- * No model is ever bundled; nothing loads unless its digest matches
- * [PinnedManifest]. With no verified model loaded, the endpoint answers 503
- * and the app truthfully reports the engine as unavailable.
+ * Two runtimes sit behind [OnDeviceEngine]: [LiteRtEngine] for manifest-
+ * verified `.litertlm` LiteRT-LM packages and [LlamaCppEngine] for official
+ * `.gguf` checkpoints (native llama.cpp). No model is ever bundled; nothing
+ * loads unless its digest matches [PinnedManifest]. With no verified model
+ * loaded, the endpoint answers 503 and the app truthfully reports the engine
+ * as unavailable.
  */
 object EngineHost {
     private const val TAG = "vestrum-enginehost"
@@ -31,7 +34,7 @@ object EngineHost {
         Thread(r, "vestrum-engine-loader").apply { isDaemon = true }
     }
 
-    @Volatile private var engine: LiteRtEngine? = null
+    @Volatile private var engine: OnDeviceEngine? = null
     @Volatile private var state: String = "none" // none | loading | ready | error
     @Volatile private var stateFile: String? = null
     @Volatile private var stateBytes: Long = 0
@@ -39,17 +42,35 @@ object EngineHost {
     @Volatile private var stateModel: String? = null
     @Volatile private var stateBackend: String? = null
     @Volatile private var stateError: String? = null
+    @Volatile private var stateLoadMs: Long = 0
+
+    /** The engine surface the HTTP endpoint drives (single-flight via its lock). */
+    private val api = object : EngineApi {
+        override fun modelsJson(): String? = this@EngineHost.modelsJson()
+
+        override fun streamingSupported(): Boolean = engine?.supportsStreaming == true
+
+        override fun chat(req: ChatRequest): ChatReply {
+            val e = engine ?: throw IllegalStateException("no model loaded")
+            val c = e.complete(req.system, req.user, req.maxTokens, req.seed, req.jsonObject)
+            return ChatReply(c.content, c.finishReason, c.promptTokens, c.completionTokens)
+        }
+
+        override fun chatStream(req: ChatRequest, emit: (String) -> Unit): ChatReply {
+            val e = engine ?: throw IllegalStateException("no model loaded")
+            if (!e.supportsStreaming) {
+                throw UnsupportedOperationException("the active engine does not support token streaming")
+            }
+            val c = e.completeStreaming(req.system, req.user, req.maxTokens, req.seed, req.jsonObject, emit)
+            return ChatReply(c.content, c.finishReason, c.promptTokens, c.completionTokens)
+        }
+    }
 
     @JvmStatic
     fun start(context: Context) {
         appContext = context.applicationContext
         store = ModelStore(appContext)
-        server = EngineServer(
-            modelsJson = { modelsJson() },
-            chat = { system, user, maxTokens, seed, jsonObject ->
-                completeChat(system, user, maxTokens, seed, jsonObject)
-            },
-        )
+        server = EngineServer(api)
         server.start()
         // Re-verify and reload the previously imported active model, if any.
         val baseline = PinnedManifest.entries.first()
@@ -104,13 +125,19 @@ object EngineHost {
             stateSha?.let { put("sha256", it) }
             stateModel?.let { put("model", it) }
             stateBackend?.let { put("backend", it) }
+            if (stateLoadMs > 0) put("load_ms", stateLoadMs)
+            // Capabilities of the ACTIVE engine (LiteRtEngine or
+            // LlamaCppEngine) that the web layer's effort control reads
+            // (src/effort.ts): the output-token cap for one reply and whether
+            // the reasoning template is honored. Think (1,024 output tokens +
+            // thinking) is explicitly unsupported where the active engine
+            // caps replies at 256 tokens with thinking off
+            // (docs/CHAT-INTERACTION.md), instead of being silently capped.
+            engine?.let {
+                put("maxOutputCap", it.maxOutputCap)
+                put("thinking", it.thinking)
+            }
             stateError?.let { put("error", it) }
-            // Adapter capabilities the web layer's effort control reads:
-            // Think (1,024 output tokens + thinking) is explicitly
-            // unsupported while this adapter caps replies at 256 tokens with
-            // the reasoning template disabled (docs/CHAT-INTERACTION.md).
-            put("maxOutputCap", LiteRtEngine.MAX_OUTPUT_CAP)
-            put("thinking", LiteRtEngine.THINKING_SUPPORTED)
         }
         .toString()
 
@@ -197,38 +224,37 @@ object EngineHost {
 
     // ---- internals ----
 
-    private fun loadEngine(file: File, name: String, sha: String) {
-        engine?.close()
-        val e = LiteRtEngine(file.absolutePath, store.cacheDir)
-        e.load()
-        engine = e
-        val model = PinnedManifest.modelId(name, sha)
-        setState("ready", name, file.length(), sha, model, e.backendName, null)
-        Log.i(TAG, "engine ready: model=$model backend=${e.backendName}")
+    /** Pick the runtime for a manifest-verified model file by its format. */
+    private fun engineFor(file: File): OnDeviceEngine = when {
+        file.name.endsWith(".litertlm") -> LiteRtEngine(file.absolutePath, store.cacheDir)
+        file.name.endsWith(".gguf") -> LlamaCppEngine(file.absolutePath)
+        else -> throw IllegalStateException("unsupported model format: ${file.name}")
     }
 
-    private fun completeChat(
-        system: String,
-        user: String,
-        maxTokens: Int,
-        seed: Int,
-        jsonObject: Boolean,
-    ): String {
-        val e = engine ?: throw IllegalStateException("no model loaded")
-        return e.complete(system, user, maxTokens, seed, jsonObject)
+    private fun loadEngine(file: File, name: String, sha: String) {
+        engine?.close()
+        val e = engineFor(file)
+        val t0 = System.nanoTime()
+        e.load()
+        val loadMs = (System.nanoTime() - t0) / 1_000_000
+        engine = e
+        val model = PinnedManifest.modelId(name, sha)
+        setState("ready", name, file.length(), sha, model, e.backendName, null, loadMs)
+        Log.i(TAG, "engine ready: model=$model backend=${e.backendName} loadMs=$loadMs")
     }
 
     private fun modelsJson(): String? {
         val model = stateModel
         val sha = stateSha
         return if (state == "ready" && model != null) {
+            val format = stateFile?.let { PinnedManifest.formatOf(it) } ?: "litertlm"
             JSONObject()
                 .put("object", "list")
                 .put("data", JSONArray().put(JSONObject()
                     .put("id", model)
                     .put("object", "model")
                     .put("created", System.currentTimeMillis() / 1000)
-                    .put("owned_by", "vestrum-android-litertlm")
+                    .put("owned_by", "vestrum-android-$format")
                     .apply { if (sha != null) put("sha256", sha) }))
                 .toString()
         } else {
@@ -244,6 +270,7 @@ object EngineHost {
         model: String?,
         backend: String?,
         error: String?,
+        loadMs: Long = 0,
     ) {
         state = s
         stateFile = file
@@ -252,6 +279,7 @@ object EngineHost {
         stateModel = model
         stateBackend = backend
         stateError = error
+        stateLoadMs = loadMs
     }
 
     private fun sha256Of(file: File): String {

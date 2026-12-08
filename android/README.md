@@ -46,10 +46,34 @@ The Gradle wrapper pins gradle-9.7.0 with AGP 9.3.1 (see `gradle/wrapper`).
   (`WebChromeClient.onShowFileChooser`); vault-save exports through the
   `vestrumAndroid` bridge hook in `src/envelope.ts`, which is inert in
   browsers.
-- On-device inference: the initial build ships **no** local model runtime, and
-  the app reports the engine truthfully as `unavailable` (nothing listens on
-  `127.0.0.1:8000`). See the bridge contract for how the model worker's runtime
-  plugs in later without app changes.
+- On-device inference: the app hosts a loopback engine endpoint on
+  `127.0.0.1:8000` (`engine/EngineServer.kt`) backed by **one** manifest-verified
+  model at a time behind a common `OnDeviceEngine` interface:
+  - `LiteRtEngine` — LiteRT-LM `.litertlm` packages
+    (`com.google.ai.edge.litertlm:litertlm-android:0.20.1`), buffered replies
+    (`supportsStreaming=false`; the endpoint refuses `stream:true` with HTTP
+    400 so the UI never fakes streaming);
+  - `LlamaCppEngine` — official `.gguf` checkpoints via the native llama.cpp
+    bridge `app/src/main/cpp/vestrum_llama_jni.cpp` → `libvestrumllama.so`
+    (arm64-v8a, CPU, built by CMake against the llama.cpp tree in
+    `LLAMA_CPP_DIR`, default the read-only tooling checkout under
+    `~/Projects/vestrum-app/.tooling/llama.cpp`; override with
+    `-PllamaCppDir=...` or the `LLAMA_CPP_DIR` env var). True token streaming
+    (SSE `stream: true`, one `data:` chunk per generated piece carrying the
+    active `model`, final chunk with the truthful `finish_reason` + usage, then
+    `[DONE]`) is supported on this path only. The native build is forced to
+    Release (`-O3`) with `-march=armv8.2-a+dotprod+fp16+i8mm` so the SIMD
+    dotprod/i8mm kernels are compiled in even for `assembleDebug`.
+  - Both load only after the staged file's exact name, byte size and SHA-256
+    match `engine/PinnedManifest.kt`, and both report their identity as
+    `litertlm/<file>@sha256:<hex>` / `llamacpp/<file>@sha256:<hex>` in
+    `/v1/models`, in `engineState()` (with the active engine's `maxOutputCap`
+    and `thinking` capabilities for the effort control) and in every
+    completion reply, which the Rust core verifies (`splashModels` /
+    `splashCommit`). Weights are never bundled in the APK; the owner stages
+    them in `Download/Vestrum` and grants the folder through the system picker
+    (SAF). The staged Fold qualification runbook is
+    [docs/results/qat-reader-staged.md](../../docs/results/qat-reader-staged.md).
 
 ## Verify on an emulator
 

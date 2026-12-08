@@ -380,8 +380,8 @@ export function SplashPanel({
 
 // Native on-device model picker (Android debug shell only). Renders only
 // when the host exposes the LiteRT-LM engine bridge; in a browser this is
-// inert and nothing below appears. The host lists staged .litertlm files,
-// verifies each against its provenance manifest (SHA-256) before loading,
+// inert and nothing below appears. The host lists staged model files (.litertlm
+// and .gguf), verifies each against its provenance manifest (SHA-256) before loading,
 // and reports the pinned identity the Rust core then trusts.
 export function NativeModelPicker({
   onEngineChanged,
@@ -442,7 +442,7 @@ export function NativeModelPicker({
         Choose model folder (e.g. Download/Vestrum)
       </button>
       {models && models.length === 0 && (
-        <p>No .litertlm files in the granted folder yet.</p>
+        <p>No model files (.litertlm or .gguf) in the granted folder yet.</p>
       )}
       {models?.map((m) => (
         <div className="tierRow" key={m.name}>
