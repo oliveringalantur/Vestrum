@@ -703,6 +703,9 @@ dialog {
   scrollbar-color: #b9adb8 transparent;
   box-shadow: 0 20px 90px #2c1f352e;
 }
+dialog:not([open]) {
+  display: none;
+}
 dialog::backdrop {
   background: #241c2c50;
 }

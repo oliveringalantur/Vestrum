@@ -336,14 +336,18 @@ export function Chat({
   }, [active.turns, active.id]);
 
   // Prune the "Review imported source" action as the desk changes: once a
-  // pending source is included (reviewed) or removed, it no longer waits.
+  // pending source is included (reviewed) or removed, it no longer waits,
+  // and the stale "waiting for review" composer note clears too.
   useEffect(() => {
-    setPendingReview((prev) =>
-      prev.filter((id) => {
+    setPendingReview((prev) => {
+      if (prev.length === 0) return prev;
+      const next = prev.filter((id) => {
         const s = desk.sources.find((x) => x.id === id);
         return Boolean(s && !s.reviewed);
-      }),
-    );
+      });
+      if (next.length === 0) setNote("");
+      return next;
+    });
   }, [desk]);
 
   const busy = chat.busyTurn(active.id);

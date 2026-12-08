@@ -1144,3 +1144,40 @@ fn expand_prepare_history_sees_prior_context_but_stays_query_only() {
     let r = commit(&d, &pr, &raw_reply(MODEL_ID, "stop", Some(&c)));
     assert_eq!(r["status"], "answered");
 }
+
+#[test]
+fn anaphoric_followup_routes_through_coreference_expansion_even_when_filler_words_match() {
+    let mut d = seeded();
+    // Add an unrelated reviewed message containing the filler words "first"
+    // and "mentioned" so naive retrieval on the follow-up would be non-empty.
+    let filler = "From: Noise <noise@example.test>\r\nDate: Mon, 07 Dec 2026 09:00:00 +0000\r\nMessage-ID: <filler-1@example.test>\r\nSubject: Filler note\r\n\r\nThe first point mentioned here is unrelated to any train departure.\r\n";
+    d.ingest(filler.as_bytes(), false, true).unwrap();
+
+    let h = hist_json(&[
+        ("user", "What is in my vault?"),
+        (
+            "assistant",
+            "(1) Your revised train departure to Chur from platform 4.",
+        ),
+    ]);
+    let q = "Tell me more about the first one you mentioned";
+    // Direct prepare declines so the host routes through coreference expansion.
+    assert!(d.splash_prepare_history(q, "default", &h).is_err());
+    // Expand prepare succeeds EVEN THOUGH "first" and "mentioned" exist in filler mail.
+    let plan: Value =
+        serde_json::from_str(&d.splash_expand_prepare_history(q, &h).unwrap()).unwrap();
+    let raw_exp = raw_reply(
+        MODEL_ID,
+        "stop",
+        Some(&json!({ "terms": ["chur", "revised", "departure", "platform"] }).to_string()),
+    );
+    let prepared: Value =
+        serde_json::from_str(&d.splash_expand_commit(&plan.to_string(), &raw_exp).unwrap())
+            .unwrap();
+    // The retrieved excerpts come from the resolved Chur departure, NOT the filler note.
+    let n = excerpt_with(&prepared, "09:40");
+    let ans = json!({"status":"answered","answer":"The revised departure is 09:40.","citations":[n],"reason":"ok"})
+        .to_string();
+    let committed = commit(&d, &prepared, &raw_reply(MODEL_ID, "stop", Some(&ans)));
+    assert_eq!(committed["status"], "answered");
+}

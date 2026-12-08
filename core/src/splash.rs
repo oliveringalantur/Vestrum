@@ -543,6 +543,64 @@ fn has_hard_token(q: &str) -> bool {
     in_run && run_has_digit
 }
 
+/// True when a follow-up question in a multi-turn thread refers back to prior
+/// conversation via anaphora or ordinals ("that", "the first one", "tell me
+/// more", "who sent it", "the Middle East one") without naming a hard
+/// identifier. Such follow-ups often share incidental filler words ("first",
+/// "mentioned", "more") with unrelated mail, so lexical retrieval on `q` alone
+/// would fetch irrelevant excerpts instead of resolving the reference through
+/// the query-only expander.
+fn is_followup_reference(q: &str, history: &[HistoryTurn]) -> bool {
+    if history.is_empty() || has_hard_token(q) {
+        return false;
+    }
+    const MARKERS: &[&str] = &[
+        "that",
+        "this",
+        "it",
+        "them",
+        "those",
+        "these",
+        "one",
+        "first",
+        "second",
+        "third",
+        "fourth",
+        "fifth",
+        "last",
+        "above",
+        "earlier",
+        "previous",
+        "mentioned",
+        "he",
+        "she",
+        "they",
+        "his",
+        "her",
+        "their",
+        "him",
+        "more",
+        "elaborate",
+        "further",
+        "details",
+    ];
+    q.split(|c: char| !c.is_alphanumeric())
+        .any(|w| !w.is_empty() && MARKERS.contains(&w.to_ascii_lowercase().as_str()))
+}
+
+/// Search query used after query expansion: for an anaphoric follow-up in a
+/// multi-turn thread, search on the coreference-resolved expansion terms alone
+/// so filler words in the follow-up ("first", "mentioned") do not pull in
+/// unrelated messages; for a standalone empty-retrieval question, prepend the
+/// original question so any hard tokens remain hard constraints.
+fn expanded_query(q: &str, history: &[HistoryTurn], terms: &[String]) -> String {
+    if is_followup_reference(q, history) {
+        terms.join(" ")
+    } else {
+        format!("{q} {}", terms.join(" "))
+    }
+}
+
 /// Broad-question fallback: up to `MAX_EXCERPTS` bounded excerpts from the
 /// most recent reviewed sources (most recent first) — one excerpt per
 /// distinct source, so the overview sees diverse context — each an exact
@@ -570,14 +628,14 @@ fn fallback_retrieval(desk: &Desk) -> Vec<passages::Passage> {
         // Most substantive window of this body (longest trimmed text),
         // earliest window on ties — never a tiny header stub when a real
         // body paragraph exists.
-        let mut best: Option<(usize, usize)> = None;
+        let mut best: Option<(usize, usize, usize)> = None;
         passages::each_window(&doc.body, &mut |start, end| {
             let len = doc.body[start..end].trim().len();
-            if best.is_none_or(|(_, b)| len > b) {
-                best = Some((start, end));
+            if best.is_none_or(|(_, _, best_len)| len > best_len) {
+                best = Some((start, end, len));
             }
         });
-        if let Some((start, end)) = best {
+        if let Some((start, end, _)) = best {
             out.push(passages::Passage {
                 source: doc.meta.id.clone(),
                 start,
@@ -787,6 +845,15 @@ pub fn prepare(
     let effort = Effort::parse(effort)?;
     let q = validate_question(question)?;
     let history = validate_history(history_json)?;
+    // Anaphoric multi-turn follow-ups ("Tell me more about the first one you
+    // mentioned", "Who sent that?") require coreference resolution through
+    // `expand_prepare` so incidental filler words ("first", "mentioned") do
+    // not pull in unrelated reviewed mail.
+    if is_followup_reference(q, &history) {
+        return Err(
+            "Follow-up question needs coreference resolution from the prior conversation.".into(),
+        );
+    }
     // Deterministic, bounded, reviewed-only candidate excerpts.
     let found = original_retrieval(desk, q);
     if found.is_empty() {
@@ -797,22 +864,22 @@ pub fn prepare(
     build_prepared(desk, q, &found, None, effort, history)
 }
 
-/// Typed plan for ONE bounded query-only vocabulary expansion. Allowed only
-/// when the original eligibility-aware retrieval for the validated question
-/// is empty; the plan carries no excerpts and no mail text — only the
-/// original question (plus optional bounded prior-turn context so the
-/// expander can resolve coreference into search vocabulary) — and the desk
-/// epoch for staleness.
+/// Typed plan for ONE bounded query-only vocabulary expansion. Allowed when
+/// the original eligibility-aware retrieval for the validated question is
+/// empty OR the question is an anaphoric follow-up in a multi-turn thread;
+/// the plan carries no excerpts and no mail text — only the original question
+/// (plus optional bounded prior-turn context so the expander can resolve
+/// coreference into search vocabulary) — and the desk epoch for staleness.
 pub fn expand_prepare(
     desk: &Desk,
     question: &str,
     history_json: Option<&str>,
 ) -> Result<String, String> {
     let q = validate_question(question)?;
-    if !original_retrieval(desk, q).is_empty() {
+    let history = validate_history(history_json)?;
+    if !is_followup_reference(q, &history) && !original_retrieval(desk, q).is_empty() {
         return Err("The original retrieval was not empty, so no expansion is allowed.".into());
     }
-    let history = validate_history(history_json)?;
     let user = format!(
         "{}QUESTION: {q}\n\nReply with the JSON object only.",
         history_block(&history)
@@ -947,9 +1014,9 @@ pub fn expand_commit(desk: &Desk, plan_json: &str, raw: &str) -> Result<String, 
     // The chosen effort applies to the expanded ASK request (never to the
     // expansion request itself, which stays non-streaming and bounded).
     let effort = Effort::parse(&plan.effort)?;
-    // Expansion is only ever a fallback: the original retrieval must still be
-    // empty at this epoch.
-    if !original_retrieval(desk, q).is_empty() {
+    // Expansion is allowed only when original retrieval is empty or when
+    // resolving an anaphoric multi-turn follow-up.
+    if !is_followup_reference(q, &plan.history) && !original_retrieval(desk, q).is_empty() {
         return Err("The original retrieval was not empty, so no expansion is allowed.".into());
     }
     let text = engine_content(raw, &pin.model).map_err(|e| e.to_string())?;
@@ -983,7 +1050,7 @@ pub fn expand_commit(desk: &Desk, plan_json: &str, raw: &str) -> Result<String, 
     // bounded excerpts from the most recent reviewed sources so a broad
     // vault question ("What's most important in vault?") still reaches the
     // model with real, locator-backed evidence.
-    let expanded = format!("{q} {}", terms.join(" "));
+    let expanded = expanded_query(q, &plan.history, &terms);
     let found = expanded_evidence(desk, q, &expanded);
     if found.is_empty() {
         return Err(
@@ -1123,7 +1190,7 @@ pub fn commit(desk: &Desk, prepared_json: &str, raw: &str) -> Result<String, Str
                 return Ok(rejected(&pin.model, "The prepared expansion is invalid."));
             }
         }
-        let expanded = format!("{q} {}", exp.terms.join(" "));
+        let expanded = expanded_query(q, &p.history, &exp.terms);
         let expected = expanded_evidence(desk, q, &expanded);
         let same = expected.len() == p.excerpts.len()
             && expected.iter().zip(p.excerpts.iter()).all(|(e, x)| {
