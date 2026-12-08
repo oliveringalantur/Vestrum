@@ -216,6 +216,7 @@ def evaluate_dataset(corpus: dict, encoder: EG2Encoder) -> dict:
     for retriever in retrievers:
         per_cat: dict = {}
         r1 = r3 = r5 = mrr_v = ndcg5 = 0.0
+        ans_n = 0
         fpr_counts = {t: 0 for t in COSINE_THRESHOLDS}
         una_total = 0
         excl_leaks = 0
@@ -263,20 +264,24 @@ def evaluate_dataset(corpus: dict, encoder: EG2Encoder) -> dict:
                         unfiltered, q["query"])
                     ranked_u = C.rank_from_scores(fused_u)
 
-            r1 += C.recall_at_k(ranked, oracle, 1)
-            r3 += C.recall_at_k(ranked, oracle, 3)
-            r5 += C.recall_at_k(ranked, oracle, 5)
-            mrr_v += C.mrr(ranked, oracle)
-            ndcg5 += C.ndcg_at_k(ranked, oracle, 5)
+            if oracle:
+                ans_n += 1
+                r1 += C.recall_at_k(ranked, oracle, 1)
+                r3 += C.recall_at_k(ranked, oracle, 3)
+                r5 += C.recall_at_k(ranked, oracle, 5)
+                mrr_v += C.mrr(ranked, oracle)
+                ndcg5 += C.ndcg_at_k(ranked, oracle, 5)
             cat = q["category"]
-            pc = per_cat.setdefault(cat, {"n": 0, "recall@1": 0.0, "recall@3": 0.0,
+            pc = per_cat.setdefault(cat, {"n": 0, "answerable_n": 0, "recall@1": 0.0, "recall@3": 0.0,
                                           "recall@5": 0.0, "mrr": 0.0, "ndcg@5": 0.0})
             pc["n"] += 1
-            pc["recall@1"] += C.recall_at_k(ranked, oracle, 1)
-            pc["recall@3"] += C.recall_at_k(ranked, oracle, 3)
-            pc["recall@5"] += C.recall_at_k(ranked, oracle, 5)
-            pc["mrr"] += C.mrr(ranked, oracle)
-            pc["ndcg@5"] += C.ndcg_at_k(ranked, oracle, 5)
+            if oracle:
+                pc["answerable_n"] += 1
+                pc["recall@1"] += C.recall_at_k(ranked, oracle, 1)
+                pc["recall@3"] += C.recall_at_k(ranked, oracle, 3)
+                pc["recall@5"] += C.recall_at_k(ranked, oracle, 5)
+                pc["mrr"] += C.mrr(ranked, oracle)
+                pc["ndcg@5"] += C.ndcg_at_k(ranked, oracle, 5)
 
             # unanswerable FPR: top-1 candidate cosine >= threshold
             # (cosine only exists for the semantic retrievers; bm25 -> None)
@@ -301,19 +306,24 @@ def evaluate_dataset(corpus: dict, encoder: EG2Encoder) -> dict:
                     excl_leaks += 1
 
         n = len(queries)
+        denom = ans_n if ans_n else 1
         per_cat_out = {}
         for cat, pc in sorted(per_cat.items()):
+            cd = pc["answerable_n"] if pc["answerable_n"] else 1
             per_cat_out[cat] = {
                 "n": pc["n"],
-                "recall@1": pc["recall@1"] / pc["n"],
-                "recall@3": pc["recall@3"] / pc["n"],
-                "recall@5": pc["recall@5"] / pc["n"],
-                "mrr": pc["mrr"] / pc["n"],
-                "ndcg@5": pc["ndcg@5"] / pc["n"],
+                "answerable_n": pc["answerable_n"],
+                "recall@1": (pc["recall@1"] / cd) if pc["answerable_n"] else None,
+                "recall@3": (pc["recall@3"] / cd) if pc["answerable_n"] else None,
+                "recall@5": (pc["recall@5"] / cd) if pc["answerable_n"] else None,
+                "mrr": (pc["mrr"] / cd) if pc["answerable_n"] else None,
+                "ndcg@5": (pc["ndcg@5"] / cd) if pc["answerable_n"] else None,
             }
         entry = {
-            "recall@1": r1 / n, "recall@3": r3 / n, "recall@5": r5 / n,
-            "mrr": mrr_v / n, "ndcg@5": ndcg5 / n,
+            "num_answerable": ans_n,
+            "recall@1": r1 / denom, "recall@3": r3 / denom, "recall@5": r5 / denom,
+            "mrr": mrr_v / denom, "ndcg@5": ndcg5 / denom,
+            "all_queries_recall@1": r1 / n, "all_queries_recall@3": r3 / n,
             "per_category": per_cat_out,
             "unanswerable": {
                 "num_unanswerable": una_total,
