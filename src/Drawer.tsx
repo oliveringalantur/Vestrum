@@ -43,19 +43,24 @@ export function Drawer({
   const ref = useRef<HTMLElement>(null);
   const openRef = useRef(open);
   openRef.current = open;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
     // Android hardware back closes the drawer: push a state so popstate
-    // fires when the back button is pressed.
+    // fires when the back button is pressed. Run once per open transition
+    // (never on parent re-renders such as streaming updates), otherwise we
+    // would push duplicate history entries and overwrite restoreFocusRef
+    // with a button inside the drawer.
     history.pushState({ vestrumDrawer: true }, "");
     const onPop = () => {
-      if (openRef.current) onClose();
+      if (openRef.current) onCloseRef.current();
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
-        onClose();
+        onCloseRef.current();
       } else if (e.key === "Tab" && ref.current) {
         // Focus stays inside the open drawer.
         const items = Array.from(
@@ -88,7 +93,7 @@ export function Drawer({
       window.removeEventListener("keydown", onKey, true);
       clearTimeout(t);
     };
-  }, [open, onClose, restoreFocusRef]);
+  }, [open, restoreFocusRef]);
 
   if (!open) return null;
   // Only real conversations are listed: an empty untitled thread (zero
