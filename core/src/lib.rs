@@ -2,6 +2,7 @@
 mod answer;
 pub mod audit;
 mod locator;
+pub mod mm_index;
 mod passages;
 mod search;
 mod source;
@@ -12,6 +13,7 @@ pub use locator::{
     Locator, NO_BODY_PART, PROJECTION_VERSION, ProjectionId, Resolved, ResolvedSpan,
 };
 use mail_parser::mailbox::mbox::MessageIterator;
+pub use mm_index::MmIndex;
 pub use passages::{Passage, WINDOW_CAP};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -19,7 +21,6 @@ pub use source::{Source, Span};
 use std::collections::BTreeMap;
 use wasm_bindgen::prelude::*;
 
-#[derive(Default)]
 #[wasm_bindgen]
 pub struct Desk {
     sources: BTreeMap<String, Source>,
@@ -29,6 +30,21 @@ pub struct Desk {
     /// Pinned on-device engine identity, set by the host (default: the Mac
     /// resident model). Every prepare/models/commit check uses this pin.
     engine_pin: Option<splash::EnginePin>,
+    /// Rust-owned incremental multimodal evidence index. Mail ingestion
+    /// upserts one bounded item per body window; review exclusion revokes
+    /// the occurrence, removal deletes it, restore rebuilds it.
+    mm: mm_index::MmIndex,
+}
+
+impl Default for Desk {
+    fn default() -> Self {
+        Desk {
+            sources: BTreeMap::new(),
+            epoch: 0,
+            engine_pin: None,
+            mm: mm_index::MmIndex::new(),
+        }
+    }
 }
 
 impl Desk {
@@ -105,9 +121,98 @@ impl Desk {
             return Err("Reference vault limit is 12 MiB.".into());
         }
         let added = batch.len();
+        // Index before append: `append` drains `batch`.
+        for doc in batch.values() {
+            self.index_source(doc);
+        }
         self.sources.append(&mut batch);
         self.touch();
         Ok(added)
+    }
+    /// Upsert the bounded body windows of one parsed source into the
+    /// multimodal index under its own occurrence (`desk/<source hash>`).
+    /// Records derived from a parsed source always validate; a failure here
+    /// is a bug and panics loudly instead of dropping evidence silently.
+    fn index_source(&mut self, doc: &Source) {
+        let occurrence = format!("{}/{}", mm_index::DESK_OWNER, doc.meta.id);
+        let mut records = Vec::new();
+        passages::each_window(&doc.body, &mut |start, end| {
+            if records.len() >= mm_index::MAX_ITEMS_PER_SOURCE {
+                return;
+            }
+            let text = doc.body[start..end].trim().to_string();
+            if text.is_empty() {
+                return;
+            }
+            records.push(mm_index::MmRecord {
+                schema: mm_index::INDEX_SCHEMA_VERSION,
+                occurrence: occurrence.clone(),
+                owner: mm_index::DESK_OWNER.into(),
+                blob: doc.meta.id.clone(),
+                modality: mm_index::Modality::Text,
+                projection: doc.projection.clone(),
+                span: mm_index::TypedSpan::Utf8 { start, end },
+                text,
+                anchors: mm_index::Anchors {
+                    reference: doc.reference.clone(),
+                    message_id: doc.message_id.clone(),
+                    parent: doc.parent.clone(),
+                },
+            });
+        });
+        for r in records {
+            self.mm.upsert(r).expect("derived record must validate");
+        }
+        // Mirror the canonical review state into the index's occurrence
+        // authority: an unreviewed import starts revoked, a reviewed one is
+        // un-revoked (the only way to lift a revocation).
+        if doc.meta.reviewed {
+            self.mm.unrevoke(&occurrence);
+        } else {
+            self.mm.revoke(&occurrence);
+        }
+    }
+    /// Hybrid search over the multimodal index, failing closed against the
+    /// current source set: mail-derived hits must still resolve via
+    /// [`Desk::resolve_locator`], excluded or removed sources never appear.
+    /// A hit is treated as mail-derived only when it is genuinely desk-owned
+    /// (`owner == "desk"` and `occurrence == "desk/{blob}"`); anything else
+    /// is a self-contained adapter record and never borrows desk evidence.
+    fn run_mm_search(
+        &mut self,
+        query: &str,
+        k: usize,
+        owners: &[String],
+        query_vector: Option<&mm_index::QueryVector>,
+    ) -> Result<Value, String> {
+        let hits = self.mm.search(query, k, owners, query_vector)?;
+        let mut out = Vec::new();
+        for h in &hits {
+            let rec = h.record();
+            let desk_occ = rec.owner == mm_index::DESK_OWNER
+                && rec.occurrence == format!("{}/{}", mm_index::DESK_OWNER, rec.blob);
+            match self.sources.get(&rec.blob) {
+                Some(src) if desk_occ && src.meta.reviewed => {
+                    let mut v = h.to_value();
+                    if let mm_index::TypedSpan::Utf8 { start, end } = &rec.span {
+                        v["desk_locator"] = json!(Locator {
+                            source: src.meta.id.clone(),
+                            projection: src.projection.clone(),
+                            start: *start,
+                            end: *end,
+                        });
+                    }
+                    out.push(v);
+                }
+                // Desk-owned but the source is gone or excluded: fail closed
+                // and drop the hit.
+                _ if desk_occ => continue,
+                // Adapter-submitted record: self-contained, no desk source to
+                // check, never carries a desk locator.
+                _ => out.push(h.to_value()),
+            }
+        }
+        Ok(json!(out))
     }
     fn docs(&self, scope: &str) -> Vec<&Source> {
         let mut docs: Vec<_> = self
@@ -227,12 +332,90 @@ impl Desk {
             .ok_or("Unknown source.")?
             .meta
             .reviewed = include;
+        let occurrence = format!("{}/{}", mm_index::DESK_OWNER, id);
+        if include {
+            self.mm.unrevoke(&occurrence);
+        } else {
+            self.mm.revoke(&occurrence);
+        }
         self.touch();
         Ok(())
     }
     pub fn remove(&mut self, id: &str) {
         self.sources.remove(id);
+        self.mm.delete(&format!("{}/{}", mm_index::DESK_OWNER, id));
         self.touch();
+    }
+    /// Reachable hybrid search over the multimodal evidence index (JSON
+    /// array of candidate hits; mail-derived hits carry a `desk_locator`
+    /// that resolves via [`Desk::resolve`]). `k == 0` selects the default
+    /// bound. Without a registered model space this is lexical + bounded
+    /// graph only — never a token-hash dense channel. Fails closed to `[]`.
+    pub fn mm_search(&mut self, query: &str, k: u32) -> String {
+        let k = if k == 0 {
+            mm_index::DEFAULT_K
+        } else {
+            k as usize
+        };
+        self.run_mm_search(query, k, &[], None)
+            .map(|v| v.to_string())
+            .unwrap_or_else(|_| "[]".to_string())
+    }
+    /// Typed adapter record/operation contract of the multimodal index:
+    /// `status`, `schema`, `upsert`, `revoke`, `unrevoke`, `delete`,
+    /// `register_space`, `submit_vector`, `pending_jobs`, `search` (with an
+    /// optional `query_vector`). Strict JSON in, typed JSON out; every
+    /// failure is an Err, never a partial record.
+    pub fn mm_operate(&mut self, op: &str) -> Result<String, String> {
+        use mm_index::Operation;
+        match mm_index::parse_operation(op)? {
+            Operation::Status => Ok(self.mm.status().to_string()),
+            Operation::Schema => Ok(mm_index::contract_schema().to_string()),
+            Operation::Upsert { record } => {
+                let outcome = self.mm.upsert(*record)?;
+                Ok(json!({"outcome": match outcome {
+                    mm_index::UpsertOutcome::Changed => "changed",
+                    mm_index::UpsertOutcome::Unchanged => "unchanged",
+                }})
+                .to_string())
+            }
+            Operation::Revoke { occurrence } => {
+                Ok(json!({"revoked": self.mm.revoke(&occurrence)}).to_string())
+            }
+            Operation::Unrevoke { occurrence } => {
+                Ok(json!({"unrevoked": self.mm.unrevoke(&occurrence)}).to_string())
+            }
+            Operation::Delete { occurrence } => {
+                Ok(json!({"deleted": self.mm.delete(&occurrence)}).to_string())
+            }
+            Operation::RegisterSpace { space } => {
+                let outcome = self.mm.register_space(space)?;
+                Ok(json!({
+                    "outcome": match outcome {
+                        mm_index::SpaceOutcome::Unchanged => "unchanged",
+                        mm_index::SpaceOutcome::Registered => "registered",
+                        mm_index::SpaceOutcome::CompatibleKept => "compatible-kept",
+                        mm_index::SpaceOutcome::Requeued => "requeued",
+                    },
+                    "space_digest": self.mm.space().map(|s| s.space_digest()),
+                })
+                .to_string())
+            }
+            Operation::SubmitVector { submission } => {
+                Ok(self.mm.submit_vector(&submission)?.to_string())
+            }
+            Operation::PendingJobs { limit } => {
+                Ok(json!({"jobs": self.mm.pending_jobs(limit)}).to_string())
+            }
+            Operation::Search {
+                query,
+                k,
+                owners,
+                query_vector,
+            } => Ok(self
+                .run_mm_search(&query, k, &owners, query_vector.as_ref())?
+                .to_string()),
+        }
     }
     pub fn archive(&self) -> String {
         serde_json::to_string(&Archive {
