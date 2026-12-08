@@ -190,7 +190,7 @@ object VaultRuntime {
             val arr = s.listOccurrences(handle, LOCAL_ACCOUNT)
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
-                if (o.optInt("deleted", 1) == 0)
+                if (!o.optBoolean("deleted", true))
                     externalToOccurrence[o.getString("external_id")] = o.getString("occurrence_id")
             }
         } catch (t: Throwable) {
