@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import android.util.Log
 import org.json.JSONObject
+import org.vestrum.desk.store.EmbeddingManifest
 import java.io.File
 import java.security.MessageDigest
 
@@ -26,7 +27,10 @@ data class StagedModel(
  *
  * Every import copies into app-private storage and hashes while copying; the
  * digest is checked against [PinnedManifest] before anything loads. Both
- * `.litertlm` (LiteRT-LM) and `.gguf` (llama.cpp) staged files are listed.
+ * `.litertlm` (LiteRT-LM) and `.gguf` (llama.cpp) staged files are listed —
+ * except pinned embedding models (EmbeddingGemma 2), which are retrieval
+ * infrastructure and never appear in the chat LLM picker (ING-598 / VADR-018;
+ * see [findOrStageEmbeddingModel]).
  */
 class ModelStore(private val context: Context) {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -82,7 +86,7 @@ class ModelStore(private val context: Context) {
                 )?.use { c ->
                     while (c.moveToNext()) {
                         val name = c.getString(1) ?: continue
-                        if (!isModelFile(name)) continue
+                        if (!isChatModelFile(name)) continue
                         val size = c.getLong(2)
                         val pinned = PinnedManifest.find(name)?.let { it.bytes == size } == true
                         out[name] = StagedModel(name, PinnedManifest.displayName(name), size, pinned, name == activeName())
@@ -94,7 +98,7 @@ class ModelStore(private val context: Context) {
         }
         try {
             File(STAGING_DIR).listFiles()
-                ?.filter { it.isFile && isModelFile(it.name) }
+                ?.filter { it.isFile && isChatModelFile(it.name) }
                 ?.forEach { f ->
                     if (!out.containsKey(f.name)) {
                         val pinned = PinnedManifest.find(f.name)?.let { it.bytes == f.length() } == true
@@ -106,7 +110,7 @@ class ModelStore(private val context: Context) {
         }
         try {
             modelsDir.listFiles()
-                ?.filter { it.isFile && isModelFile(it.name) }
+                ?.filter { it.isFile && isChatModelFile(it.name) }
                 ?.forEach { f ->
                     if (!out.containsKey(f.name)) {
                         val pinned = PinnedManifest.find(f.name)?.let { it.bytes == f.length() } == true
@@ -192,6 +196,132 @@ class ModelStore(private val context: Context) {
         return final to sha
     }
 
+    /**
+     * Locate a pinned EmbeddingGemma 2 embedding model for the on-device
+     * vector index (ING-598 / VADR-018) and stage it into app-private
+     * storage. Never requests new permissions and never downloads anything:
+     *
+     * 1. `modelsDir` (`filesDir/models`) is checked first via
+     *    [EmbeddingManifest.pickStaged]; an already-private copy is returned
+     *    as-is (its digest is re-verified by
+     *    [org.vestrum.desk.store.EmbeddingRunner.verifyAndLoad] before load).
+     * 2. Otherwise the already-granted SAF `treeUri` (and the direct
+     *    `Download/Vestrum` fallback, same as [listStaged]) is probed for a
+     *    file whose exact name AND byte size match an [EmbeddingManifest.Entry]
+     *    (an NPU-specialized entry is preferred when a native library dir is
+     *    available). The file is copied atomically (`*.tmp` -> rename) into
+     *    `modelsDir` while streaming SHA-256; a digest mismatch deletes the
+     *    partial copy and fails closed.
+     *
+     * Returns the verified `File`, or null cleanly when no pinned embedding
+     * model is staged. Never throws.
+     */
+    fun findOrStageEmbeddingModel(): File? {
+        try {
+            val nativeLibDir = context.applicationInfo?.nativeLibraryDir
+            // 1) already private
+            EmbeddingManifest.pickStaged(modelsDir, nativeLibDir)?.let { entry ->
+                val f = File(modelsDir, entry.fileName)
+                if (f.isFile) {
+                    Log.i(TAG, "embedding model already private: ${entry.fileName}")
+                    return f
+                }
+            }
+            // 2) discover staged candidates in the granted folder / direct path
+            val found = LinkedHashMap<String, EmbeddingManifest.Entry>()
+            treeUri?.let { tree ->
+                try {
+                    val children = DocumentsContract.buildChildDocumentsUriUsingTree(
+                        tree,
+                        DocumentsContract.getTreeDocumentId(tree),
+                    )
+                    context.contentResolver.query(
+                        children,
+                        arrayOf(
+                            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                            DocumentsContract.Document.COLUMN_SIZE,
+                        ),
+                        null, null, null,
+                    )?.use { c ->
+                        while (c.moveToNext()) {
+                            val name = c.getString(0) ?: continue
+                            val entry = EmbeddingManifest.findByFileName(name) ?: continue
+                            if (c.getLong(1) == entry.bytes) found.putIfAbsent(name, entry)
+                        }
+                    }
+                } catch (t: Throwable) {
+                    Log.w(TAG, "SAF embedding probe failed: ${t.message}")
+                }
+            }
+            try {
+                File(STAGING_DIR).listFiles()?.forEach { f ->
+                    if (f.isFile) {
+                        val entry = EmbeddingManifest.findByFileName(f.name) ?: return@forEach
+                        if (f.length() == entry.bytes) found.putIfAbsent(f.name, entry)
+                    }
+                }
+            } catch (t: Throwable) {
+                Log.i(TAG, "direct staging embedding probe refused (scoped storage, expected): ${t.message}")
+            }
+            if (found.isEmpty()) return null
+            // Prefer the NPU build when a native library dir is available,
+            // mirroring EmbeddingManifest.pickStaged.
+            val entry = if (nativeLibDir != null) {
+                found.values.firstOrNull { it.npuTarget != null && it.modality == EmbeddingManifest.Modality.TEXT }
+                    ?: found.values.firstOrNull { it.modality == EmbeddingManifest.Modality.TEXT }
+                    ?: found.values.first()
+            } else {
+                found.values.firstOrNull { it.npuTarget == null && it.modality == EmbeddingManifest.Modality.TEXT }
+                    ?: found.values.firstOrNull { it.modality == EmbeddingManifest.Modality.TEXT }
+                    ?: found.values.first()
+            }
+            val src = documentUriFor(entry.fileName)
+            if (src == null) {
+                Log.w(TAG, "embedding model ${entry.fileName} vanished from the staging folder")
+                return null
+            }
+            // Copy atomically while hashing; reject and delete on digest mismatch.
+            val part = File(modelsDir, entry.fileName + ".tmp")
+            val digest = MessageDigest.getInstance("SHA-256")
+            try {
+                context.contentResolver.openInputStream(src).use { input ->
+                    checkNotNull(input) { "cannot open ${entry.fileName}" }
+                    part.outputStream().use { output ->
+                        val buf = ByteArray(1024 * 1024)
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            digest.update(buf, 0, n)
+                            output.write(buf, 0, n)
+                        }
+                    }
+                }
+            } catch (t: Throwable) {
+                part.delete()
+                Log.w(TAG, "embedding staging copy failed: ${t.message}")
+                return null
+            }
+            val sha = digest.digest().joinToString("") { "%02x".format(it) }
+            if (!sha.equals(entry.sha256, ignoreCase = true)) {
+                part.delete()
+                Log.w(TAG, "embedding sha256 mismatch for ${entry.fileName}: $sha")
+                return null
+            }
+            val final = File(modelsDir, entry.fileName)
+            if (final.exists()) final.delete()
+            if (!part.renameTo(final)) {
+                part.delete()
+                Log.w(TAG, "could not promote ${entry.fileName}")
+                return null
+            }
+            Log.i(TAG, "staged embedding model ${entry.fileName} (${final.length()} bytes) sha256=$sha")
+            return final
+        } catch (t: Throwable) {
+            Log.w(TAG, "findOrStageEmbeddingModel failed fail-safe: ${t.message}")
+            return null
+        }
+    }
+
     companion object {
         private const val TAG = "vestrum-modelstore"
         private const val PREFS = "vestrum_engine"
@@ -201,5 +331,14 @@ class ModelStore(private val context: Context) {
         /** Staged model files: LiteRT-LM packages and official GGUF checkpoints. */
         fun isModelFile(name: String): Boolean =
             name.endsWith(".litertlm") || name.endsWith(".gguf")
+
+        /**
+         * Staged files that may appear in the chat LLM picker: every staged
+         * model file EXCEPT pinned embedding models (EmbeddingGemma 2
+         * `.litertlm`), which are retrieval infrastructure, never selectable
+         * chat LLMs (ING-598 / VADR-018).
+         */
+        fun isChatModelFile(name: String): Boolean =
+            isModelFile(name) && EmbeddingManifest.findByFileName(name) == null
     }
 }

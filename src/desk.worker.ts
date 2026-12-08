@@ -89,6 +89,13 @@ const methods = {
   splashPrepare: (d: Desk, q: string, effort: string) => d.splash_prepare(q, effort),
   splashPrepareHistory: (d: Desk, q: string, effort: string, history: string) =>
     d.splash_prepare_history(q, effort, history),
+  splashPrepareWithHints: (
+    d: Desk,
+    q: string,
+    effort: string,
+    history: string,
+    hints: string,
+  ) => d.splash_prepare_with_hints(q, effort, history, hints),
   splashCommit: (d: Desk, prepared: string, raw: string) =>
     JSON.parse(d.splash_commit(prepared, raw)),
   splashExpandPrepare: (d: Desk, q: string) => d.splash_expand_prepare(q),

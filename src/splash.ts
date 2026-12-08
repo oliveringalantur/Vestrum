@@ -8,6 +8,7 @@ import { call } from "./client";
 import { effortSpec, type Effort } from "./effort";
 import { nativeHost, parseJson } from "./nativeHost";
 import { createSseParser, createStreamAccumulator } from "./splashStream";
+import { searchPersistedHybrid } from "./vaultPersistence";
 import {
   CHAT_PATH,
   MAX_REQUEST_BYTES,
@@ -293,7 +294,15 @@ export type StreamOutcome =
  * prompt; the rewrite is never evidence. The expanded Ask request respects
  * the chosen `effort`. Empty, offline, timeout, malformed, stale or
  * still-empty expansion results fail closed, and no other error is ever
- * rerouted through this path. */
+ * rerouted through this path.
+ *
+ * On Android the prepare call additionally carries retrieval hints: the
+ * reviewed source ids returned by the native host's on-device hybrid vault
+ * search (`vaultSearchHybrid`, ING-598 / VADR-018). Rust merges only current
+ * reviewed desk sources named by those hints into the candidate excerpt pool
+ * and re-verifies the identical list in `splashCommit`, so semantic matches
+ * can rescue zero-word-overlap questions without weakening provenance. With
+ * no native bridge the hint list is empty and the flow is unchanged. */
 export async function askEngineStream(
   question: string,
   effort: Effort,
@@ -312,10 +321,21 @@ export async function askEngineStream(
   const spec = effortSpec(effort);
   const t0 = performance.now();
   const history = opts.history ?? "";
+  // Retrieval hints (Android only, ING-598 / VADR-018): when the native host
+  // exposes vaultSearchHybrid, the reviewed source ids its on-device hybrid
+  // (lexical + semantic) vault search returns for this question are passed to
+  // Rust prepare as hints, so a zero-word-overlap paraphrase can still be
+  // grounded in the semantically matched reviewed mail. Rust alone decides
+  // what becomes evidence (unreviewed/unknown ids are ignored there) and
+  // commit() stays 100% authoritative. In a plain browser the bridge is
+  // absent, the hint list is empty and behavior is byte-identical to before.
+  const hints = JSON.stringify(
+    searchPersistedHybrid(question, 4).map((hit) => hit.external_id),
+  );
   let prepared: string;
   try {
     await syncEnginePin();
-    prepared = await call("splashPrepareHistory", question, effort, history);
+    prepared = await call("splashPrepareWithHints", question, effort, history, hints);
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     // Only an empty original retrieval may trigger the single expansion;

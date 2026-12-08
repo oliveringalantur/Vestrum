@@ -238,6 +238,8 @@ test("host bridge: only the documented vestrumAndroid members are exposed", () =
     // Encrypted persistent vault for user-imported mail (VADR-002/005/013).
     "vaultStatus", "vaultLoadPersisted", "vaultSaveEml",
     "vaultSetReviewed", "vaultDeleteSource", "vaultClear",
+    // Hybrid semantic vault search (ING-598 / VADR-018).
+    "vaultSearchHybrid",
   ];
   const exposed = [...hostBridge.matchAll(/@JavascriptInterface\s+public\s+[\w.<>\[\]]+\s+(\w+)\s*\(/g)]
     .map((m) => m[1])
@@ -248,13 +250,13 @@ test("host bridge: only the documented vestrumAndroid members are exposed", () =
     assert.ok(new RegExp(member).test(hostBridge), `HostBridge has ${member}`);
     assert.ok(new RegExp(member).test(nativeHostTs), `nativeHost.ts documents ${member}`);
   }
-  // The six vault members forward to VaultRuntime and nothing else.
-  for (const member of ["vaultStatus", "vaultLoadPersisted", "vaultSaveEml", "vaultSetReviewed", "vaultDeleteSource", "vaultClear"])
+  // The vault members forward to VaultRuntime and nothing else.
+  for (const member of ["vaultStatus", "vaultLoadPersisted", "vaultSaveEml", "vaultSetReviewed", "vaultDeleteSource", "vaultClear", "vaultSearchHybrid"])
     assert.ok(new RegExp(member + "\\([\\s\\S]*?VaultRuntime\\.").test(hostBridge),
       `${member} forwards to VaultRuntime`);
   // VaultRuntime exposes the fail-safe JSON envelope methods the bridge calls.
   const vaultRuntime = read("android/app/src/main/java/org/vestrum/desk/store/VaultRuntime.kt");
-  for (const m of ["loadPersistedEmlsJson", "saveEmlJson", "setReviewedByExternalIdJson", "deleteByExternalIdJson", "clearAccountJson"])
+  for (const m of ["loadPersistedEmlsJson", "saveEmlJson", "setReviewedByExternalIdJson", "deleteByExternalIdJson", "clearAccountJson", "searchHybridJson"])
     assert.ok(new RegExp("fun " + m + "\\(").test(vaultRuntime), `VaultRuntime has ${m}`);
   const vaultStore = read("android/app/src/main/java/org/vestrum/desk/store/VaultStore.kt");
   for (const m of ["exportAccountRawEmls", "clearAccount"])

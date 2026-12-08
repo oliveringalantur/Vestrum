@@ -213,6 +213,14 @@ export type Commands = {
   // NOT evidence; EXCERPTS stay the sole evidence pool.
   splashPrepare: [[string, string], string];
   splashPrepareHistory: [[string, string, string], string];
+  // (question, effort, history, hint_ids_json) — like splashPrepareHistory,
+  // plus retrieval hints: a JSON array of source ids (on Android: the
+  // reviewed external ids the on-device hybrid vault search returned for
+  // this question; "" = no hints, identical to splashPrepareHistory). Rust
+  // only ever merges CURRENT reviewed desk sources named by the hints into
+  // the candidate excerpt pool and re-verifies the identical list in
+  // splashCommit; unknown/unreviewed ids are ignored (ING-598 / VADR-018).
+  splashPrepareWithHints: [[string, string, string, string], string];
   splashCommit: [[string, string], SplashResult];
   splashExpandPrepare: [[string], string];
   splashExpandPrepareHistory: [[string, string], string];

@@ -189,4 +189,15 @@ public final class HostBridge {
     public String vaultClear() {
         return VaultRuntime.clearAccountJson();
     }
+
+    /** Hybrid (FTS5 lexical + on-device semantic) search over the encrypted
+     *  vault of reviewed user-imported mail (ING-598 / VADR-018). Returns
+     *  {ready:true, encoderId, hits:[{external_id, occurrence_id, start,
+     *  end, text, rrf_score}]} — or {ready:false, hits:[]} when the store or
+     *  the on-device embedding runtime is unavailable. Ranked external_ids
+     *  only; Rust stays the sole authority for evidence and citations. */
+    @JavascriptInterface
+    public String vaultSearchHybrid(String query, int limit) {
+        return VaultRuntime.searchHybridJson(query, limit);
+    }
 }

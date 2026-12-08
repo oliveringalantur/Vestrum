@@ -144,6 +144,12 @@ pub const MAX_HISTORY_MESSAGES: usize = 6;
 /// the cap is truncated (oldest first) at prepare time; a tampered prepared
 /// plan beyond the cap is rejected at commit time.
 pub const HISTORY_CAP: usize = 1500;
+/// Maximum retrieval hint source ids accepted in one prepare call (e.g. the
+/// Android host's on-device hybrid vault search returns at most a handful of
+/// reviewed external ids per question).
+pub const MAX_HINTS: usize = 12;
+/// Byte cap on one hint source id (Rust source ids are 64-hex digests).
+pub const HINT_ID_CAP: usize = 256;
 
 const SYSTEM: &str = "You are Vestrum's on-device evidence reader and private conversational assistant. Answer the user directly in warm, clear, natural prose grounded strictly in the numbered EXCERPTS below (each excerpt has a Subject / From / Date header). Speak naturally to the user (\"Your messages cover…\", \"You received a note about…\") — never use robotic meta-phrases like \"The excerpts discuss…\", \"Excerpt 1 states…\", \"Based on the provided excerpts…\", or \"the user's vault\". Cite supporting sources inline as small bracketed numbers like [1] or [2] directly after the claim they support, matching the numbered EXCERPTS. Example style: \"Your meeting moved to 14:00 [1], and the hotel confirmed early check-in [2].\" A PRIOR CONVERSATION block may appear above the excerpts as context for understanding follow-up questions (like \"that\" or \"the first one\"), but it is NEVER evidence — cite only the numbered EXCERPTS and never repeat topics from PRIOR CONVERSATION unless they appear in the numbered EXCERPTS below. Reply with exactly one JSON object and nothing else: {\"status\": \"answered\" | \"abstain\" | \"ambiguous\", \"answer\": string | null, \"citations\": number[], \"reason\": string}. Rules: every factual claim must be strictly supported by the cited excerpts; never invent facts or use outside knowledge. Every number in \"citations\" must be one of the listed excerpt numbers (1-based) and match the inline [N] citations in \"answer\"; for \"answered\", citations must be non-empty. Broad overview, summary, or prioritization questions — for example \"What's most important in my vault?\", \"Summarize my recent messages\", \"What topics are here?\" — MUST always use status \"answered\" (never \"abstain\" or \"ambiguous\"): write a crisp, natural 2-to-4-sentence conversational overview weaving in the main topics, people and events from the numbered EXCERPTS with inline [1], [2] citations, and list those excerpt numbers in \"citations\". Reserve \"abstain\" (answer null, citations []) ONLY for specific factual questions whose answer is genuinely missing from the excerpts. Use \"ambiguous\" (answer null, at least two citations) when the cited excerpts disagree. \"reason\" is one short sentence. No text outside the JSON object.";
 
@@ -209,6 +215,16 @@ pub struct Prepared {
     /// asks; omitted from the JSON when empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub history: Vec<HistoryTurn>,
+    /// Retrieval hint source ids (e.g. reviewed external ids returned by the
+    /// Android host's on-device hybrid vault search, ING-598 / VADR-018).
+    /// Hints only ever ADD sources of the CURRENT desk that are reviewed to
+    /// the candidate excerpt pool; unknown/unreviewed ids are ignored, and
+    /// every hinted excerpt is built from Rust's own `Desk` sources with its
+    /// exact `Locator`/`ProjectionId`, so `commit` re-derives and verifies
+    /// the identical list. Empty (and omitted from the JSON) for the plain
+    /// `prepare` path — behavior there is byte-identical to before.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hints: Vec<String>,
 }
 
 /// Validated query-only expansion terms carried inside a `Prepared` plan.
@@ -973,6 +989,144 @@ fn expanded_evidence(
     fallback_retrieval(desk)
 }
 
+/// Parse and bound the host-supplied retrieval hints (`hint_ids_json`: a JSON
+/// array of source-id strings, e.g. the reviewed external ids the Android
+/// host's on-device hybrid vault search returned for the question). `None`
+/// or an empty/blank string means no hints (the plain `prepare` path). A
+/// malformed array, a non-string element, an empty/over-long/control-char id
+/// or too many hints fail closed with an Err; duplicates are dropped keeping
+/// first-seen order. Hints are only ever ids — never text, never evidence.
+fn validate_hints(hint_ids_json: Option<&str>) -> Result<Vec<String>, String> {
+    let raw = match hint_ids_json {
+        None => return Ok(Vec::new()),
+        Some(r) => r.trim(),
+    };
+    if raw.is_empty() {
+        return Ok(Vec::new());
+    }
+    let parsed: Vec<String> =
+        serde_json::from_str(raw).map_err(|_| "Invalid retrieval hints.".to_string())?;
+    if parsed.len() > MAX_HINTS {
+        return Err("Too many retrieval hints.".to_string());
+    }
+    let mut out: Vec<String> = Vec::new();
+    for id in parsed {
+        if id.is_empty() || id.len() > HINT_ID_CAP || id.chars().any(|c| c.is_control()) {
+            return Err("Invalid retrieval hints.".to_string());
+        }
+        if !out.contains(&id) {
+            out.push(id);
+        }
+    }
+    Ok(out)
+}
+
+/// Strict re-validation of a prepared plan's hints in `commit`: same shape
+/// rules as [validate_hints], plus no duplicates (a tampered plan fails
+/// closed). Returns Ok(()) when valid.
+fn check_hints(hints: &[String]) -> Result<(), String> {
+    if hints.len() > MAX_HINTS {
+        return Err("Invalid retrieval hints.".into());
+    }
+    for (i, id) in hints.iter().enumerate() {
+        if id.is_empty() || id.len() > HINT_ID_CAP || id.chars().any(|c| c.is_control()) {
+            return Err("Invalid retrieval hints.".into());
+        }
+        if hints[..i].contains(id) {
+            return Err("Invalid retrieval hints.".into());
+        }
+    }
+    Ok(())
+}
+
+/// Up to `max` non-overlapping windows of `doc`, most substantive first
+/// (longest trimmed text, earliest window on ties) — the zero-word-overlap
+/// fallback for a hinted source whose text shares no word with the question.
+fn substantive_windows(doc: &crate::Source, max: usize) -> Vec<passages::Passage> {
+    let mut windows: Vec<(usize, usize, usize)> = Vec::new();
+    passages::each_window(&doc.body, &mut |s, e| {
+        windows.push((s, e, doc.body[s..e].trim().len()));
+    });
+    windows.sort_by(|a, b| b.2.cmp(&a.2).then(a.0.cmp(&b.0)));
+    windows
+        .into_iter()
+        .take(max)
+        .map(|(s, e, _)| passage_of(doc, s, e))
+        .collect()
+}
+
+/// Passages contributed by retrieval hint source ids (ING-598 / VADR-018).
+/// ONLY ids that resolve to a CURRENT reviewed source on this desk enter the
+/// pool — unreviewed, removed or nonexistent ids are strictly ignored. Each
+/// admitted source contributes up to [MAX_TOP_SOURCE_WINDOWS] windows ranked
+/// by the question over that source alone, falling back to its most
+/// substantive windows when the question shares no word with it (the
+/// zero-word-overlap paraphrase / cross-lingual case). Every passage is built
+/// from Rust's own `Desk` source with its exact versioned locator, so `commit`
+/// re-derives and verifies the identical list. Pure in (desk, q, hints).
+fn hint_evidence(desk: &Desk, q: &str, hints: &[String]) -> Vec<passages::Passage> {
+    let mut out: Vec<passages::Passage> = Vec::new();
+    for id in hints {
+        if out.len() >= MAX_EXCERPTS {
+            break;
+        }
+        let Some(doc) = desk.sources.get(id) else {
+            continue;
+        };
+        if !doc.meta.reviewed {
+            continue;
+        }
+        let ranked =
+            passages::rank_for_ask(std::iter::once(doc), q, MAX_TOP_SOURCE_WINDOWS, |_| true);
+        let picked = if ranked.is_empty() {
+            substantive_windows(doc, MAX_TOP_SOURCE_WINDOWS)
+        } else {
+            ranked
+        };
+        for p in picked {
+            if out.len() >= MAX_EXCERPTS {
+                break;
+            }
+            if !out.iter().any(|o: &passages::Passage| {
+                o.source == p.source && o.start == p.start && o.end == p.end
+            }) {
+                out.push(p);
+            }
+        }
+    }
+    out
+}
+
+/// The final evidence list when retrieval hints are present: the original
+/// lexical retrieval MERGED with the hinted reviewed sources (deduped, capped
+/// at MAX_EXCERPTS), then the same bounded drill-down as the direct path.
+/// With empty hints this is exactly [direct_evidence]. Shared by
+/// `prepare_with_hints` and re-derived in `commit`, so both always compute
+/// the identical list.
+fn hinted_evidence(
+    desk: &Desk,
+    q: &str,
+    history: &[HistoryTurn],
+    hints: &[String],
+) -> Vec<passages::Passage> {
+    if hints.is_empty() {
+        return direct_evidence(desk, q, history);
+    }
+    let mut found = original_retrieval(desk, q);
+    for p in hint_evidence(desk, q, hints) {
+        if found.len() >= MAX_EXCERPTS {
+            break;
+        }
+        if !found.iter().any(|o: &passages::Passage| {
+            o.source == p.source && o.start == p.start && o.end == p.end
+        }) {
+            found.push(p);
+        }
+    }
+    found.truncate(MAX_EXCERPTS);
+    drill_down(desk, q, found, history, false)
+}
+
 /// Format a unix timestamp (seconds) as `YYYY-MM-DD HH:MM UTC` for an
 /// excerpt header line. Dependency-free civil-from-days conversion.
 fn fmt_utc(ts: i64) -> String {
@@ -1099,6 +1253,7 @@ fn build_prepared(
     expansion: Option<Expansion>,
     effort: Effort,
     history: Vec<HistoryTurn>,
+    hints: Vec<String>,
 ) -> Result<String, String> {
     let mut excerpts: Vec<Excerpt> = Vec::new();
     for p in found {
@@ -1148,19 +1303,19 @@ fn build_prepared(
         excerpts,
         expansion,
         history,
+        hints,
     };
     serde_json::to_string(&prepared).map_err(|e| e.to_string())
 }
 
-/// Prepare a bounded Splash request for `question` at `effort` against the
-/// current desk. `history_json`, when given, is a bounded JSON array of prior
-/// same-thread turns (`{"role","content"}`) carried as context only — never
-/// evidence; `None`/empty keeps the single-turn behavior.
-pub fn prepare(
+/// Shared body of `prepare` / `prepare_with_hints`. `hints` are validated
+/// retrieval hint source ids (empty for the plain path).
+fn prepare_impl(
     desk: &Desk,
     question: &str,
     effort: &str,
     history_json: Option<&str>,
+    hints: Vec<String>,
 ) -> Result<String, String> {
     let effort = Effort::parse(effort)?;
     let q = validate_question(question)?;
@@ -1174,15 +1329,51 @@ pub fn prepare(
             "Follow-up question needs coreference resolution from the prior conversation.".into(),
         );
     }
-    // Deterministic, bounded, reviewed-only candidate excerpts, drilled into the
-    // top-ranked reviewed source when the focused query is shallow (1–2 sources).
-    let found = direct_evidence(desk, q, &history);
+    // Deterministic, bounded, reviewed-only candidate excerpts (plus any
+    // hinted reviewed sources), drilled into the top-ranked reviewed source
+    // when the focused query is shallow (1–2 sources).
+    let found = hinted_evidence(desk, q, &history, &hints);
     if found.is_empty() {
         return Err(
             "No eligible reviewed excerpts matched, so nothing was sent to the engine.".into(),
         );
     }
-    build_prepared(desk, q, &found, None, effort, history)
+    build_prepared(desk, q, &found, None, effort, history, hints)
+}
+
+/// Prepare a bounded Splash request for `question` at `effort` against the
+/// current desk. `history_json`, when given, is a bounded JSON array of prior
+/// same-thread turns (`{"role","content"}`) carried as context only — never
+/// evidence; `None`/empty keeps the single-turn behavior.
+pub fn prepare(
+    desk: &Desk,
+    question: &str,
+    effort: &str,
+    history_json: Option<&str>,
+) -> Result<String, String> {
+    prepare_impl(desk, question, effort, history_json, Vec::new())
+}
+
+/// Same as [`prepare`], plus retrieval hints (`hint_ids_json`: a JSON array of
+/// source ids, e.g. the reviewed external ids the Android host's on-device
+/// hybrid vault search returned for this question — ING-598 / VADR-018).
+/// Hints only merge CURRENT reviewed desk sources into the candidate excerpt
+/// pool; unreviewed/removed/unknown ids are strictly ignored, every excerpt
+/// is still built from Rust's own `Desk` sources with its exact versioned
+/// locator, and `commit` re-derives and verifies the identical list — so a
+/// zero-word-overlap (paraphrase / cross-lingual) question can still be
+/// answered from semantically matched reviewed mail with full provenance,
+/// with zero weakening of Rust's authority. Empty/absent hints make this
+/// byte-identical to [`prepare`].
+pub fn prepare_with_hints(
+    desk: &Desk,
+    question: &str,
+    effort: &str,
+    history_json: Option<&str>,
+    hint_ids_json: Option<&str>,
+) -> Result<String, String> {
+    let hints = validate_hints(hint_ids_json)?;
+    prepare_impl(desk, question, effort, history_json, hints)
 }
 
 /// Typed plan for ONE bounded query-only vocabulary expansion. Allowed when
@@ -1385,6 +1576,7 @@ pub fn expand_commit(desk: &Desk, plan_json: &str, raw: &str) -> Result<String, 
         Some(Expansion { terms }),
         effort,
         plan.history,
+        Vec::new(),
     )
 }
 
@@ -1468,6 +1660,14 @@ pub fn commit(desk: &Desk, prepared_json: &str, raw: &str) -> Result<String, Str
             "The prepared conversation history is invalid.",
         ));
     }
+    // The prepared retrieval hints are re-validated strictly too: a tampered
+    // hint list fails closed here.
+    if check_hints(&p.hints).is_err() {
+        return Ok(rejected(
+            &pin.model,
+            "The prepared retrieval hints are invalid.",
+        ));
+    }
     let q = match validate_question(&p.question) {
         Ok(q) if p.question == q => q,
         _ => {
@@ -1495,9 +1695,10 @@ pub fn commit(desk: &Desk, prepared_json: &str, raw: &str) -> Result<String, Str
     }
     // The excerpt list is re-derived deterministically from the current desk through
     // the same pure helper `prepare`/`expand_commit` used (direct retrieval plus
-    // the bounded multi-window drill-down, or the expanded retrieval / bounded
-    // recent-reviewed fallback for an expansion-backed plan), so a tampered or
-    // hand-crafted excerpt list fails closed here exactly as at prepare time. For an
+    // the bounded multi-window drill-down — merged with the hinted reviewed
+    // sources when the plan carries retrieval hints — or the expanded retrieval /
+    // bounded recent-reviewed fallback for an expansion-backed plan), so a tampered
+    // or hand-crafted excerpt list fails closed here exactly as at prepare time. For an
     // expansion-backed plan the terms are re-validated first: they must still be
     // the typed, capped, digit-free set (so original compound identifiers and
     // admission are enforced and the rewrite can never become evidence).
@@ -1517,7 +1718,7 @@ pub fn commit(desk: &Desk, prepared_json: &str, raw: &str) -> Result<String, Str
             let expanded = expanded_query(q, &p.history, &exp.terms);
             expanded_evidence(desk, q, &expanded, &p.history)
         }
-        None => direct_evidence(desk, q, &p.history),
+        None => hinted_evidence(desk, q, &p.history, &p.hints),
     };
     let same = expected.len() == p.excerpts.len()
         && expected.iter().zip(p.excerpts.iter()).all(|(e, x)| {
@@ -1716,5 +1917,183 @@ pub fn check_models(desk: &Desk, raw: &str) -> Result<String, String> {
         Ok(pin.model)
     } else {
         Err("The on-device engine is not serving the pinned model.".to_string())
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Unit tests for retrieval hints (all mail synthetic; ING-598 / VADR-018)
+// ---------------------------------------------------------------------------
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Desk;
+    use serde_json::json;
+
+    /// One synthetic .eml (plain text body, no quoted-printable soft breaks).
+    fn synthetic_eml(mid: &str, body: &str) -> Vec<u8> {
+        format!(
+            "From: Depot Desk <depot@example.test>\r\nTo: Robin <robin@example.test>\r\n\
+             Date: Sun, 07 Dec 2026 08:15:00 +0100\r\nMessage-ID: <{mid}>\r\n\
+             Subject: Parcel notification\r\nContent-Type: text/plain; charset=\"utf-8\"\r\n\
+             MIME-Version: 1.0\r\n\r\n{body}"
+        )
+        .into_bytes()
+    }
+
+    fn only_id(d: &Desk) -> String {
+        d.sources.keys().next().unwrap().clone()
+    }
+
+    fn raw_reply(model: &str, finish: &str, content: Option<&str>) -> String {
+        json!({
+            "id": "chatcmpl-test",
+            "object": "chat.completion",
+            "created": 0,
+            "model": model,
+            "choices": [{
+                "index": 0,
+                "message": { "role": "assistant", "content": content },
+                "finish_reason": finish,
+            }],
+            "usage": { "prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2 },
+        })
+        .to_string()
+    }
+
+    #[test]
+    fn prepare_with_hints_rescues_zero_word_overlap_and_commit_verifies() {
+        let mut d = Desk::new();
+        // Body shares ZERO words with the question below.
+        let raw = synthetic_eml(
+            "courier-note@example.test",
+            "Parcel GLB-88 arrives Thursday morning at the depot. Pickup code 4471.",
+        );
+        d.import(&raw, false, true).unwrap();
+        let id = only_id(&d);
+        let q = "storm roof compensation";
+        // Plain prepare fails closed: the lexical retrieval is empty.
+        assert!(prepare(&d, q, "default", None).is_err());
+        assert!(prepare_with_hints(&d, q, "default", None, None).is_err());
+        // The hint pointing at the reviewed source rescues the question.
+        let hints = json!([id]).to_string();
+        let prepared =
+            prepare_with_hints(&d, q, "default", None, Some(&hints)).expect("hint rescues");
+        let p: Value = serde_json::from_str(&prepared).unwrap();
+        assert_eq!(p["hints"].as_array().unwrap().len(), 1);
+        let ex = p["excerpts"].as_array().unwrap();
+        assert!(!ex.is_empty() && ex.len() <= MAX_EXCERPTS);
+        for e in ex {
+            assert_eq!(e["source"].as_str().unwrap(), id);
+            // Every hinted excerpt carries a versioned locator that resolves
+            // against the current reviewed source.
+            let loc = serde_json::to_string(&e["locator"]).unwrap();
+            assert!(d.resolve(&loc).is_ok());
+        }
+        // commit re-derives the identical hinted list and verifies the reply.
+        let reply = raw_reply(
+            MODEL_ID,
+            "stop",
+            Some(
+                r#"{"status":"answered","answer":"The depot holds parcel GLB-88; pickup code 4471.","citations":[1],"reason":"test"}"#,
+            ),
+        );
+        let res = commit(&d, &prepared, &reply).unwrap();
+        let v: Value = serde_json::from_str(&res).unwrap();
+        assert_eq!(v["status"], "answered");
+        assert_eq!(v["citations"][0]["source"].as_str().unwrap(), id);
+    }
+
+    #[test]
+    fn prepare_with_hints_strictly_ignores_unreviewed_removed_unknown_ids() {
+        let mut d = Desk::new();
+        // Reviewed source A with a lexically matching body.
+        let a = synthetic_eml(
+            "storm@example.test",
+            "Storm damage to the roof is covered; claim ST-9 approved.",
+        );
+        d.import(&a, false, true).unwrap();
+        let id_a = only_id(&d);
+        // Unreviewed source B (zero overlap with the storm question).
+        let b = synthetic_eml(
+            "parcel@example.test",
+            "Parcel GLB-88 arrives Thursday morning at the depot. Pickup code 4471.",
+        );
+        d.import(&b, false, false).unwrap();
+        let id_b = d.sources.keys().find(|k| **k != id_a).unwrap().clone();
+
+        // (a) With a lexical hit on reviewed A, hints at the unreviewed B and
+        // at a nonexistent id never enter the excerpt pool.
+        let q = "storm roof compensation";
+        let hints = json!([id_b, "nonexistent-source-id"]).to_string();
+        let prepared = prepare_with_hints(&d, q, "default", None, Some(&hints)).unwrap();
+        let p: Value = serde_json::from_str(&prepared).unwrap();
+        let ex = p["excerpts"].as_array().unwrap();
+        assert!(!ex.is_empty());
+        for e in ex {
+            assert_eq!(e["source"].as_str().unwrap(), id_a);
+        }
+
+        // (b) A zero-overlap question rescued ONLY by an unreviewed hint, an
+        // unknown hint, or no hint at all fails closed.
+        let q2 = "courier delivery window";
+        assert!(
+            prepare_with_hints(&d, q2, "default", None, Some(&json!([id_b]).to_string())).is_err()
+        );
+        assert!(
+            prepare_with_hints(&d, q2, "default", None, Some(&json!(["nope"]).to_string()))
+                .is_err()
+        );
+        assert!(prepare_with_hints(&d, q2, "default", None, Some("[]")).is_err());
+        assert!(prepare(&d, q2, "default", None).is_err());
+
+        // (c) A hint at a REMOVED (formerly reviewed) source is ignored too.
+        let c = synthetic_eml(
+            "temp@example.test",
+            "Temporary note about nothing in particular, ref ZZ-1.",
+        );
+        d.import(&c, false, true).unwrap();
+        let id_c = d
+            .sources
+            .keys()
+            .find(|k| **k != id_a && **k != id_b)
+            .unwrap()
+            .clone();
+        d.remove(&id_c);
+        assert!(
+            prepare_with_hints(&d, q2, "default", None, Some(&json!([id_c]).to_string())).is_err()
+        );
+
+        // (d) Malformed hint documents fail closed.
+        assert!(prepare_with_hints(&d, q2, "default", None, Some("{\"a\":1}")).is_err());
+        assert!(prepare_with_hints(&d, q2, "default", None, Some("[1,2]")).is_err());
+        assert!(prepare_with_hints(&d, q2, "default", None, Some("[\"\"]")).is_err());
+        let many = json!((0..20).map(|i| format!("id{i}")).collect::<Vec<_>>()).to_string();
+        assert!(prepare_with_hints(&d, q2, "default", None, Some(&many)).is_err());
+    }
+
+    #[test]
+    fn commit_rejects_tampered_hints() {
+        let mut d = Desk::new();
+        let raw = synthetic_eml(
+            "courier-note@example.test",
+            "Parcel GLB-88 arrives Thursday morning at the depot. Pickup code 4471.",
+        );
+        d.import(&raw, false, true).unwrap();
+        let id = only_id(&d);
+        let q = "storm roof compensation";
+        let prepared =
+            prepare_with_hints(&d, q, "default", None, Some(&json!([id]).to_string())).unwrap();
+        let mut p: Value = serde_json::from_str(&prepared).unwrap();
+        // A tampered hint list (duplicate) fails closed at commit.
+        p["hints"] = json!([id, id]);
+        let reply = raw_reply(
+            MODEL_ID,
+            "stop",
+            Some(r#"{"status":"answered","answer":"x","citations":[1],"reason":"t"}"#),
+        );
+        let res = commit(&d, &p.to_string(), &reply).unwrap();
+        let v: Value = serde_json::from_str(&res).unwrap();
+        assert_eq!(v["status"], "rejected");
     }
 }

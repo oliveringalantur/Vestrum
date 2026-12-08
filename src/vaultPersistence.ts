@@ -21,6 +21,17 @@ export type PersistedEmlItem = {
   raw_eml_base64: string;
 };
 export type VaultLoadResult = { ready: boolean; items: PersistedEmlItem[] };
+// One hybrid-search hit from the native vault (ING-598 / VADR-018):
+// `external_id` is the exact Rust-assigned source id of a reviewed persisted
+// message; start/end/text are the matched span in its decoded body.
+export type HybridHit = {
+  external_id: string;
+  occurrence_id: string;
+  start: number;
+  end: number;
+  text: string;
+  rrf_score: number;
+};
 export type VaultStatus = {
   ready: boolean;
   schemaVersion?: string | null;
@@ -134,6 +145,32 @@ export function clearPersistedVault(): void {
     // Best-effort; the in-RAM clear already happened.
   }
   persistedActive = false;
+}
+
+/**
+ * Hybrid (lexical + on-device semantic) search over the encrypted vault of
+ * reviewed user-imported mail (Android only, ING-598 / VADR-018), through
+ * `window.vestrumAndroid.vaultSearchHybrid`. Returns the ranked hits'
+ * `external_id`s + spans, or `[]` when the bridge is absent or the runtime
+ * reports `ready: false` — in a plain browser this is a zero-overhead no-op
+ * and the desk keeps its 100% web behavior. The hits are only ever used as
+ * retrieval hints for Rust `prepare`; Rust alone decides what becomes
+ * evidence and verifies every citation.
+ */
+export function searchPersistedHybrid(query: string, limit = 4): HybridHit[] {
+  const h = nativeHost();
+  if (!h?.vaultSearchHybrid) return [];
+  try {
+    const parsed = parseJson<{ ready?: boolean; hits?: HybridHit[] }>(
+      h.vaultSearchHybrid(query, limit),
+    );
+    if (!parsed || parsed.ready !== true || !Array.isArray(parsed.hits)) return [];
+    return parsed.hits.filter(
+      (hit) => hit && typeof hit.external_id === "string" && hit.external_id.length > 0,
+    );
+  } catch {
+    return [];
+  }
 }
 
 /** Decode a base64 string to exact bytes (for re-importing a persisted .eml). */

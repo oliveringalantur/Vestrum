@@ -16,6 +16,8 @@ const MODEL = "unsloth/Qwen4-35B-A3B-GGUF:UD-Q3_K_XL";
 const SPLASH = "http://127.0.0.1:8000";
 const APP = "http://127.0.0.1:4173";
 const ANSWER = "Your revised departure is 12 December at 09:40.";
+// Answer string inside the synthetic fixtures/challenge/courier.eml body.
+const COURIER_ANSWER = "Pickup code 4471";
 
 const test = base.extend<{ observed: void }>({
   observed: [
@@ -93,7 +95,7 @@ function sseStream(chunks: { content?: string; finish?: string | null }[]) {
   return out + "data: [DONE]\n\n";
 }
 
-async function mockEngine(page: Page) {
+async function mockEngine(page: Page, answer: string = ANSWER) {
   await page.route(SPLASH + "/**", async (route) => {
     const req = route.request();
     if (req.method() === "OPTIONS")
@@ -110,7 +112,7 @@ async function mockEngine(page: Page) {
       const body = JSON.parse(post);
       const content = post.includes("keyword expander")
         ? JSON.stringify({ terms: ["departure", "rail", "chur", "platform", "revised"] })
-        : oracle(post, ANSWER);
+        : oracle(post, answer);
       if (body.stream === true) {
         const parts = [content.slice(0, 30), content.slice(30, 70), content.slice(70)];
         return route.fulfill({
@@ -196,6 +198,24 @@ async function installVaultMock(page: Page) {
         const removed = readItems().length;
         writeItems([]);
         return JSON.stringify({ ok: true, removed });
+      },
+      // Hybrid (lexical + on-device semantic) vault search mock (ING-598 /
+      // VADR-018). Deliberately returns hits for EVERY stored item — the
+      // review gate must be enforced Rust-side, not trusted from the bridge.
+      vaultSearchHybrid: (query: string, limit: number) => {
+        calls().push(["vaultSearchHybrid", query, limit]);
+        const hits = readItems().slice(0, Math.max(1, limit)).map((it) => {
+          const text = atob(it.raw_eml_base64);
+          return {
+            external_id: it.external_id,
+            occurrence_id: "occ:" + it.external_id,
+            start: 0,
+            end: text.length,
+            text: text.slice(0, 400),
+            rrf_score: 0.9,
+          };
+        });
+        return JSON.stringify({ ready: true, encoderId: "mock-encoder@256d", hits });
       },
     };
   });
@@ -356,4 +376,82 @@ test("removing a persisted source mirrors the deletion and it is not restored af
   await expect(page.getByText(/6 sources in memory/)).toBeVisible();
   await nav(page, "Knowledge");
   await expect(page.getByRole("button", { name: /Facture pour décembre/ })).toHaveCount(0);
+});
+
+test("on-device hybrid vault hints rescue a zero-word-overlap chat question", async ({
+  page,
+}) => {
+  await installVaultMock(page);
+  await mockEngine(page, COURIER_ANSWER);
+  await page.goto("/?fixture=sample");
+  await waitLanding(page);
+  await nav(page, "Vault");
+  await page.getByRole("button", { name: "Clear session" }).click();
+  await page.getByRole("button", { name: "Confirm clear session" }).click();
+  await expect(page.getByRole("status")).toHaveText("Session cleared.");
+  // Import the synthetic courier .eml (its body shares ZERO words with the
+  // question asked below) and review it.
+  await page.getByLabel("Import mail").setInputFiles("fixtures/challenge/courier.eml");
+  await expect(page.getByRole("status")).toContainText(/1 new source/);
+  const saves = await vaultCalls(page, "vaultSaveEml");
+  expect(saves.length).toBe(1);
+  const savedId = saves[0][1] as string;
+  await nav(page, "Knowledge");
+  await page.getByRole("button", { name: /Awaiting review \(1\)/ }).click();
+  await page.getByRole("button", { name: /Parcel notification/ }).click();
+  await page.getByRole("button", { name: "Include in answers" }).click();
+  await expect(page.locator("dialog")).toHaveCount(0);
+  expect(await vaultCalls(page, "vaultSetReviewed")).toEqual([["vaultSetReviewed", savedId, true]]);
+
+  // Ask a zero-word-overlap question: lexical retrieval alone would be empty.
+  await nav(page, "Chat");
+  await send(page, "What did the courier say?");
+  // The reviewed hint fed Rust prepare: a verified, cited answer grounded in
+  // the semantically matched reviewed source appears.
+  await expect(page.locator(".turn.phase-verified")).toBeVisible({ timeout: 15000 });
+  await expect(page.locator(".turn.phase-verified .verifiedAnswer")).toContainText(
+    COURIER_ANSWER,
+  );
+  // The native hybrid search was consulted with the exact question...
+  const hybridCalls = await vaultCalls(page, "vaultSearchHybrid");
+  expect(hybridCalls.length).toBeGreaterThan(0);
+  expect(hybridCalls[0][1]).toBe("What did the courier say?");
+  // The citation opens the original with the validated highlight (Rust's
+  // commit() verification stayed 100% authoritative).
+  await page.locator(".turn.phase-verified .reqCite").first().click();
+  await expect(page.locator("dialog[open] mark")).toContainText(COURIER_ANSWER);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+});
+
+test("a hybrid vault hint pointing at an unreviewed source fails closed", async ({ page }) => {
+  await installVaultMock(page);
+  await mockEngine(page, COURIER_ANSWER);
+  await page.goto("/?fixture=sample");
+  await waitLanding(page);
+  await nav(page, "Vault");
+  await page.getByRole("button", { name: "Clear session" }).click();
+  await page.getByRole("button", { name: "Confirm clear session" }).click();
+  await expect(page.getByRole("status")).toHaveText("Session cleared.");
+  // Import the synthetic .eml but do NOT review it: it stays unreviewed.
+  await page.getByLabel("Import mail").setInputFiles("fixtures/challenge/courier.eml");
+  await expect(page.getByRole("status")).toContainText(/1 new source/);
+  const saves = await vaultCalls(page, "vaultSaveEml");
+  expect(saves.length).toBe(1);
+  expect(saves[0][2]).toBe(false);
+
+  await nav(page, "Chat");
+  await send(page, "What did the courier say?");
+  // Rust strictly ignored the hint: with no reviewed sources at all the ask
+  // fails closed and no verified answer is ever produced.
+  await expect(page.locator(".turn.phase-error")).toBeVisible({ timeout: 15000 });
+  await expect(page.locator(".turn.phase-error [role=alert]")).toContainText(
+    /No eligible reviewed excerpts/,
+  );
+  await expect(page.locator(".turn.phase-verified")).toHaveCount(0);
+  await expect(page.locator(".turn .reqCite")).toHaveCount(0);
+  // The mock bridge DID return the unreviewed source id as a hybrid hit...
+  const hybridCalls = await vaultCalls(page, "vaultSearchHybrid");
+  expect(hybridCalls.length).toBeGreaterThan(0);
+  expect(hybridCalls[0][1]).toBe("What did the courier say?");
 });

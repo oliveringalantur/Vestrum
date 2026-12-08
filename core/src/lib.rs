@@ -457,6 +457,30 @@ impl Desk {
     ) -> Result<String, String> {
         splash::prepare(self, question, effort, Some(history_json))
     }
+    /// Same as [`Desk::splash_prepare_history`], plus retrieval hints
+    /// (`hint_ids_json`: a JSON array of source ids — e.g. the reviewed
+    /// external ids the Android host's on-device hybrid vault search
+    /// returned for this question; ING-598 / VADR-018). Hints only merge
+    /// CURRENT reviewed desk sources into the candidate excerpt pool:
+    /// unknown/unreviewed ids are ignored, every excerpt keeps its exact
+    /// versioned locator, and `splash_commit` re-derives and verifies the
+    /// identical list. `""` means no hints (identical to
+    /// `splash_prepare_history`). Malformed hints fail closed.
+    pub fn splash_prepare_with_hints(
+        &self,
+        question: &str,
+        effort: &str,
+        history_json: &str,
+        hint_ids_json: &str,
+    ) -> Result<String, String> {
+        splash::prepare_with_hints(
+            self,
+            question,
+            effort,
+            Some(history_json),
+            Some(hint_ids_json),
+        )
+    }
     /// Typed plan (JSON) for the single allowed query-only vocabulary
     /// expansion. Only succeeds while the original retrieval for the
     /// validated question is empty; carries no excerpts and no mail text.

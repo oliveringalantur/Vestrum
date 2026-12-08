@@ -68,6 +68,14 @@ export type NativeEngineState = {
 // - vaultDeleteSource(externalId): deletes the persisted source; returns {ok}.
 // - vaultClear(): wipes the whole encrypted local account (Clear session);
 //   returns {ok, removed}.
+// - vaultSearchHybrid(query, limit): hybrid (lexical + on-device semantic)
+//   search over the encrypted vault of REVIEWED user-imported mail
+//   (ING-598 / VADR-018). Returns JSON {ready, encoderId?, hits:
+//   [{external_id, occurrence_id, start, end, text, rrf_score}]}, or
+//   {ready:false, hits:[]} when unavailable. The hits' external_ids are the
+//   exact Rust-assigned source ids and are only ever used as retrieval hints
+//   to Rust prepare; Rust remains the sole authority for evidence and
+//   citation verification.
 // Device-only speech-to-text bridge (Android 13+ ON-DEVICE SpeechRecognizer
 // only — never the network recognizer; audio never leaves the device through
 // this app). startDictation begins a session and returns JSON {started,
@@ -97,6 +105,7 @@ export type NativeHost = {
     vaultSetReviewed?: (externalId: string, reviewed: boolean) => string;
     vaultDeleteSource?: (externalId: string) => string;
     vaultClear?: () => string;
+    vaultSearchHybrid?: (query: string, limit: number) => string;
   };
 };
 export function nativeHost(): NativeHost["vestrumAndroid"] {
