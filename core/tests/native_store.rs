@@ -651,3 +651,99 @@ fn locator_roundtrip_matches_desk_json_shape() {
         serde_json::from_str(&serde_json::to_string(&back.projection).unwrap()).unwrap();
     assert_eq!(pid.version, PROJECTION_VERSION);
 }
+
+#[test]
+fn passphrase_kdf_quoting_raw_key_and_pragma_validation() {
+    let t = TempStore::new("kdf-quoted");
+    let quoted_pass = "it's-a-'quoted'-passphrase; DROP TABLE blobs;--";
+    {
+        let mut store = NativeStore::open(&t.db(), quoted_pass).unwrap();
+        // PBKDF2-HMAC-SHA512 default iteration count (256,000) is active.
+        assert_eq!(store.pragma_value("kdf_iter").unwrap(), "256000");
+        // pragma_value rejects injection attempts fail-closed.
+        assert!(matches!(
+            expect_err(store.pragma_value("cipher_version; DROP TABLE blobs")),
+            StoreError::InvalidInput(_)
+        ));
+        assert!(matches!(
+            expect_err(store.pragma_value("")),
+            StoreError::InvalidInput(_)
+        ));
+        let raw = mail("q1", "Quoted", "needle-quoted-kdf\n");
+        ingest(&mut store, "personal", "q1", &raw);
+    }
+    // Reopen with exact quoted passphrase succeeds; wrong passphrase fails closed.
+    let store = NativeStore::open(&t.db(), quoted_pass).unwrap();
+    assert_eq!(
+        store
+            .search_passages("personal", "needle-quoted-kdf", 4)
+            .unwrap()
+            .len(),
+        1
+    );
+    assert!(matches!(
+        expect_err(NativeStore::open(&t.db(), "wrong-passphrase")),
+        StoreError::Auth(_)
+    ));
+
+    // Hardware-backed 32-byte raw key open + wrong raw key fail-closed.
+    let t2 = TempStore::new("raw-key");
+    let key_a = [0x42u8; 32];
+    let key_b = [0x43u8; 32];
+    {
+        let mut s = NativeStore::open_raw_key(&t2.db(), &key_a).unwrap();
+        let raw = mail("rk1", "RawKey", "needle-raw-key\n");
+        ingest(&mut s, "personal", "rk1", &raw);
+    }
+    let s = NativeStore::open_raw_key(&t2.db(), &key_a).unwrap();
+    assert_eq!(
+        s.search_passages("personal", "needle-raw-key", 4)
+            .unwrap()
+            .len(),
+        1
+    );
+    assert!(matches!(
+        expect_err(NativeStore::open_raw_key(&t2.db(), &key_b)),
+        StoreError::Auth(_)
+    ));
+}
+
+#[test]
+fn reviving_deleted_occurrence_respects_unreviewed_default() {
+    let t = TempStore::new("revive-unreviewed");
+    let mut store = NativeStore::open(&t.db(), KEY).unwrap();
+    let raw = mail("rev1", "Shared", "needle-revive-77\n");
+    // Ingest reviewed in two accounts so deleting work leaves the blob alive
+    // and keeps work's tombstone row.
+    let (occ_p, _) = ingest(&mut store, "personal", "rev1", &raw);
+    let (occ_w, _) = ingest(&mut store, "work", "rev1", &raw);
+    store.delete_occurrence(&occ_w).unwrap();
+    assert_eq!(
+        store
+            .search_passages("work", "needle-revive-77", 4)
+            .unwrap()
+            .len(),
+        0
+    );
+    // Re-ingesting the same message into work with reviewed=false must NOT
+    // silently inherit its pre-deletion reviewed=1 state.
+    let out = store.ingest_eml("work", "rev1", &raw, false).unwrap();
+    assert!(!out.review_preserved);
+    assert!(!out.indexed);
+    assert_eq!(
+        store
+            .search_passages("work", "needle-revive-77", 4)
+            .unwrap()
+            .len(),
+        0
+    );
+    // Personal remains untouched and searchable.
+    assert!(store.get_occurrence(&occ_p).unwrap().unwrap().reviewed);
+    assert_eq!(
+        store
+            .search_passages("personal", "needle-revive-77", 4)
+            .unwrap()
+            .len(),
+        1
+    );
+}

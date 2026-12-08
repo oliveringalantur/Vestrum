@@ -142,15 +142,20 @@ impl NativeStore {
                 now_unix()
             ],
         )?;
-        let old: Option<(i64, String)> = tx
+        let old: Option<(i64, String, i64)> = tx
             .query_row(
-                "SELECT reviewed, blob_hash FROM occurrences WHERE occurrence_id = ?1",
+                "SELECT reviewed, blob_hash, deleted FROM occurrences WHERE occurrence_id = ?1",
                 params![&occurrence_id],
-                |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)),
+                |r| {
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, i64>(2)?,
+                    ))
+                },
             )
             .optional()?;
-        let old_reviewed = old.as_ref().map(|(r, _)| *r);
-        let occurrence_created = old_reviewed.is_none();
+        let occurrence_created = old.is_none();
         tx.execute(
             "INSERT INTO occurrences
                 (occurrence_id, account_id, external_id, blob_hash, subject, sender, address,
@@ -162,7 +167,7 @@ impl NativeStore {
                sender = excluded.sender,
                address = excluded.address,
                msg_time = excluded.msg_time,
-               reviewed = CASE WHEN occurrences.blob_hash = excluded.blob_hash
+               reviewed = CASE WHEN occurrences.deleted = 0 AND occurrences.blob_hash = excluded.blob_hash
                                THEN occurrences.reviewed ELSE excluded.reviewed END,
                deleted = 0",
             params![
@@ -198,7 +203,7 @@ impl NativeStore {
         // If this occurrence moved to a different blob (new bytes under the
         // same external id) and nothing references the old blob anymore,
         // purge the orphaned old blob in the same transaction.
-        if let Some((_, old_blob)) = &old
+        if let Some((_, old_blob, _)) = &old
             && *old_blob != blob_hash
         {
             let refs: i64 = tx.query_row(
@@ -211,12 +216,16 @@ impl NativeStore {
             }
         }
         tx.commit()?;
+        let review_preserved = matches!(
+            &old,
+            Some((_, old_blob, 0)) if old_blob == &blob_hash
+        );
         Ok(IngestOutcome {
             occurrence_id,
             blob_hash,
             blob_created,
             occurrence_created,
-            review_preserved: !occurrence_created && old_reviewed == Some(reviewed_now),
+            review_preserved,
             indexed,
         })
     }

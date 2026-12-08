@@ -67,9 +67,11 @@ Same raw EML bytes ingested into `personal` and `work`:
 
 ## Design notes
 
-- Encryption at rest: SQLCipher AES-256; raw 32-byte key =
-  `hex(SHA-256(passphrase))` installed via `PRAGMA key = "x'..'"`; opening with
-  a wrong key fails closed on the first page read (`file is not a database`).
+- Encryption at rest: SQLCipher AES-256; passphrase opens (`NativeStore::open`)
+  use SQLCipher's native PBKDF2-HMAC-SHA512 KDF (256,000 iterations, per-DB
+  random salt), while hardware-backed 256-bit keys (Android StrongBox/Keystore,
+  macOS Keychain) use `NativeStore::open_raw_key([u8; 32])`. Opening with a
+  wrong key fails closed on the first page read (`file is not a database`).
   WAL journal, `PRAGMA foreign_keys = ON`, `PRAGMA secure_delete = ON`
   (freed pages zeroed — deletions leave no plaintext in the raw file), every
   mutation in one explicit SQLite transaction.

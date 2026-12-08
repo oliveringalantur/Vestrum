@@ -621,7 +621,7 @@ fn main() {
         "arch": std::env::consts::ARCH,
         "os": std::env::consts::OS,
         "seed": format!("{SEED:#x}"),
-        "encryption": "SQLCipher AES-256, raw key = hex(sha256(passphrase)) via PRAGMA key, WAL, foreign_keys=ON, secure_delete=ON",
+        "encryption": "SQLCipher AES-256, PBKDF2-HMAC-SHA512 (256,000 iters) for passphrases + open_raw_key([u8; 32]) for hardware keys, WAL, foreign_keys=ON, secure_delete=ON",
         "scales": {
             "1000": s1.value,
             "10000": s10.value,

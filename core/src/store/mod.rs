@@ -3,10 +3,13 @@
 //! docs/HANDOFF.md generalization items #1, #6 and #7).
 //!
 //! Invariants:
-//! - **Encrypted at rest.** SQLCipher (AES-256) with a raw 32-byte key derived
-//!   as `hex(SHA-256(passphrase))` and installed via `PRAGMA key = "x'..'"`.
-//!   Opening with a wrong key fails closed on the first page read. The raw
-//!   `.db` bytes never contain plaintext bodies, subjects or senders.
+//! - **Encrypted at rest.** SQLCipher (AES-256). Passphrase opens
+//!   ([`NativeStore::open`]) use SQLCipher's native PBKDF2-HMAC-SHA512
+//!   (256,000 iterations with per-database random salt); hardware-backed
+//!   32-byte keys (Android Keystore / StrongBox / Keychain) use
+//!   [`NativeStore::open_raw_key`]. Opening with a wrong key fails closed on
+//!   the first page read. The raw `.db` bytes never contain plaintext bodies,
+//!   subjects or senders.
 //! - **Crash-recoverable.** WAL journal, `PRAGMA foreign_keys = ON`,
 //!   `PRAGMA secure_delete = ON` (freed pages are zeroed, so deletions do not
 //!   leave plaintext behind in the file), and every mutation runs inside one
@@ -160,8 +163,9 @@ pub struct NativeStore {
 }
 
 impl NativeStore {
-    /// Open (creating if necessary) the encrypted store at `path`, deriving
-    /// the SQLCipher raw key from `passphrase`. Fails closed with
+    /// Open (creating if necessary) the encrypted store at `path` using a
+    /// human passphrase protected by SQLCipher's PBKDF2-HMAC-SHA512 KDF
+    /// (256,000 iterations, per-DB random salt). Fails closed with
     /// [`StoreError::Auth`] when `path` is an existing database and the
     /// passphrase is wrong.
     pub fn open(path: &Path, passphrase: &str) -> Result<Self> {
@@ -170,16 +174,39 @@ impl NativeStore {
                 "Passphrase must not be empty.".into(),
             ));
         }
+        if passphrase.contains('\0') {
+            return Err(StoreError::InvalidInput(
+                "Passphrase must not contain NUL bytes.".into(),
+            ));
+        }
+        // SQL string-literal quoting for PRAGMA key: escape single quotes by
+        // doubling them so SQLCipher derives the key via PBKDF2-HMAC-SHA512.
+        let escaped = passphrase.replace('\'', "''");
+        let pragma = format!("PRAGMA key = '{escaped}';");
+        Self::open_with_key_pragma(path, &pragma)
+    }
+
+    /// Open (creating if necessary) the encrypted store at `path` using a
+    /// high-entropy 32-byte key (e.g. from Android StrongBox / Keystore or
+    /// macOS Keychain). Passes the raw 256-bit key via SQLCipher's `x'..'`.
+    pub fn open_raw_key(path: &Path, key: &[u8; 32]) -> Result<Self> {
+        let mut key_hex = String::with_capacity(64);
+        for b in key {
+            use std::fmt::Write as _;
+            let _ = write!(&mut key_hex, "{b:02x}");
+        }
+        let pragma = format!("PRAGMA key = \"x'{key_hex}'\";");
+        Self::open_with_key_pragma(path, &pragma)
+    }
+
+    fn open_with_key_pragma(path: &Path, key_pragma: &str) -> Result<Self> {
         let mut conn = Connection::open_with_flags(
             path,
             OpenFlags::SQLITE_OPEN_READ_WRITE
                 | OpenFlags::SQLITE_OPEN_CREATE
                 | OpenFlags::SQLITE_OPEN_FULL_MUTEX,
         )?;
-        // Raw 32-byte key in SQLCipher's x'..' form. The value is hex of a
-        // SHA-256 digest, so it is injection-safe by construction.
-        let key_hex = crate::locator::sha256_hex(passphrase.as_bytes());
-        conn.execute_batch(&format!("PRAGMA key = \"x'{key_hex}'\";"))?;
+        conn.execute_batch(key_pragma)?;
         // Authenticate immediately: the first page read fails closed on a
         // wrong key ("file is not a database").
         if let Err(e) = conn.query_row("SELECT count(*) FROM sqlite_master", [], |r| {
@@ -230,9 +257,13 @@ impl NativeStore {
     }
 
     /// Read one pragma row as a display string (journal_mode, cipher_version,
-    /// foreign_keys, secure_delete, ...). `name` is always an internal
-    /// constant, never user input.
+    /// foreign_keys, secure_delete, ...). Rejects non-identifier pragma names.
     pub fn pragma_value(&self, name: &str) -> Result<String> {
+        if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+            return Err(StoreError::InvalidInput(format!(
+                "invalid pragma name {name:?}"
+            )));
+        }
         let mut stmt = self.conn.prepare(&format!("PRAGMA {name}"))?;
         let mut rows = stmt.query([])?;
         let row = rows
