@@ -193,3 +193,8 @@ defined and no unresolved crypto symbols — exactly what CMake does for
   macOS/Linux hosts where CommonCrypto/OpenSSL serves); on Android it is the
   active provider. SHA-1 is included for completeness though SQLCipher 4
   defaults to SHA-512 everywhere.
+- **Security note (audit):** `core/src/store/ltc.rs` uses pure-Rust table-lookup
+  AES-256-CBC to keep this offline bring-up zero-new-crate and cross-provider
+  compatible; before external production release, replace the AES block cipher
+  in `ltc.rs` with audited constant-time / ARMv8-CE hardware AES (e.g.
+  BoringSSL or the `aes` crate with `armv8` target feature).

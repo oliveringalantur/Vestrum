@@ -31,6 +31,7 @@ class VaultKeyManager(
         const val DEFAULT_ALIAS = "vestrum_vault_dek_kek"
         private const val DEK_FILE = "vault_dek.bin"
         private const val DEK_SIZE = 32
+        private const val IV_SIZE = 12
         private const val GCM_TAG_BITS = 128
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
     }
@@ -51,16 +52,31 @@ class VaultKeyManager(
     fun createWrappedDek(forceStrongBox: Boolean = false): ByteArray {
         val dek = ByteArray(DEK_SIZE)
         SecureRandom().nextBytes(dek)
+        var succeeded = false
         try {
             val kek = keystoreKek(forceStrongBox)
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.ENCRYPT_MODE, kek)
-            val wrapped = cipher.doFinal(dek)
-            dekFile.parentFile?.mkdirs()
-            dekFile.writeBytes(wrapped)
-            return dek
+            val iv = cipher.iv
+            require(iv != null && iv.size == IV_SIZE) { "expected 12-byte GCM IV" }
+            val ciphertext = cipher.doFinal(dek)
+            // Persist [12-byte GCM IV || ciphertext || 16-byte GCM tag].
+            val blob = ByteArray(IV_SIZE + ciphertext.size)
+            System.arraycopy(iv, 0, blob, 0, IV_SIZE)
+            System.arraycopy(ciphertext, 0, blob, IV_SIZE, ciphertext.size)
+            try {
+                dekFile.parentFile?.mkdirs()
+                dekFile.writeBytes(blob)
+                succeeded = true
+                return dek
+            } finally {
+                blob.fill(0)
+                ciphertext.fill(0)
+            }
         } finally {
-            dek.fill(0)
+            // Only zero on failure; on success, ownership transfers to caller
+            // (who MUST zero `dek.fill(0)` in its own `finally` block).
+            if (!succeeded) dek.fill(0)
         }
     }
 
@@ -73,12 +89,12 @@ class VaultKeyManager(
         require(hasWrappedDek()) { "no wrapped vault DEK at ${dekFile.absolutePath}" }
         val wrapped = dekFile.readBytes()
         try {
+            require(wrapped.size > IV_SIZE + 16) { "corrupted wrapped vault DEK (${wrapped.size} bytes)" }
             val kek = keystoreKek(false)
             val cipher = Cipher.getInstance(TRANSFORMATION)
-            // Android's GCM ciphertext carries the IV in the first 12 bytes.
-            val iv = wrapped.copyOfRange(0, 12)
+            val iv = wrapped.copyOfRange(0, IV_SIZE)
             cipher.init(Cipher.DECRYPT_MODE, kek, GCMParameterSpec(GCM_TAG_BITS, iv))
-            val dek = cipher.doFinal(wrapped.copyOfRange(12, wrapped.size))
+            val dek = cipher.doFinal(wrapped.copyOfRange(IV_SIZE, wrapped.size))
             require(dek.size == DEK_SIZE) { "unwrapped DEK must be 32 bytes, got ${dek.size}" }
             return dek
         } finally {
@@ -99,24 +115,29 @@ class VaultKeyManager(
         ks.load(null)
         (ks.getEntry(alias, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
 
-        val builder = KeyGenParameterSpec.Builder(
-            alias,
-            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
-        )
-            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-            .setKeySize(256)
+        fun makeSpec(strongBox: Boolean): KeyGenParameterSpec {
+            val b = KeyGenParameterSpec.Builder(
+                alias,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+            if (strongBox && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                b.setIsStrongBoxBacked(true)
+            }
+            return b.build()
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            // Prefer StrongBox; fall back to the regular TEE-backed Keystore
-            // when the device does not provide a StrongBox implementation.
+            // Prefer StrongBox; fall back to a fresh TEE-backed spec when the
+            // device does not provide a StrongBox implementation.
             try {
-                builder.setIsStrongBoxBacked(true)
-                return generate(ks, builder.build())
+                return generate(ks, makeSpec(true))
             } catch (_: Exception) {
                 if (forceStrongBox) throw IllegalStateException("StrongBox unavailable on this device")
             }
         }
-        return generate(ks, builder.build())
+        return generate(ks, makeSpec(false))
     }
 
     private fun generate(ks: KeyStore, spec: KeyGenParameterSpec): SecretKey {
