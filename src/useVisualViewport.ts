@@ -3,6 +3,10 @@
 // fake keyboard. Sets two CSS variables on :root:
 //   --vvh  visualViewport height in px (the app shell height)
 //   --ime  px the IME (or browser chrome) occludes at the bottom
+// --ime is only the *residual* occlusion (innerHeight - vv.height), so when
+// Android's native WindowInsets already shrank the WebView container
+// (MainActivity.java), innerHeight == vv.height and --ime is exactly 0 — the
+// composer is offset once, never twice.
 export function applyVisualViewport() {
   const root = document.documentElement;
   const vv = window.visualViewport;

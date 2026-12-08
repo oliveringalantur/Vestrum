@@ -12,6 +12,7 @@ import {
   Feather,
   FileStack,
   FolderOpen,
+  PanelLeft,
   Search,
   ShieldCheck,
   TrainFront,
@@ -371,22 +372,12 @@ function App() {
           className="iconBtn drawerBtn"
           aria-label="Open chat history and workspaces"
           aria-expanded={drawer}
+          aria-haspopup="dialog"
           onClick={openDrawer}
         >
-          <svg
-            width={22}
-            height={22}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.75"
-            strokeLinecap="round"
-            aria-hidden="true"
-          >
-            <line x1="6" y1="5" x2="6" y2="19" />
-            <line x1="12" y1="5" x2="12" y2="19" />
-            <line x1="18" y1="5" x2="18" y2="19" />
-          </svg>
+          <PanelLeft size={20} aria-hidden="true" />
+          <span className="drawerBtnLabel">Chat</span>
+          <ChevronDown size={14} className="drawerBtnChevron" aria-hidden="true" />
         </button>
         <button
           className="tier"

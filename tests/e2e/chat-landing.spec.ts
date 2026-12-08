@@ -207,6 +207,109 @@ test("landing shows the centered dictionary entry and only the two top-bar contr
   expect(sizes.composerBottom).toBeLessThanOrEqual(sizes.vh);
 });
 
+test("top-left trigger is a chatbot menu switcher (sidebar glyph + Chat + chevron, zero feather)", async ({
+  page,
+}) => {
+  const btn = page.getByRole("button", { name: "Open chat history and workspaces" });
+  await expect(btn).toBeVisible();
+  await expect(btn).toHaveAttribute("aria-haspopup", "dialog");
+  await expect(btn).toHaveAttribute("aria-expanded", "false");
+  const box = (await btn.boundingBox())!;
+  expect(box.width).toBeGreaterThanOrEqual(44);
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  const glyph = await btn.evaluate((el) => ({
+    svgs: el.querySelectorAll("svg").length,
+    html: el.innerHTML,
+    text: (el.textContent ?? "").trim(),
+  }));
+  // "Chat" label plus exactly the PanelLeft + ChevronDown glyphs
+  expect(glyph.text).toContain("Chat");
+  expect(glyph.svgs).toBe(2);
+  expect(glyph.html).toContain("M9 3v18"); // lucide PanelLeft divider
+  // zero Feather icon anywhere in the topbar (lucide feather strokes)
+  const topbar = await page.locator(".topbar").innerHTML();
+  for (const featherStroke of ["M14.086 18.412", "M16 8 2 22", "M17.488 15H9"])
+    expect(topbar).not.toContain(featherStroke);
+  // clicking the trigger opens the left-hand drawer with history + workspaces
+  await btn.click();
+  const drawer = page.getByRole("dialog", { name: "Chat history and workspaces" });
+  await expect(drawer).toBeVisible();
+  await expect(btn).toHaveAttribute("aria-expanded", "true");
+  const d = (await drawer.boundingBox())!;
+  expect(d.x).toBeLessThanOrEqual(1); // flush left
+  await expect(drawer.getByRole("button", { name: "Vault", exact: true })).toBeVisible();
+  await expect(drawer.getByRole("button", { name: /Return to chat/ })).toBeVisible();
+  await closeDrawer(page);
+  await expect(btn).toHaveAttribute("aria-expanded", "false");
+});
+
+test("composer rides above the real IME exactly once (native container shrink and visualViewport-only shrink)", async ({
+  page,
+}) => {
+  const original = page.viewportSize()!;
+  const composerBox = () =>
+    page.evaluate(() => {
+      const c = document.querySelector(".composer")!.getBoundingClientRect();
+      const cs = getComputedStyle(document.documentElement);
+      return {
+        ime: cs.getPropertyValue("--ime").trim(),
+        vvh: cs.getPropertyValue("--vvh").trim(),
+        bottom: c.bottom,
+        vh: innerHeight,
+      };
+    });
+  // Case A — Android native WindowInsets (MainActivity.java): the WebView
+  // container itself shrinks, so innerHeight == vv.height and --ime must stay
+  // 0px (no double offset); the composer stays pinned to the visible bottom.
+  await page.setViewportSize({ width: original.width, height: original.height - 300 });
+  await page.waitForTimeout(120);
+  const native = await composerBox();
+  expect(native.ime).toBe("0px");
+  expect(native.bottom).toBeLessThanOrEqual(native.vh);
+  expect(native.bottom).toBeGreaterThan(native.vh - 30); // 10px margin + safe area
+  await page.setViewportSize(original);
+  await page.waitForTimeout(120);
+  // Case B — mobile browser: only visualViewport shrinks (URL bar / IME in
+  // Chrome), innerHeight stays. --ime carries the occlusion exactly once.
+  await page.addInitScript(() => {
+    const real = window.visualViewport!;
+    let override: number | null = null;
+    Object.defineProperty(window, "visualViewport", {
+      configurable: true,
+      value: {
+        get width() { return real.width; },
+        get height() { return override ?? real.height; },
+        get offsetLeft() { return real.offsetLeft; },
+        get offsetTop() { return 0; },
+        get pageLeft() { return real.pageLeft; },
+        get pageTop() { return real.pageTop; },
+        get scale() { return real.scale; },
+        addEventListener: real.addEventListener.bind(real),
+        removeEventListener: real.removeEventListener.bind(real),
+        dispatchEvent: real.dispatchEvent.bind(real),
+      },
+    });
+    (window as unknown as { __shrinkVv: (px: number) => void }).__shrinkVv = (px: number) => {
+      // Capture the current real height lazily: on mobile emulation the
+      // init-time visual viewport is not the final layout viewport yet.
+      override = real.height - px;
+      real.dispatchEvent(new Event("resize"));
+    };
+  });
+  await page.goto("/");
+  await waitLanding(page);
+  await page.evaluate(() => (window as unknown as { __shrinkVv: (px: number) => void }).__shrinkVv(300));
+  await page.waitForTimeout(120);
+  const shrunk = await composerBox();
+  expect(shrunk.ime).toBe("300px");
+  expect(shrunk.vvh).toBe(shrunk.vh - 300 + "px");
+  // pinned to the bottom of the *visible* viewport, offset exactly once
+  // (not 2 x 300px): 300px IME + 10px margin above the layout-viewport bottom
+  const visibleBottom = shrunk.vh - 300;
+  expect(shrunk.bottom).toBeLessThanOrEqual(visibleBottom);
+  expect(shrunk.bottom).toBeGreaterThan(visibleBottom - 30);
+});
+
 test("drawer opens from the left, traps focus, and every close path keeps the draft", async ({
   page,
 }) => {

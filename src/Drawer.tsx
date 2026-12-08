@@ -2,11 +2,12 @@ import { useEffect, useRef } from "react";
 import { ArrowLeft, Compass, LibraryBig, LockKeyhole, MessageSquarePlus, ScrollText } from "lucide-react";
 import type { ChatApi, Thread } from "./chatState";
 
-// The only top-bar navigation: a three-line drawer over the left half of the
-// conversation. Workspace tabs on top, then new chat + thread titles, and a
-// return-to-chat control at the bottom right. Back (Android hardware back via
-// a pushed history state), Escape, the backdrop and the return control all
-// close it onto the same draft/thread and restore focus.
+// The only top-bar navigation: the top-left "Chat" switcher (sidebar glyph +
+// chevron) opens a drawer over the left half of the conversation. Workspace
+// tabs on top, then new chat + thread titles, and a return-to-chat control at
+// the bottom right. Back (Android hardware back via a pushed history state),
+// Escape, the backdrop and the return control all close it onto the same
+// draft/thread and restore focus.
 export type DrawerPage = "Vault" | "Knowledge" | "Life" | "Intelligence";
 
 const TABS: [DrawerPage, typeof LockKeyhole][] = [

@@ -1088,13 +1088,22 @@ dialog h2 {
 /* ===== Chat-first shell (docs/CHAT-INTERACTION.md) ===== */
 /* The app fills the real visual viewport (--vvh, set from
    window.visualViewport); the composer is fixed above the actual IME
-   (--ime) with the safe-area inset. No fake keyboard anywhere. */
+   (--ime) with the safe-area inset. No fake keyboard anywhere. On Android
+   the native WindowInsets (MainActivity.java) shrink the WebView itself, so
+   --ime computes to 0 there; in a mobile browser only visualViewport shrinks
+   and --ime carries the difference — one offset either way, never two. */
 .app { height: var(--vvh, 100dvh); display: flex; flex-direction: column; }
 .app > main { flex: 1; min-height: 0; overflow: auto; }
 .app > main.chatStage { overflow: hidden; max-width: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .topbar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 58px; padding: 6px clamp(10px, 2.5vw, 22px); }
 .iconBtn { width: 44px; height: 44px; flex: none; border-radius: 50%; display: grid; place-items: center; color: var(--ink); }
 .iconBtn:hover { background: #efe9ef; }
+/* Top-left menu trigger: sidebar glyph + "Chat" + chevron reads as the modern
+   chatbot dropdown switcher and opens the left-hand drawer dialog. Pill shape
+   with a generous >= 44px touch target, warm ink-on-paper Spectral styling. */
+.drawerBtn { width: auto; height: 44px; border-radius: 22px; padding: 0 13px 0 11px; display: inline-flex; align-items: center; gap: 7px; font-weight: 600; font-size: 15.5px; letter-spacing: -0.01em; color: var(--ink); }
+.drawerBtn[aria-expanded="true"] { background: #efe9ef; }
+.drawerBtnChevron { color: var(--muted); flex: none; }
 .backToChat { display: inline-flex; align-items: center; gap: 4px; color: var(--purple); font-size: 11px; letter-spacing: 0.13em; text-transform: uppercase; font-weight: 600; padding: 2px 0; }
 .tierNote { color: var(--purple); font-size: 13.5px; line-height: 1.45; }
 .tierRow { width: 100%; text-align: left; background: transparent; font: inherit; cursor: pointer; }

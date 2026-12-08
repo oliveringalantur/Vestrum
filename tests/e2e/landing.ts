@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 
 // Landing helpers for the chat-first shell after the chat-landing slice: the
-// only top-bar controls are the three-line drawer and the tier selector, and
+// only top-bar controls are the top-left "Chat" menu switcher and the tier selector, and
 // the boot sample is the synthetic fixture pack (fixtures/mail), so the desk
 // starts with the reviewed Alpine fixture files already present. The named
 // public-archive vault stays loadable on demand through the Vault page.

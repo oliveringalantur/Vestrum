@@ -1,6 +1,6 @@
 // Shared navigation helpers for the chat-first shell: the only top-bar
-// controls are the three-line drawer and the tier selector, so workspace
-// pages are reached through the drawer's tabs.
+// controls are the top-left "Chat" menu switcher (opens the drawer) and the
+// tier selector, so workspace pages are reached through the drawer's tabs.
 import { expect, type Page } from "@playwright/test";
 
 export const DRAWER_BTN = "Open chat history and workspaces";

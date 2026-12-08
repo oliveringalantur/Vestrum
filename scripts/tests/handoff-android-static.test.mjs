@@ -176,6 +176,49 @@ test("MainActivity lockdown: navigation, file access, media gesture, keyboard co
     assert.ok(configChanges.includes(c), `configChanges includes ${c}`);
 });
 
+test("MainActivity insets: edge-to-edge IME resize handled natively (targetSdk 37)", () => {
+  // From targetSdk 35 (this app targets 37) edge-to-edge is enforced and
+  // adjustResize alone does not resize the WebView when the soft keyboard
+  // opens, so the activity must consume the window insets itself and pad the
+  // WebView container by the exact IME height.
+  const gradle = read("android/app/build.gradle");
+  assert.ok(/targetSdk\s+37/.test(gradle), "targetSdk 37 (edge-to-edge enforced)");
+  assert.ok(/FrameLayout/.test(mainActivity), "WebView wrapped in a container");
+  assert.ok(/setOnApplyWindowInsetsListener/.test(mainActivity), "insets listener attached to the container");
+  assert.ok(/WindowInsets\.Type\.systemBars\(\)/.test(mainActivity), "listens for systemBars insets");
+  assert.ok(/WindowInsets\.Type\.displayCutout\(\)/.test(mainActivity), "listens for displayCutout insets");
+  assert.ok(/WindowInsets\.Type\.ime\(\)/.test(mainActivity), "listens for IME insets");
+  assert.ok(/SDK_INT >= Build\.VERSION_CODES\.R/.test(mainActivity), "API 30+ typed-insets branch");
+  assert.ok(/Math\.max\(bars\.bottom, ime\.bottom\)/.test(mainActivity),
+    "bottom padding = max(systemBars/cutout bottom, IME bottom)");
+  assert.ok(/container\.setPadding\(bars\.left, bars\.top, bars\.right/.test(mainActivity),
+    "left/top/right padding from systemBars|cutout");
+  assert.ok(/getSystemWindowInset/.test(mainActivity), "API 26-29 fallback uses getSystemWindowInset*");
+  assert.ok(/WindowInsets\.CONSUMED/.test(mainActivity), "API 30+ returns WindowInsets.CONSUMED");
+  assert.ok(/consumeSystemWindowInsets\(\)/.test(mainActivity), "API 26-29 consumes insets (no double-apply)");
+  assert.ok(
+    mainActivity.indexOf("setContentView") > -1 &&
+      mainActivity.indexOf("setContentView") < mainActivity.indexOf("requestApplyInsets()"),
+    "requestApplyInsets() is called after setContentView(...)",
+  );
+});
+
+test("web shell: no double IME offset when native WindowInsets shrink the WebView", () => {
+  const vv = read("src/useVisualViewport.ts");
+  const css = read("src/style.css");
+  // --vvh tracks the visual viewport height; --ime is only the residual
+  // occlusion, so when Android's native insets already shrank the WebView
+  // (innerHeight == vv.height) --ime computes to exactly 0px.
+  assert.ok(/--vvh/.test(vv) && /vv\.height \+ "px"/.test(vv), "--vvh = visualViewport height");
+  assert.ok(/Math\.max\(0, window\.innerHeight - vv\.height - vv\.offsetTop\)/.test(vv),
+    "--ime is the residual occlusion only (0 when the native container already shrank)");
+  assert.ok(/\.app \{ height: var\(--vvh, 100dvh\)/.test(css), "app shell height = visual viewport");
+  assert.ok(
+    /bottom: calc\(var\(--ime, 0px\) \+ env\(safe-area-inset-bottom, 0px\) \+ 10px\)/.test(css),
+    "composer is offset exactly once (--ime + safe-area) at the visible bottom",
+  );
+});
+
 test("engine server: loopback 127.0.0.1:8000 only", () => {
   assert.ok(/127\.0\.0\.1/.test(engineServer), "binds 127.0.0.1");
   assert.ok(/8000/.test(engineServer), "port 8000");

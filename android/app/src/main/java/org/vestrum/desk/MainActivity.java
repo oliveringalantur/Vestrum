@@ -3,15 +3,19 @@ package org.vestrum.desk;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.graphics.Insets;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.View;
+import android.view.WindowInsets;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 import android.widget.TextView;
 
 import org.vestrum.desk.engine.EngineHost;
@@ -98,7 +102,40 @@ public final class MainActivity extends Activity {
                 return true;
             }
         });
-        setContentView(webView);
+        // Edge-to-edge layout is enforced from targetSdk 35 (this app targets
+        // SDK 37), so android:windowSoftInputMode="adjustResize" alone no
+        // longer resizes the WebView when the soft keyboard opens. Wrap the
+        // WebView in a container and consume the window insets ourselves:
+        // system bars + display cutout pad all four edges and the IME height
+        // pads the bottom (max of the two), which physically shrinks the
+        // WebView to the exact space left above the real keyboard. The web
+        // layer then sees window.innerHeight == visualViewport.height, so
+        // useVisualViewport.ts computes --ime = 0 and the composer is never
+        // double-offset (src/useVisualViewport.ts, src/style.css).
+        FrameLayout root = new FrameLayout(this);
+        root.addView(webView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+        root.setOnApplyWindowInsetsListener((container, insets) -> {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                Insets bars = insets.getInsets(
+                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                Insets ime = insets.getInsets(WindowInsets.Type.ime());
+                container.setPadding(bars.left, bars.top, bars.right,
+                        Math.max(bars.bottom, ime.bottom));
+                return WindowInsets.CONSUMED;
+            }
+            // API 26-29 has no typed IME insets; under adjustResize the system
+            // window insets already include the visible soft keyboard.
+            container.setPadding(
+                    insets.getSystemWindowInsetLeft(),
+                    insets.getSystemWindowInsetTop(),
+                    insets.getSystemWindowInsetRight(),
+                    insets.getSystemWindowInsetBottom());
+            return insets.consumeSystemWindowInsets();
+        });
+        setContentView(root);
+        root.requestApplyInsets();
         webView.loadUrl(LoopbackServer.ORIGIN + "/index.html");
     }
 
