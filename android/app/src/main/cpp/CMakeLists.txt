@@ -65,3 +65,35 @@ set_target_properties(vestrumllama PROPERTIES
   CXX_STANDARD 17
   CXX_STANDARD_REQUIRED ON
   C_STANDARD 11)
+
+# ---------------------------------------------------------------------------
+# Encrypted NativeStore bridge (VADR-002 / VADR-005 / VADR-013).
+#
+# scripts/build-android-store.mjs cross-compiles vestrum-core to
+# aarch64-linux-android (SQLCipher compiled with the Rust-implemented
+# libtomcrypt crypto provider, core/src/store/ltc.rs) and stages
+# libvestrum_core.a into app/src/main/cpp/prebuilt/. android/app/build.gradle
+# passes -DVESTRUM_STORE_A=<prebuilt .a> and -DVESTRUM_STORE_INCLUDE=<core/include>.
+# The JNI shim links the staticlib into one self-contained libvestrumstore.so;
+# Kotlin (store/VaultStore.kt) talks to it through the C ABI in
+# core/include/vestrum_store.h. If the .a has not been built, this target is
+# skipped and the APK still assembles — VaultStore then reports the vault as
+# unavailable instead of crashing.
+# ---------------------------------------------------------------------------
+set(VESTRUM_STORE_A "" CACHE PATH "Path to the aarch64-linux-android libvestrum_core.a")
+set(VESTRUM_STORE_INCLUDE "" CACHE PATH "Path to core/include (vestrum_store.h)")
+if(VESTRUM_STORE_A AND VESTRUM_STORE_INCLUDE AND EXISTS "${VESTRUM_STORE_A}")
+  add_library(vestrumstore SHARED vestrum_store_jni.cpp)
+  target_include_directories(vestrumstore PRIVATE "${VESTRUM_STORE_INCLUDE}")
+  target_link_libraries(vestrumstore PRIVATE "${VESTRUM_STORE_A}" log android)
+  target_compile_options(vestrumstore PRIVATE -O3 -fvisibility=hidden)
+  set_target_properties(vestrumstore PROPERTIES
+    CXX_STANDARD 17
+    CXX_STANDARD_REQUIRED ON
+    # 16 KiB max-page-size keeps the .so loadable on 4 KiB- and 16 KiB-page
+    # devices (the physical Fold reports PAGE_SIZE 4096).
+    LINK_FLAGS "-Wl,-z,max-page-size=16384")
+  message(STATUS "vestrumstore: linking encrypted NativeStore bridge from ${VESTRUM_STORE_A}")
+else()
+  message(STATUS "vestrumstore: VESTRUM_STORE_A not found — skipping the encrypted-store JNI lib (run: npm run android:store)")
+endif()

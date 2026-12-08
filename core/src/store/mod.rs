@@ -52,6 +52,18 @@ mod ingest;
 mod search;
 mod vectors;
 
+/// C-ABI / JSON-RPC dispatch bridge for the Android host (VADR-002/005/013).
+/// Native-only like the rest of this module; the WASM bundle never sees it.
+#[cfg(not(target_arch = "wasm32"))]
+pub mod bridge;
+/// Rust implementation of SQLCipher's libtomcrypt crypto-provider symbols
+/// (AES-256-CBC, HMAC-SHA*, PBKDF2, urandom) used when cross-compiling to
+/// `aarch64-linux-android`, where the NDK ships neither OpenSSL nor
+/// libtomcrypt. Zero new crates; vector-tested on the host.
+#[cfg(not(target_arch = "wasm32"))]
+pub mod ltc;
+
+pub use bridge::{BridgeError, BridgeErrorKind, NativeStoreHandle};
 pub use corrections::{Correction, RebuildStats};
 pub use ingest::{DeleteOutcome, IngestOutcome, OccurrenceInfo, occurrence_id_for};
 pub use search::{Counts, SearchPassage};
@@ -233,14 +245,21 @@ impl NativeStore {
     /// Open (creating if necessary) the encrypted store at `path` using a
     /// high-entropy 32-byte key (e.g. from Android StrongBox / Keystore or
     /// macOS Keychain). Passes the raw 256-bit key via SQLCipher's `x'..'`.
+    /// The temporary hex-key and PRAGMA strings are volatile-zeroed before
+    /// this returns, so no key material lingers in freed heap memory.
     pub fn open_raw_key(path: &Path, key: &[u8; 32]) -> Result<Self> {
         let mut key_hex = String::with_capacity(64);
         for b in key {
             use std::fmt::Write as _;
             let _ = write!(&mut key_hex, "{b:02x}");
         }
-        let pragma = format!("PRAGMA key = \"x'{key_hex}'\";");
-        Self::open_with_key_pragma(path, &pragma)
+        let mut pragma = format!("PRAGMA key = \"x'{key_hex}'\";");
+        let result = Self::open_with_key_pragma(path, &pragma);
+        // Volatile-zero the temporary key material (hex key + PRAGMA string)
+        // so no key bytes linger in freed heap memory.
+        ltc::zeroize_bytes(unsafe { key_hex.as_mut_vec() });
+        ltc::zeroize_bytes(unsafe { pragma.as_mut_vec() });
+        result
     }
 
     fn open_with_key_pragma(path: &Path, key_pragma: &str) -> Result<Self> {

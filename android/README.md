@@ -20,7 +20,26 @@ android/
     HostBridge.java      window.vestrumAndroid.saveBytes — encrypted-vault export to Downloads
   app/src/main/assets/www/   synced from dist/ by scripts/android-sync.mjs (gitignored)
   app/src/main/res/xml/network_security_config.xml  cleartext allowed for 127.0.0.1 only
+  app/src/main/java/org/vestrum/desk/store/  VaultKeyManager.kt + VaultStore.kt (staged,
+    not yet called from MainActivity): Android Keystore-wrapped DEK + Kotlin wrapper over
+    the Rust C-ABI encrypted store bridge
+  app/src/main/cpp/vestrum_store_jni.cpp  JNI shim over core/include/vestrum_store.h,
+    linked against the aarch64-linux-android libvestrum_core.a staged by
+    scripts/build-android-store.mjs into app/src/main/cpp/prebuilt/ (gitignored)
 ```
+
+## Encrypted vault store (staged, VADR-002/005/013)
+
+`npm run android:store` cross-compiles `vestrum-core` for `aarch64-linux-android`
+(SQLCipher compiled with the Rust-implemented libtomcrypt crypto provider,
+`core/src/store/ltc.rs` — see docs/results/native-store-android.md) and stages
+`libvestrum_core.a`; CMake links it with `vestrum_store_jni.cpp` into
+`libvestrumstore.so` inside the APK. `store/VaultStore.kt` wraps the C ABI
+(`vestrum_store_open_raw_key` / `vestrum_store_call` / `vestrum_store_close`)
+and `store/VaultKeyManager.kt` keeps a random 32-byte DEK wrapped by an Android
+Keystore AES/GCM KEK (StrongBox preferred, TEE fallback), persisting only the
+wrapped ciphertext. `MainActivity` and the WebView flow are unchanged; the
+vault classes are compiled and packaged but not yet invoked.
 
 ## Build
 

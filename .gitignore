@@ -22,3 +22,7 @@ android/local.properties
 *.apk
 *.gguf
 *.litertlm
+
+# Rust staticlib staged for the Android JNI shim (built by
+# scripts/build-android-store.mjs; machine-local build product).
+android/app/src/main/cpp/prebuilt/

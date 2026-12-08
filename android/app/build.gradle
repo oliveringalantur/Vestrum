@@ -8,6 +8,16 @@ def llamaCppDir = findProperty("llamaCppDir")
     ?: System.getenv("LLAMA_CPP_DIR")
     ?: "${System.getProperty("user.home")}/Projects/vestrum-app/.tooling/llama.cpp"
 
+// Rust encrypted-store staticlib (VADR-002/005/013), staged by
+// scripts/build-android-store.mjs (run via `npm run android:store` or as part
+// of `npm run android:apk`). The argument is only passed when the file exists,
+// so adding/removing it changes the CMake arguments and forces a reconfigure:
+// without the .a, CMake skips the vestrumstore target and the APK still
+// assembles (VaultStore then reports the vault as unavailable at runtime).
+def vestrumStoreAFile = file("${rootDir}/app/src/main/cpp/prebuilt/libvestrum_core.a")
+def vestrumStoreA = vestrumStoreAFile.exists() ? vestrumStoreAFile.absolutePath : ""
+def vestrumStoreInclude = "${rootDir}/../core/include"
+
 android {
     namespace "org.vestrum.desk"
     compileSdk 37
@@ -25,6 +35,9 @@ android {
         externalNativeBuild {
             cmake {
                 arguments "-DLLAMA_CPP_DIR=${llamaCppDir}",
+                    // Encrypted NativeStore JNI bridge (libvestrumstore.so).
+                    "-DVESTRUM_STORE_A=${vestrumStoreA}",
+                    "-DVESTRUM_STORE_INCLUDE=${vestrumStoreInclude}",
                     // assembleDebug makes AGP pass -DCMAKE_BUILD_TYPE=Debug,
                     // which compiles all of ggml/llama (the quantized Q4_0
                     // matmul kernels) at -O0 — measured ~50-100x slower than

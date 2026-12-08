@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [lib]
-crate-type = ["cdylib", "rlib"]
+crate-type = ["cdylib", "rlib", "staticlib"]
 
 # Native-only CLI for the persistent encrypted store (VADR-002/005/013).
 # Binaries are host-only; the WASM build uses `--lib` and never touches them.

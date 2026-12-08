@@ -13,11 +13,12 @@
     "check": "cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test && npm run eval && npm run eval:passages && npm run test:gate && npm run build && npm run e2e",
     "inspect": "node scripts/inspect.mjs",
     "android:sync": "node scripts/android-sync.mjs",
-    "android:apk": "npm run build && node scripts/android-sync.mjs && cd android && ./gradlew assembleDebug",
+    "android:apk": "npm run build && node scripts/build-android-store.mjs && node scripts/android-sync.mjs && cd android && ./gradlew assembleDebug",
     "vibe:vision": "node scripts/vibe-vision.mjs",
     "eval:passages": "cargo run -q --release -p vestrum-core --bin evaluate_passages",
     "test:gate": "node --test \"scripts/tests/*.test.mjs\"",
-    "splash:accept": "node scripts/splash-accept.mjs"
+    "splash:accept": "node scripts/splash-accept.mjs",
+    "android:store": "node scripts/build-android-store.mjs"
   },
   "dependencies": {
     "@fontsource/spectral": "^5.3.0",
