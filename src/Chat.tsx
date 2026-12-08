@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { nativeHost, parseJson, type NativeEngineState, type NativeSpeechState } from "./nativeHost";
+import { extractStreamingAnswer } from "./splashStream";
 import { EFFORTS, effortSupport, type EngineCaps, type Effort } from "./effort";
 import type { ChatApi, Thread, Turn } from "./chatState";
 import type { Locator, Overview } from "./types";
@@ -97,10 +98,10 @@ async function copyText(text: string): Promise<boolean> {
  * italics, no surrounding quotes). Paragraph breaks the model returned
  * (blank-line separated) become separate <p> elements; single newlines
  * (e.g. bullet lists) become clean <br> line breaks. */
-function AnswerBody({ text }: { text: string }) {
+function AnswerBody({ text, streaming = false }: { text: string; streaming?: boolean }) {
   const paragraphs = text.split(/\n{2,}/).map((p) => p.split("\n"));
   return (
-    <div className="verifiedAnswer">
+    <div className={streaming ? "verifiedAnswer streamingDraft" : "verifiedAnswer"}>
       {paragraphs.map((lines, i) => (
         <p key={i}>
           {lines.map((line, j) => (
@@ -165,16 +166,21 @@ function TurnView({
       <p className="userTurn">{turn.question}</p>
       <div className="assistantTurn">
         {turn.phase === "waiting" && <PrefillEntry />}
-        {turn.phase === "streaming" && (
-          // Verification boundary (docs/CHAT-INTERACTION.md): a partial
-          // structured reply cannot support a claim, so the raw stream is
-          // buffered (turn.streamed) and NEVER rendered — the prefill stays
-          // until Rust verifies, with only a non-claim status line.
-          <>
-            <PrefillEntry />
-            <p className="turnMeta">Receiving from the on-device engine · not yet verified</p>
-          </>
-        )}
+        {turn.phase === "streaming" &&
+          (() => {
+            const liveDraft = extractStreamingAnswer(turn.streamed ?? "");
+            // Prefill / thinking: keep the "Vestrum est …" dictionary entry on
+            // screen until decoded prose tokens begin arriving, then stream the
+            // answer text live while Rust waits for the clean stop to verify
+            // citations and provenance fail-closed.
+            if (!liveDraft) return <PrefillEntry />;
+            return (
+              <>
+                <AnswerBody text={liveDraft} streaming />
+                <p className="turnMeta">Verifying sources…</p>
+              </>
+            );
+          })()}
         {turn.phase === "verified" && turn.result && (
           <>
             {turn.fallback ? (

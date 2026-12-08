@@ -60,7 +60,7 @@ add_library(vestrumllama SHARED vestrum_llama_jni.cpp)
 target_link_libraries(vestrumllama PRIVATE llama llama-common ggml log)
 # Release already implies -O3; the explicit flag keeps the JNI TU optimized
 # even if the build type is changed again.
-target_compile_options(vestrumllama PRIVATE -O3 -fvisibility=hidden)
+target_compile_options(vestrumllama PRIVATE -O3 -march=${GGML_CPU_ARM_ARCH} -fvisibility=hidden)
 set_target_properties(vestrumllama PROPERTIES
   CXX_STANDARD 17
   CXX_STANDARD_REQUIRED ON

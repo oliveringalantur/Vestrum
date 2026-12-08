@@ -147,8 +147,8 @@ class LlamaCppEngine(private val modelPath: String) : OnDeviceEngine {
         const val MAX_OUTPUT_CAP = 4096
         /** The reasoning template is honored per request. */
         const val THINKING_SUPPORTED = true
-        /** Generation threads on the big cores of the qualification handset. */
-        private const val THREADS = 4
+        /** Generation threads on the big cores of the qualification handset (prefill uses up to 8 cores in native). */
+        private val THREADS = Runtime.getRuntime().availableProcessors().coerceIn(4, 6)
 
         init {
             System.loadLibrary("vestrumllama")

@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const { createSseParser, createStreamAccumulator } = await import(
+const { createSseParser, createStreamAccumulator, extractStreamingAnswer } = await import(
   "../../src/splashStream.ts"
 );
 
@@ -133,4 +133,24 @@ test("non-JSON / malformed events are ignored by the accumulator", () => {
   assert.equal(acc.content, "");
   assert.equal(acc.reportedModel, null);
   assert.equal(acc.finishReason, null);
+});
+
+test("extractStreamingAnswer reveals prose progressively without exposing JSON or <think>", () => {
+  assert.equal(extractStreamingAnswer(""), null);
+  assert.equal(extractStreamingAnswer('{"status":"answered"'), null);
+  assert.equal(extractStreamingAnswer('{"status":"abstain","answer":null,"citations":[]}'), null);
+  assert.equal(extractStreamingAnswer("<think>internal reasoning..."), null);
+  assert.equal(
+    extractStreamingAnswer('<think>ok</think>{"status":"answered","answer":"Hello\\n\\"world\\""'),
+    'Hello\n"world"',
+  );
+  // Partial escape at chunk boundary is held cleanly rather than emitting stray backslashes.
+  assert.equal(
+    extractStreamingAnswer('{"status":"answered","answer":"Line one\\'),
+    "Line one",
+  );
+  assert.equal(
+    extractStreamingAnswer('{"status":"answered","answer":"Caf\\u00e9","citations":[1]}'),
+    "Café",
+  );
 });

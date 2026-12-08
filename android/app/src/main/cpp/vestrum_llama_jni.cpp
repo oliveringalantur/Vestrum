@@ -10,8 +10,11 @@
 // Kotlin @Synchronized engine methods.
 #include <jni.h>
 #include <android/log.h>
+#include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "llama.h"
@@ -40,6 +43,29 @@ const char* kJsonObjectGrammar =
     "number ::= (\"-\"? ([0-9] | [1-9] [0-9]{0,15})) (\".\" [0-9]+)? ([eE] [-+]? [0-9] [1-9] [0-9]{0,15})? ws\n"
     "ws     ::= | \" \" | \"\\n\" [ \\t]{0,20}\n";
 
+// Exact Vestrum reader reply grammar: enforces the strict discriminated union
+// required by core/src/splash.rs commit() by construction, so a 1.7B model can
+// never attach a non-null answer to "abstain"/"ambiguous" or cite indices on
+// "abstain". Keys stay in canonical order ("status", "answer", "citations",
+// "reason") so "answer" begins streaming immediately after prefill.
+const char* kVestrumReplyBody =
+    "reply     ::= answered | abstain | ambiguous\n"
+    "answered  ::= \"{\" ws \"\\\"status\\\"\" ws \":\" ws \"\\\"answered\\\"\" ws \",\" ws \"\\\"answer\\\"\" ws \":\" ws string \",\" ws \"\\\"citations\\\"\" ws \":\" ws poslist \",\" ws \"\\\"reason\\\"\" ws \":\" ws string \"}\" ws\n"
+    "abstain   ::= \"{\" ws \"\\\"status\\\"\" ws \":\" ws \"\\\"abstain\\\"\" ws \",\" ws \"\\\"answer\\\"\" ws \":\" ws \"null\" ws \",\" ws \"\\\"citations\\\"\" ws \":\" ws \"[]\" ws \",\" ws \"\\\"reason\\\"\" ws \":\" ws string \"}\" ws\n"
+    "ambiguous ::= \"{\" ws \"\\\"status\\\"\" ws \":\" ws \"\\\"ambiguous\\\"\" ws \",\" ws \"\\\"answer\\\"\" ws \":\" ws \"null\" ws \",\" ws \"\\\"citations\\\"\" ws \":\" ws pairlist \",\" ws \"\\\"reason\\\"\" ws \":\" ws string \"}\" ws\n"
+    "posint    ::= [1-9] [0-9]?\n"
+    "poslist   ::= \"[\" ws posint ws (\",\" ws posint ws)* \"]\" ws\n"
+    "pairlist  ::= \"[\" ws posint ws \",\" ws posint ws (\",\" ws posint ws)* \"]\" ws\n"
+    "string    ::= \"\\\"\" ( [^\"\\\\\\x7F\\x00-\\x1F] | \"\\\\\" ([\"\\\\bfnrt] | \"u\" [0-9a-fA-F]{4}) )* \"\\\"\" ws\n"
+    "ws        ::= | \" \" | \"\\n\" [ \\t]{0,8}\n";
+
+const char* kVestrumReplyGrammar =
+    "root      ::= reply\n";
+
+const char* kVestrumReplyThinkGrammar =
+    "root      ::= think? reply\n"
+    "think     ::= \"<think>\" ( [^<] | \"<\" [^/] | \"<\" \"/\" [^t] )* \"</think>\" ws\n";
+
 // Same clean JSON-object grammar, but with an OPTIONAL leading
 // `<think>...</think>` reasoning block (allowed when the request enables
 // thinking). The block's inner text may contain any character except a '<'
@@ -60,6 +86,7 @@ struct Engine {
     llama_context* ctx = nullptr;
     int n_ctx = 0;
     int n_threads = 0;
+    int n_threads_batch = 0;
 };
 
 Engine* engineOf(jlong handle) {
@@ -86,7 +113,7 @@ bool recreateContext(Engine* e, uint32_t nCtx) {
     cp.n_ubatch = 512;
     cp.n_seq_max = 1;
     cp.n_threads = e->n_threads;
-    cp.n_threads_batch = e->n_threads;
+    cp.n_threads_batch = e->n_threads_batch;
     e->ctx = llama_init_from_model(e->model, cp);
     if (!e->ctx) return false;
     e->n_ctx = (int) llama_n_ctx(e->ctx);
@@ -176,7 +203,11 @@ Java_org_vestrum_desk_engine_LlamaCppEngine_nativeLoad(JNIEnv* env, jclass, jstr
         delete e;
         return 0;
     }
-    e->n_threads = nThreads;
+    const int hw = std::max(1, (int) std::thread::hardware_concurrency());
+    e->n_threads = std::clamp((int) nThreads, 1, hw);
+    // Use up to all available big cores (capped at 8) for prompt prefill:
+    // prefill is compute-bound, while decode stays at e->n_threads.
+    e->n_threads_batch = std::clamp(hw, e->n_threads, 8);
     // Initial context at the small bound; nativeComplete grows it on demand
     // up to kMaxContext (16K) when a request needs it (Think longer).
     if (!recreateContext(e, (uint32_t) nCtx)) {
@@ -185,7 +216,8 @@ Java_org_vestrum_desk_engine_LlamaCppEngine_nativeLoad(JNIEnv* env, jclass, jstr
         delete e;
         return 0;
     }
-    LOGI("loaded %s (n_ctx=%d, threads=%d)", path.c_str(), e->n_ctx, e->n_threads);
+    LOGI("loaded %s (n_ctx=%d, threads=%d, batch_threads=%d, hw=%d)",
+         path.c_str(), e->n_ctx, e->n_threads, e->n_threads_batch, hw);
     return (jlong) (intptr_t) e;
 }
 
@@ -249,7 +281,14 @@ Java_org_vestrum_desk_engine_LlamaCppEngine_nativeComplete(
     // is strict JSON by construction — with an optional <think>...</think>
     // prefix allowed when thinking is on (stripped before parsing below).
     std::string grammar;
-    if (jsonObject == JNI_TRUE) grammar = wantThinking ? kJsonObjectThinkGrammar : kJsonObjectGrammar;
+    if (jsonObject == JNI_TRUE) {
+        const bool isReaderReply = system.find("Vestrum's on-device evidence reader") != std::string::npos;
+        if (isReaderReply) {
+            grammar = std::string(wantThinking ? kVestrumReplyThinkGrammar : kVestrumReplyGrammar) + kVestrumReplyBody;
+        } else {
+            grammar = wantThinking ? kJsonObjectThinkGrammar : kJsonObjectGrammar;
+        }
+    }
 
     const llama_vocab* vocab = llama_model_get_vocab(e->model);
     const std::vector<llama_token> promptTokens = common_tokenize(vocab, prompt, true, true);
@@ -271,6 +310,7 @@ Java_org_vestrum_desk_engine_LlamaCppEngine_nativeComplete(
         }
     }
 
+    const auto tStart = std::chrono::steady_clock::now();
     // Fresh KV state per request: completions stay independent.
     llama_memory_clear(llama_get_memory(e->ctx), true);
 
@@ -293,15 +333,16 @@ Java_org_vestrum_desk_engine_LlamaCppEngine_nativeComplete(
             return env->NewStringUTF(errorJson("prompt decode failed").c_str());
         }
     }
+    const auto tPrefillEnd = std::chrono::steady_clock::now();
 
-    // Deterministic sampler: temperature 0 (argmax) + fixed seed; the JSON
-    // grammar (when requested) constrains the logits before sampling.
+    // Deterministic greedy sampler; the JSON grammar (when requested)
+    // constrains the logits before argmax.
+    (void) seed;
     llama_sampler* smpl = llama_sampler_chain_init(llama_sampler_chain_default_params());
     if (!grammar.empty()) {
         llama_sampler_chain_add(smpl, llama_sampler_init_grammar(vocab, grammar.c_str(), "root"));
     }
-    llama_sampler_chain_add(smpl, llama_sampler_init_temp(0.0f));
-    llama_sampler_chain_add(smpl, llama_sampler_init_dist((uint32_t) seed));
+    llama_sampler_chain_add(smpl, llama_sampler_init_greedy());
 
     jmethodID onToken = nullptr;
     if (sink) {
@@ -316,6 +357,11 @@ Java_org_vestrum_desk_engine_LlamaCppEngine_nativeComplete(
     std::string finish = "length";
     bool decodeFailed = false;
     bool cancelled = false;
+    llama_batch stepBatch = llama_batch_init(1, 0, 1);
+    stepBatch.n_seq_id[0] = 1;
+    stepBatch.seq_id[0][0] = 0;
+    stepBatch.logits[0] = 1;
+    stepBatch.n_tokens = 1;
     while (generated < maxTokens) {
         const llama_token tok = llama_sampler_sample(smpl, e->ctx, -1);
         if (tok == eos || tok == eot) {
@@ -338,21 +384,19 @@ Java_org_vestrum_desk_engine_LlamaCppEngine_nativeComplete(
                 break;
             }
         }
-        llama_batch b = llama_batch_init(1, 0, 1);
-        b.token[0] = tok;
-        b.pos[0] = (llama_pos) (promptTokens.size() + generated - 1);
-        b.n_seq_id[0] = 1;
-        b.seq_id[0][0] = 0;
-        b.logits[0] = 1;
-        b.n_tokens = 1;
-        const int32_t rc = llama_decode(e->ctx, b);
-        llama_batch_free(b);
+        stepBatch.token[0] = tok;
+        stepBatch.pos[0] = (llama_pos) (promptTokens.size() + generated - 1);
+        const int32_t rc = llama_decode(e->ctx, stepBatch);
         if (rc != 0) {
             decodeFailed = true;
             break;
         }
     }
+    llama_batch_free(stepBatch);
     llama_sampler_free(smpl);
+    const auto tEnd = std::chrono::steady_clock::now();
+    const long long prefillMs = std::chrono::duration_cast<std::chrono::milliseconds>(tPrefillEnd - tStart).count();
+    const long long decodeMs = std::chrono::duration_cast<std::chrono::milliseconds>(tEnd - tPrefillEnd).count();
     if (cancelled) return env->NewStringUTF(errorJson("cancelled by caller").c_str());
     if (decodeFailed) return env->NewStringUTF(errorJson("decode failed").c_str());
     if (generated >= maxTokens) finish = "length";
@@ -360,8 +404,12 @@ Java_org_vestrum_desk_engine_LlamaCppEngine_nativeComplete(
     // parses only the strict JSON object.
     if (wantThinking) content = stripThinkPrefix(content);
 
-    LOGI("complete: prompt=%zu completion=%d finish=%s grammar=%s thinking=%s",
-         promptTokens.size(), generated, finish.c_str(), grammar.empty() ? "off" : "json",
+    const double prefillTps = prefillMs > 0 ? (1000.0 * promptTokens.size() / prefillMs) : 0.0;
+    const double decodeTps = decodeMs > 0 ? (1000.0 * generated / decodeMs) : 0.0;
+    LOGI("complete: prompt=%zu (prefill=%lldms %.1ft/s) completion=%d (decode=%lldms %.1ft/s) threads=%d/%d finish=%s grammar=%s thinking=%s",
+         promptTokens.size(), prefillMs, prefillTps, generated, decodeMs, decodeTps,
+         e->n_threads, e->n_threads_batch, finish.c_str(),
+         grammar.empty() ? "off" : (wantThinking ? "think+json" : "json"),
          wantThinking ? "on" : "off");
     return env->NewStringUTF(resultJson(content, finish, (int) promptTokens.size(), generated).c_str());
 }

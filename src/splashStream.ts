@@ -141,3 +141,57 @@ export function createStreamAccumulator(): StreamAccumulator {
     },
   };
 }
+
+/** Progressively extract the human-readable `"answer"` prose string from a
+ * partial SSE JSON stream so the UI can stream tokens visibly as they decode,
+ * while never exposing raw JSON syntax (`{"status":...}`), `<think>` blocks,
+ * or unverified citations. Returns null until `"answer": "` has emitted text. */
+export function extractStreamingAnswer(raw: string): string | null {
+  let s = raw.trimStart();
+  if (!s) return null;
+  // Hide any `<think>...</think>` reasoning block until it closes; while
+  // still thinking, keep the prefill dictionary entry on screen.
+  if (s.startsWith("<think>")) {
+    const close = s.indexOf("</think>");
+    if (close === -1) return null;
+    s = s.slice(close + "</think>".length).trimStart();
+  }
+  const m = /"answer"\s*:\s*"/.exec(s);
+  if (!m) return null;
+  let i = m.index + m[0].length;
+  let out = "";
+  while (i < s.length) {
+    const ch = s[i];
+    if (ch === '"') break; // string value closed cleanly
+    if (ch === "\\") {
+      if (i + 1 >= s.length) break; // incomplete escape at chunk boundary
+      const next = s[i + 1];
+      if (next === '"' || next === "\\" || next === "/") {
+        out += next;
+        i += 2;
+      } else if (next === "n") {
+        out += "\n";
+        i += 2;
+      } else if (next === "r") {
+        out += "\r";
+        i += 2;
+      } else if (next === "t") {
+        out += "\t";
+        i += 2;
+      } else if (next === "u") {
+        if (i + 6 > s.length) break; // incomplete \uXXXX at chunk boundary
+        const hex = s.slice(i + 2, i + 6);
+        if (/^[0-9a-fA-F]{4}$/.test(hex)) {
+          out += String.fromCharCode(parseInt(hex, 16));
+        }
+        i += 6;
+      } else {
+        i += 2;
+      }
+      continue;
+    }
+    out += ch;
+    i++;
+  }
+  return out.trim().length > 0 ? out : null;
+}
