@@ -23,7 +23,7 @@ fn seeded() -> Desk {
 }
 
 fn prepare(d: &Desk, q: &str) -> Value {
-    serde_json::from_str(&d.splash_prepare(q).unwrap()).unwrap()
+    serde_json::from_str(&d.splash_prepare(q, "default").unwrap()).unwrap()
 }
 
 /// Build a raw /v1/chat/completions reply with the given content string.
@@ -91,7 +91,7 @@ fn prepare_excludes_unreviewed_sources() {
     let inv = include_bytes!("../../fixtures/challenge/invoice.eml");
     d.import(inv, false, false).unwrap(); // imported, NOT reviewed
     // An invoice-only question has no eligible reviewed excerpt: refused.
-    let err = d.splash_prepare("Facture décembre Zoë").unwrap_err();
+    let err = d.splash_prepare("Facture décembre Zoë", "default").unwrap_err();
     assert!(err.contains("No eligible reviewed excerpts"));
     // A reviewed question works and never carries the unreviewed invoice.
     let p = prepare(&d, "revised departure");
@@ -113,16 +113,16 @@ fn prepare_excludes_unreviewed_sources() {
 #[test]
 fn prepare_refuses_sensitive_questions() {
     let d = seeded();
-    assert!(d.splash_prepare("what is my password?").is_err());
-    assert!(d.splash_prepare("card number 4111 1111 1111 1111").is_err());
+    assert!(d.splash_prepare("what is my password?", "default").is_err());
+    assert!(d.splash_prepare("card number 4111 1111 1111 1111", "default").is_err());
     assert!(
-        d.splash_prepare("iban DE89 3704 0044 0532 0130 00")
+        d.splash_prepare("iban DE89 3704 0044 0532 0130 00", "default")
             .is_err()
     );
-    assert!(d.splash_prepare(&"x".repeat(501)).is_err());
-    assert!(d.splash_prepare("   ").is_err());
+    assert!(d.splash_prepare(&"x".repeat(501), "default").is_err());
+    assert!(d.splash_prepare("   ", "default").is_err());
     // None of these were sent: prepare failed before building a prompt.
-    assert!(d.splash_prepare("when is the revised departure").is_ok());
+    assert!(d.splash_prepare("when is the revised departure", "default").is_ok());
 }
 
 #[test]
@@ -461,8 +461,8 @@ fn ask_keeps_weak_reviewed_evidence_after_stronger_matches() {
             .any(|e| e["text"] == "Please board at platform 12.")
     );
     assert!(!p.to_string().contains("platform is 9"));
-    assert!(d.splash_prepare("which do I need?").is_err());
-    assert!(d.splash_prepare("What platform for ZZ-999?").is_err());
+    assert!(d.splash_prepare("which do I need?", "default").is_err());
+    assert!(d.splash_prepare("What platform for ZZ-999?", "default").is_err());
 }
 
 #[test]
@@ -591,4 +591,30 @@ fn engine_pin_validation_and_restore_preserve_it() {
     assert_eq!(prepare(&fresh, "revised departure")["model"], MODEL_ID);
     let ok = json!({"object":"list","data":[{"id":MODEL_ID,"object":"model"}]}).to_string();
     assert_eq!(fresh.splash_models(&ok).unwrap(), MODEL_ID);
+}
+
+#[test]
+fn effort_levels_set_real_token_budgets() {
+    let d = seeded();
+    // unknown effort is refused before anything is prepared
+    assert!(d.splash_prepare("revised departure", "verbose").is_err());
+    for (effort, tokens, thinking) in [
+        ("instant", 64u64, false),
+        ("default", 256, false),
+        ("think", 1024, true),
+    ] {
+        let p: Value = serde_json::from_str(
+            &d.splash_prepare("revised departure", effort).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(p["params"]["max_tokens"], json!(tokens), "{effort}");
+        assert_eq!(
+            p["params"]["chat_template_kwargs"]["enable_thinking"],
+            json!(thinking),
+            "{effort}"
+        );
+        // non-effort params stay pinned
+        assert_eq!(p["params"]["temperature"], json!(0.0));
+        assert_eq!(p["params"]["stream"], json!(false));
+    }
 }

@@ -1,0 +1,74 @@
+[
+  {
+    "view": "desktop",
+    "metrics": {
+      "viewport": [
+        1280,
+        800
+      ],
+      "scrollWidth": 1280,
+      "drawerBtn": [
+        44,
+        44
+      ],
+      "tierBtn": [
+        101,
+        33
+      ],
+      "composerBottom": 790,
+      "vh": "800px",
+      "ime": "0px",
+      "fonts": true
+    },
+    "draftAfterDrawer": "When is the revised departure?",
+    "errors": []
+  },
+  {
+    "view": "handset",
+    "metrics": {
+      "viewport": [
+        390,
+        844
+      ],
+      "scrollWidth": 390,
+      "drawerBtn": [
+        44,
+        44
+      ],
+      "tierBtn": [
+        101,
+        33
+      ],
+      "composerBottom": 834,
+      "vh": "844px",
+      "ime": "0px",
+      "fonts": true
+    },
+    "draftAfterDrawer": "When is the revised departure?",
+    "errors": []
+  },
+  {
+    "view": "fold-unfolded",
+    "metrics": {
+      "viewport": [
+        1104,
+        884
+      ],
+      "scrollWidth": 1104,
+      "drawerBtn": [
+        44,
+        44
+      ],
+      "tierBtn": [
+        101,
+        33
+      ],
+      "composerBottom": 874,
+      "vh": "884px",
+      "ime": "0px",
+      "fonts": true
+    },
+    "draftAfterDrawer": "When is the revised departure?",
+    "errors": []
+  }
+]

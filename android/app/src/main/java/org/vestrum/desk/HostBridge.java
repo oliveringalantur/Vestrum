@@ -121,4 +121,18 @@ public final class HostBridge {
     public String engineIdentity() {
         return EngineHost.engineIdentityJson();
     }
+
+    // ---- device-only speech-to-text (mic in the composer) ----
+
+    /** Start an on-device dictation session; returns JSON {started, error?}. */
+    @JavascriptInterface
+    public String startDictation(String lang) {
+        return SpeechBridge.start(activity, lang);
+    }
+
+    /** Dictation status JSON, polled by the page while listening. */
+    @JavascriptInterface
+    public String speechState() {
+        return SpeechBridge.stateJson();
+    }
 }

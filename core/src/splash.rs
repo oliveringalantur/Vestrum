@@ -244,8 +244,45 @@ fn norm(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// Prepare a bounded Splash request for `question` against the current desk.
-pub fn prepare(desk: &Desk, question: &str) -> Result<String, String> {
+/// Per-request effort budgets. The UI offers instant/default/think; each maps
+/// to a real token budget baked into the prepared request (enforced by the
+/// engine through `max_tokens`) and a matching transport time budget the
+/// host enforces per request (see src/effort.ts). Unknown efforts are
+/// refused, so a decorative level can never silently change the request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Effort {
+    Instant,
+    Default,
+    Think,
+}
+
+impl Effort {
+    pub fn parse(s: &str) -> Result<Effort, String> {
+        match s {
+            "instant" => Ok(Effort::Instant),
+            "default" => Ok(Effort::Default),
+            "think" => Ok(Effort::Think),
+            _ => Err("Unknown effort level; the request was not prepared.".into()),
+        }
+    }
+    /// Token budget for the prepared request.
+    pub fn max_tokens(self) -> u32 {
+        match self {
+            Effort::Instant => 64,
+            Effort::Default => 256,
+            Effort::Think => 1024,
+        }
+    }
+    /// Whether the prepared request enables the model's reasoning template.
+    pub fn thinking(self) -> bool {
+        matches!(self, Effort::Think)
+    }
+}
+
+/// Prepare a bounded Splash request for `question` at `effort` against the
+/// current desk.
+pub fn prepare(desk: &Desk, question: &str, effort: &str) -> Result<String, String> {
+    let effort = Effort::parse(effort)?;
     let pin = desk.engine_pin();
     let q = question.trim();
     if q.is_empty() {
@@ -308,11 +345,11 @@ pub fn prepare(desk: &Desk, question: &str) -> Result<String, String> {
         ],
         params: json!({
             "temperature": 0.0,
-            "max_tokens": 256,
+            "max_tokens": effort.max_tokens(),
             "seed": 42,
             "stream": false,
             "response_format": { "type": "json_object" },
-            "chat_template_kwargs": { "enable_thinking": false },
+            "chat_template_kwargs": { "enable_thinking": effort.thinking() },
         }),
         excerpts,
     };

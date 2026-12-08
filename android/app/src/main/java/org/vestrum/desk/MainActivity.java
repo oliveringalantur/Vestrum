@@ -118,6 +118,15 @@ public final class MainActivity extends Activity {
     }
 
     @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        if (requestCode == SpeechBridge.REQUEST_RECORD_AUDIO) {
+            SpeechBridge.onPermissionResult(this, requestCode, grantResults);
+            return;
+        }
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+    }
+
+    @Override
     public void onBackPressed() {
         if (webView != null && webView.canGoBack()) webView.goBack();
         else super.onBackPressed();
@@ -134,6 +143,7 @@ public final class MainActivity extends Activity {
             server = null;
         }
         EngineHost.stop();
+        SpeechBridge.stop();
         super.onDestroy();
     }
 }

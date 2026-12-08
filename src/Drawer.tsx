@@ -1,0 +1,132 @@
+import { useEffect, useRef } from "react";
+import { ArrowLeft, Compass, LibraryBig, LockKeyhole, MessageSquarePlus, ScrollText } from "lucide-react";
+import type { ChatApi, Thread } from "./chatState";
+
+// The only top-bar navigation: a three-line drawer over the left half of the
+// conversation. Workspace tabs on top, then new chat + thread titles, and a
+// return-to-chat control at the bottom right. Back (Android hardware back via
+// a pushed history state), Escape, the backdrop and the return control all
+// close it onto the same draft/thread and restore focus.
+export type DrawerPage = "Vault" | "Knowledge" | "Life" | "Intelligence";
+
+const TABS: [DrawerPage, typeof LockKeyhole][] = [
+  ["Vault", LockKeyhole],
+  ["Knowledge", LibraryBig],
+  ["Life", Compass],
+  ["Intelligence", ScrollText],
+];
+
+export function Drawer({
+  open,
+  onClose,
+  page,
+  onNavigate,
+  chat,
+  onSelectThread,
+  onNewChat,
+  restoreFocusRef,
+}: {
+  open: boolean;
+  onClose: () => void;
+  page: string;
+  onNavigate: (p: DrawerPage) => void;
+  chat: ChatApi;
+  onSelectThread: (id: number) => void;
+  onNewChat: () => void;
+  restoreFocusRef: React.MutableRefObject<HTMLElement | null>;
+}) {
+  const ref = useRef<HTMLElement>(null);
+  const openRef = useRef(open);
+  openRef.current = open;
+
+  useEffect(() => {
+    if (!open) return;
+    // Android hardware back closes the drawer: push a state so popstate
+    // fires when the back button is pressed.
+    history.pushState({ vestrumDrawer: true }, "");
+    const onPop = () => {
+      if (openRef.current) onClose();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onClose();
+      } else if (e.key === "Tab" && ref.current) {
+        // Focus stays inside the open drawer.
+        const items = Array.from(
+          ref.current.querySelectorAll<HTMLElement>(
+            'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+          ),
+        ).filter((el) => !el.hasAttribute("disabled") && el.offsetParent !== null);
+        if (!items.length) return;
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        } else if (!ref.current.contains(document.activeElement)) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    window.addEventListener("popstate", onPop);
+    window.addEventListener("keydown", onKey, true);
+    // Move focus into the drawer; remember where it was to restore on close.
+    restoreFocusRef.current = document.activeElement as HTMLElement | null;
+    const t = setTimeout(() => ref.current?.querySelector<HTMLElement>("nav button")?.focus(), 0);
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      window.removeEventListener("keydown", onKey, true);
+      clearTimeout(t);
+    };
+  }, [open, onClose, restoreFocusRef]);
+
+  if (!open) return null;
+  const threads: Thread[] = chat.threads;
+  return (
+    <>
+      <button className="backdrop" aria-label="Close menu" tabIndex={-1} onClick={onClose} />
+      <aside className="drawer" role="dialog" aria-modal="true" aria-label="Chat history and workspaces" ref={ref}>
+        <nav className="drawerTabs" aria-label="Workspace">
+          {TABS.map(([label, Icon]) => (
+            <button
+              key={label}
+              aria-current={page === label ? "page" : undefined}
+              onClick={() => onNavigate(label)}
+            >
+              <Icon size={16} />
+              {label}
+            </button>
+          ))}
+        </nav>
+        <button className="newChat" onClick={onNewChat}>
+          <MessageSquarePlus size={17} /> New chat
+        </button>
+        <div className="threadList" aria-label="Chat history">
+          {threads.map((t) => (
+            <button
+              key={t.id}
+              className="threadItem"
+              aria-current={t.id === chat.active.id ? "true" : undefined}
+              onClick={() => onSelectThread(t.id)}
+            >
+              {t.title || "New chat"}
+            </button>
+          ))}
+          {threads.length <= 1 && (
+            <p className="drawerEmpty">Conversations in this vault appear here. Nothing is stored beyond this session.</p>
+          )}
+        </div>
+        <div className="drawerFoot">
+          <button className="returnChat" onClick={onClose}>
+            <ArrowLeft size={16} /> Return to chat
+          </button>
+        </div>
+      </aside>
+    </>
+  );
+}

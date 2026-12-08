@@ -172,7 +172,10 @@ export type Commands = {
   passages: [[string], Passage[]];
   resolve: [[string], Resolved];
   audit: [[string, string], AuditReport];
-  splashPrepare: [[string], string];
+  // (question, effort) — effort is "instant" | "default" | "think"; Rust
+  // refuses unknown levels and bakes the per-request token budget into the
+  // prepared request (see src/effort.ts).
+  splashPrepare: [[string, string], string];
   splashCommit: [[string, string], SplashResult];
   splashModels: [[string], string];
   splashSetEnginePin: [[string], void];

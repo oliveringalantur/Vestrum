@@ -15,6 +15,10 @@
          current Android. Unused permissions merged in from the LiteRT-LM AARs
          are removed to keep the surface minimal. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Device-only dictation (HostBridge speech bridge). Audio is captured
+         by the on-device recognizer only and never leaves the app; the web
+         layer shows an explicit unsupported state where no recognizer exists. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28"
@@ -49,7 +53,8 @@
             android:configChanges="orientation|screenSize|smallestScreenSize|keyboard|keyboardHidden|uiMode"
             android:exported="true"
             android:hardwareAccelerated="false"
-            android:launchMode="singleTask">
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

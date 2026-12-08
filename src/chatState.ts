@@ -1,0 +1,256 @@
+// In-memory chat history and the race-safe send flow for the landing chat.
+//
+// Privacy: transcripts live only in this React state (RAM). Nothing is
+// written to localStorage/IndexedDB — plaintext history is never silently
+// persisted. History is bound to the owning vault: every thread is tagged
+// with the vault epoch, and threads from a replaced vault (clear / restore /
+// fresh boot) are dropped, so no cross-vault evidence can surface.
+//
+// Race rules (docs/CHAT-INTERACTION.md review gates): every turn update is
+// keyed by (threadId, turnId) and applied only while that exact thread and
+// turn still exist in the current vault epoch and the turn was not cancelled.
+// A late completion therefore cannot repaint a cancelled or different
+// thread. Desk mutations (review / remove / import) are caught by the Rust
+// core's own desk epoch: splashCommit returns "stale" and every citation
+// still resolves through the epoch-guarded Desk::resolve path in the app.
+import { useCallback, useEffect, useRef, useState } from "react";
+import { call } from "./client";
+import { DEFAULT_EFFORT, type Effort } from "./effort";
+import { askEngineStream, engineStatus } from "./splash";
+import type { SplashCitation, SplashResult } from "./types";
+
+export type TurnPhase = "waiting" | "streaming" | "verified" | "error" | "cancelled";
+
+export type Turn = {
+  id: number;
+  question: string;
+  phase: TurnPhase;
+  /** Render-only text accumulated from real transport streaming; unverified. */
+  streamed?: string;
+  /** Which transport produced the reply: SSE stream or one buffered request. */
+  transport?: "stream" | "buffered";
+  /** Deterministic local fallback when the on-device engine is unavailable. */
+  fallback?: boolean;
+  result?: SplashResult;
+  citations?: SplashCitation[];
+  error?: string;
+  timing?: { firstEventMs: number | null; verifiedMs: number };
+};
+
+export type Thread = {
+  id: number;
+  title: string;
+  vaultEpoch: number;
+  createdAt: number;
+  draft: string;
+  effort: Effort;
+  turns: Turn[];
+};
+
+export type ChatApi = {
+  threads: Thread[];
+  active: Thread;
+  newChat: () => void;
+  selectThread: (id: number) => void;
+  setDraft: (id: number, text: string) => void;
+  setEffort: (id: number, effort: Effort) => void;
+  send: (id: number, text: string) => void;
+  stop: (id: number) => void;
+  busyTurn: (id: number) => Turn | undefined;
+};
+
+const titleOf = (q: string) => (q.length > 48 ? q.slice(0, 47).trimEnd() + "…" : q);
+
+export function useChat(vaultEpoch: number): ChatApi {
+  const [threads, setThreads] = useState<Thread[]>([]);
+  const [activeId, setActiveId] = useState(0);
+  const nextId = useRef(1);
+  const turnSeq = useRef(0);
+  const cancelled = useRef(new Set<number>());
+  const controllers = useRef(new Map<number, AbortController>());
+  const threadsRef = useRef(threads);
+  const epochRef = useRef(vaultEpoch);
+  threadsRef.current = threads;
+  epochRef.current = vaultEpoch;
+
+  // Bound history to the owning vault: a replaced vault drops its threads.
+  useEffect(() => {
+    setThreads((prev) => {
+      const kept = prev.filter((t) => t.vaultEpoch === vaultEpoch);
+      if (kept.length === prev.length) return prev;
+      setActiveId((cur) => (kept.some((t) => t.id === cur) ? cur : (kept[0]?.id ?? 0)));
+      return kept;
+    });
+  }, [vaultEpoch]);
+
+  const newChat = useCallback(() => {
+    const t: Thread = {
+      id: nextId.current++,
+      title: "",
+      vaultEpoch: epochRef.current,
+      createdAt: Date.now(),
+      draft: "",
+      effort: DEFAULT_EFFORT,
+      turns: [],
+    };
+    setThreads((prev) => [...prev, t]);
+    setActiveId(t.id);
+  }, []);
+
+  // A first thread exists from the start so the landing entry has a home.
+  useEffect(() => {
+    if (threadsRef.current.length === 0) newChat();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const selectThread = useCallback((id: number) => setActiveId(id), []);
+
+  const patch = useCallback(
+    (threadId: number, fn: (t: Thread) => Thread) =>
+      setThreads((prev) => prev.map((t) => (t.id === threadId ? fn(t) : t))),
+    [],
+  );
+
+  const setDraft = useCallback(
+    (id: number, text: string) => patch(id, (t) => ({ ...t, draft: text })),
+    [patch],
+  );
+  const setEffort = useCallback(
+    (id: number, effort: Effort) => patch(id, (t) => ({ ...t, effort })),
+    [patch],
+  );
+
+  const alive = useCallback(
+    (threadId: number, turnId: number, epoch: number) =>
+      !cancelled.current.has(turnId) &&
+      epochRef.current === epoch &&
+      threadsRef.current.some(
+        (t) => t.id === threadId && t.vaultEpoch === epoch && t.turns.some((x) => x.id === turnId),
+      ),
+    [],
+  );
+
+  const updateTurn = useCallback(
+    (threadId: number, turnId: number, epoch: number, patchTurn: Partial<Turn>) => {
+      if (!alive(threadId, turnId, epoch)) return;
+      patch(threadId, (t) => ({
+        ...t,
+        turns: t.turns.map((x) => (x.id === turnId ? { ...x, ...patchTurn } : x)),
+      }));
+    },
+    [alive, patch],
+  );
+
+  const send = useCallback(
+    (threadId: number, raw: string) => {
+      const q = raw.trim();
+      const thread = threadsRef.current.find((t) => t.id === threadId);
+      if (!q || !thread || thread.vaultEpoch !== epochRef.current) return;
+      const turnId = ++turnSeq.current;
+      const epoch = epochRef.current;
+      const effort = thread.effort;
+      const ctrl = new AbortController();
+      controllers.current.set(turnId, ctrl);
+      cancelled.current.delete(turnId);
+      patch(threadId, (t) => ({
+        ...t,
+        title: t.title || titleOf(q),
+        draft: "",
+        turns: [...t.turns, { id: turnId, question: q, phase: "waiting" }],
+      }));
+      void (async () => {
+        try {
+          const st = await engineStatus();
+          if (st.state === "ready") {
+            const outcome = await askEngineStream(q, effort, {
+              signal: ctrl.signal,
+              onChunk: (acc) =>
+                updateTurn(threadId, turnId, epoch, { phase: "streaming", streamed: acc }),
+            });
+            if (!alive(threadId, turnId, epoch)) return;
+            if ("result" in outcome)
+              updateTurn(threadId, turnId, epoch, {
+                phase: "verified",
+                streamed: undefined,
+                transport: outcome.transport,
+                result: outcome.result,
+                citations: outcome.result.citations,
+                timing: { firstEventMs: outcome.firstEventMs, verifiedMs: outcome.verifiedMs },
+              });
+            else
+              updateTurn(threadId, turnId, epoch, {
+                phase: outcome.kind === "cancelled" ? "cancelled" : "error",
+                streamed: undefined,
+                error: outcome.error,
+              });
+          } else {
+            // Engine unavailable: deterministic reviewed-passage fallback,
+            // labelled as such — never presented as a model answer.
+            const passages = await call("passages", q);
+            if (!alive(threadId, turnId, epoch)) return;
+            updateTurn(threadId, turnId, epoch, {
+              phase: "verified",
+              transport: "buffered",
+              fallback: true,
+              citations: passages.slice(0, 3),
+              result: {
+                version: 1,
+                engine: "splash",
+                model: st.model ?? "",
+                status: "abstain",
+                reason:
+                  "The on-device engine is unavailable (" +
+                  (st.detail ?? st.state) +
+                  "). These reviewed passages matched the words of your question.",
+                citations: [],
+              },
+              timing: { firstEventMs: null, verifiedMs: Math.round(performance.now()) },
+            });
+          }
+        } catch (e) {
+          if (!alive(threadId, turnId, epoch)) return;
+          updateTurn(threadId, turnId, epoch, {
+            phase: "error",
+            streamed: undefined,
+            error: e instanceof Error ? e.message : String(e),
+          });
+        } finally {
+          controllers.current.delete(turnId);
+        }
+      })();
+    },
+    [alive, patch, updateTurn],
+  );
+
+  const stop = useCallback(
+    (threadId: number) => {
+      const thread = threadsRef.current.find((t) => t.id === threadId);
+      const turn = thread?.turns.find((t) => t.phase === "waiting" || t.phase === "streaming");
+      if (!turn) return;
+      cancelled.current.add(turn.id);
+      controllers.current.get(turn.id)?.abort();
+      patch(threadId, (t) => ({
+        ...t,
+        turns: t.turns.map((x) =>
+          x.id === turn.id ? { ...x, phase: "cancelled", streamed: undefined } : x,
+        ),
+      }));
+    },
+    [patch],
+  );
+
+  const busyTurn = useCallback(
+    (threadId: number) =>
+      threadsRef.current
+        .find((t) => t.id === threadId)
+        ?.turns.find((t) => t.phase === "waiting" || t.phase === "streaming"),
+    [],
+  );
+
+  const active =
+    threads.find((t) => t.id === activeId && t.vaultEpoch === vaultEpoch) ??
+    threads.find((t) => t.vaultEpoch === vaultEpoch) ??
+    ({ id: 0, title: "", vaultEpoch, createdAt: 0, draft: "", effort: DEFAULT_EFFORT, turns: [] } as Thread);
+
+  return { threads: threads.filter((t) => t.vaultEpoch === vaultEpoch), active, newChat, selectThread, setDraft, setEffort, send, stop, busyTurn };
+}

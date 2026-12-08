@@ -248,11 +248,12 @@ impl Desk {
         })
         .unwrap()
     }
-    /// Prepare a bounded Splash request (JSON) for `question`: filtered
-    /// question, eligible reviewed excerpts with versioned locators, exact
-    /// prompt, sampling parameters and the current desk epoch.
-    pub fn splash_prepare(&self, question: &str) -> Result<String, String> {
-        splash::prepare(self, question)
+    /// Prepare a bounded Splash request (JSON) for `question` at the named
+    /// effort level ("instant" | "default" | "think"): filtered question,
+    /// eligible reviewed excerpts with versioned locators, exact prompt,
+    /// effort-bounded sampling parameters and the current desk epoch.
+    pub fn splash_prepare(&self, question: &str, effort: &str) -> Result<String, String> {
+        splash::prepare(self, question, effort)
     }
     /// Verify a raw Splash reply against the prepared request and the
     /// current desk. Returns a typed result JSON; hard argument errors are

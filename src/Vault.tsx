@@ -35,10 +35,10 @@ export function Vault({
     <div className="vaultGrid">
       <section className="panel">
         <HardDrive />
-        <h2>{desk.sampleCount > 0 ? "Clinton email archive" : "Session vault"}</h2>
+        <h2>{desk.sampleCount > 0 ? "Sample correspondence" : "Session vault"}</h2>
         <p>
-          {desk.sources.length} sources in memory. Refreshing opens a fresh
-          sample. Save an encrypted file to keep your work.
+          {desk.sources.length} sources in memory. The bundled sample is the
+          synthetic fixture pack. Save an encrypted file to keep your work.
         </p>
         <details className="vaultContents"><summary>Browse {desk.sources.length} originals</summary>{desk.sources.map(s => <button key={s.id} onClick={() => read(s.id)}>{s.subject}</button>)}</details>
         <div className="actions">

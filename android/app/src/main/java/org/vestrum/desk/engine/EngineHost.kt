@@ -105,6 +105,12 @@ object EngineHost {
             stateModel?.let { put("model", it) }
             stateBackend?.let { put("backend", it) }
             stateError?.let { put("error", it) }
+            // Adapter capabilities the web layer's effort control reads:
+            // Think (1,024 output tokens + thinking) is explicitly
+            // unsupported while this adapter caps replies at 256 tokens with
+            // the reasoning template disabled (docs/CHAT-INTERACTION.md).
+            put("maxOutputCap", LiteRtEngine.MAX_OUTPUT_CAP)
+            put("thinking", LiteRtEngine.THINKING_SUPPORTED)
         }
         .toString()
 

@@ -1,6 +1,6 @@
 import { test as base, expect, type Page } from "@playwright/test";
 import { watchLoopback } from "./loopback";
-import { bootDesk } from "./landing";
+import { nav, waitLanding } from "./nav";
 const test = base.extend<{ observed: void }>({
   observed: [
     async ({ page, context }, use) => {
@@ -18,13 +18,15 @@ const test = base.extend<{ observed: void }>({
   ],
 });
 test.beforeEach(async ({ page }) => {
-  await bootDesk(page);
+  await page.goto("/");
+  await waitLanding(page);
+  await nav(page, "Intelligence");
+  await expect(
+    page.getByRole("heading", { name: "The Alpine passage" }),
+  ).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
 });
-const nav = (p: Page, n: string) =>
-  p
-    .getByRole("navigation")
-    .getByRole("button", { name: n, exact: true })
-    .click();
+
 async function passageSearch(page: Page, query: string) {
   await nav(page, "Knowledge");
   await page.getByRole("button", { name: "Passages", exact: true }).click();

@@ -125,9 +125,16 @@ class LiteRtEngine(
 
     companion object {
         private const val TAG = "vestrum-litert"
-        /** EKV4096: the staged package carries an extended KV cache of 4096. */
+        /** EKV4096: the staged package carries an extended KV cache of 4096.
+         * The 4,096-token context holds system instructions + evidence +
+         * the current question (+ any permitted history) + the output
+         * reserve; Think's 1,024-token reserve does not fit the cap below,
+         * which is why the web layer disables that level on this adapter. */
         const val MAX_TOKENS = 4096
         /** The product bound for one reply (src/splashPolicy.ts max_tokens). */
         const val MAX_OUTPUT_CAP = 256
+        /** The reasoning template is off in this adapter; requests asking
+         * for thinking are not honored (the UI disables that effort level). */
+        const val THINKING_SUPPORTED = false
     }
 }

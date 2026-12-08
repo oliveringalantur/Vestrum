@@ -5,7 +5,7 @@
 // replies. The strict live acceptance lives in scripts/splash-accept.mjs.
 import { test as base, expect, type Page } from "@playwright/test";
 import { watchLoopback } from "./loopback";
-import { expectChatLanding, seedSyntheticFiles } from "./landing";
+import { nav, waitLanding } from "./nav";
 
 const MODEL = "unsloth/Qwen4-35B-A3B-GGUF:UD-Q3_K_XL";
 const SPLASH = "http://127.0.0.1:8000";
@@ -115,20 +115,16 @@ async function mockEngine(
 
 async function openAsk(page: Page) {
   await page.goto("/");
-  await expectChatLanding(page);
-  await seedSyntheticFiles(page);
-  await page
-    .getByRole("navigation")
-    .getByRole("button", { name: "Knowledge", exact: true })
-    .click();
+  await waitLanding(page);
+  await nav(page, "Knowledge");
   await page.getByRole("button", { name: "Ask", exact: true }).click();
   await expect(page.getByText(/On-device engine · Splash/)).toBeVisible();
 }
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
-  await expectChatLanding(page);
-  await seedSyntheticFiles(page);
+  await waitLanding(page);
+  await page.evaluate(() => document.fonts.ready);
 });
 
 test("mocked engine answers, the request is bounded, and the citation opens the original", async ({
@@ -289,10 +285,7 @@ test("unreviewed mail is never sent to the engine", async ({ page }) => {
     ),
   }));
   // Import the invoice but leave it unreviewed.
-  await page
-    .getByRole("navigation")
-    .getByRole("button", { name: "Vault", exact: true })
-    .click();
+  await nav(page, "Vault");
   await page
     .getByLabel("Import mail")
     .setInputFiles("fixtures/challenge/invoice.eml");
@@ -331,18 +324,12 @@ test("a reply computed before a desk change is discarded as stale", async ({ pag
     .poll(() => posts.length, { timeout: 15000 })
     .toBe(1);
   // Change the desk while the engine is "running".
-  await page
-    .getByRole("navigation")
-    .getByRole("button", { name: "Vault", exact: true })
-    .click();
+  await nav(page, "Vault");
   await page
     .getByLabel("Import mail")
     .setInputFiles("fixtures/challenge/ferry.eml");
   await expect(page.getByRole("status")).toHaveText("1 new source(s) imported.");
-  await page
-    .getByRole("navigation")
-    .getByRole("button", { name: "Knowledge", exact: true })
-    .click();
+  await nav(page, "Knowledge");
   await page.getByRole("button", { name: "Ask", exact: true }).click();
   release();
   const panel = page.locator(".splashResult.stale");

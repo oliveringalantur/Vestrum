@@ -2,18 +2,17 @@ import { useLibrarySearch } from "./useLibrarySearch";
 import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  ArrowLeft,
   ArrowRight,
   ArrowUpRight,
   BookOpen,
   CalendarDays,
   ChevronDown,
   ChevronRight,
-  Compass,
   Feather,
   FileStack,
   FolderOpen,
-  LibraryBig,
-  LockKeyhole,
+  Menu,
   Search,
   ShieldCheck,
   TrainFront,
@@ -29,9 +28,12 @@ import "./style.css";
 import { call } from "./client";
 import { askEngine, engineStatus, syncEnginePin } from "./splash";
 import { SPLASH_BASE } from "./splashPolicy";
+import { initVisualViewport } from "./useVisualViewport";
 import { Claims, ExcerptRow, Modal, NativeModelPicker, RequestsPanel, SourceRow, SplashPanel } from "./ui";
 import { SourceReader } from "./SourceReader";
 import { Chat } from "./Chat";
+import { Drawer, type DrawerPage } from "./Drawer";
+import { useChat } from "./chatState";
 import { Vault } from "./Vault";
 import type {
   Answer,
@@ -47,13 +49,7 @@ import type {
   SplashResult,
 } from "./types";
 
-const nav = [
-  ["Chat", Feather],
-  ["Life", Compass],
-  ["Knowledge", LibraryBig],
-  ["Vault", LockKeyhole],
-] as const;
-type Page = (typeof nav)[number][0] | "Intelligence";
+type Page = "Chat" | "Intelligence" | "Life" | "Knowledge" | "Vault";
 const subtitles: Record<Page, string> = {
   Chat: "",
   Intelligence: "Read the latest changes in your correspondence.",
@@ -83,7 +79,17 @@ function App() {
   const [desk, setDesk] = useState<Overview | null>(null),
     [page, setPage] = useState<Page>("Chat"),
     [key, setKey] = useState(""),
-    [tier, setTier] = useState(false);
+    [tier, setTier] = useState(false),
+    [tierNote, setTierNote] = useState(""),
+    [drawer, setDrawer] = useState(false);
+  // Vault epoch: bumped whenever the owning vault is replaced (clear /
+  // restore / fresh boot). Chat history is bound to it — threads from a
+  // replaced vault are dropped, never shown against the new vault.
+  const [vaultEpoch, setVaultEpoch] = useState(1);
+  const chat = useChat(vaultEpoch);
+  const drawerOpenRef = useRef(false);
+  drawerOpenRef.current = drawer;
+  const restoreFocusRef = useRef<HTMLElement | null>(null);
   const [reader, setReader] = useState<{
       source: Original;
       span?: PassageSpan;
@@ -118,6 +124,10 @@ function App() {
   useEffect(() => {
     boot.then(setDesk).catch((e) => setError(String(e)));
   }, []);
+  // Track the real visual viewport so the composer rides above the actual
+  // IME (adjustResize on Android, resizes-content in Chrome) — no fake
+  // keyboard, and fold/rotation keep the draft.
+  useEffect(() => initVisualViewport(), []);
   const refresh = async () => {
     // A new desk generation invalidates any citation still being resolved.
     readerEpoch.current += 1;
@@ -125,6 +135,55 @@ function App() {
     setAnswer(null);
     setSplash(null);
   };
+  // Composer attachments: permitted imports (EML/mbox) go through the same
+  // ingest path as Vault; anything else is disclosed as unsupported and never
+  // claimed as evidence or transmitted.
+  const importFiles = async (files: File[]) => {
+    const imported: string[] = [];
+    const unsupported: string[] = [];
+    for (const f of files) {
+      const mail =
+        /\.(eml|mbox)$/i.test(f.name) || /rfc822|mbox/i.test(f.type || "");
+      if (!mail) {
+        unsupported.push(f.name);
+        continue;
+      }
+      if (f.size > 8 * 1024 * 1024) {
+        unsupported.push(f.name + " (over the 8 MiB import limit)");
+        continue;
+      }
+      const n = await call(
+        "ingest",
+        new Uint8Array(await f.arrayBuffer()),
+        /\.mbox$/i.test(f.name) || /mbox/i.test(f.type || ""),
+      );
+      imported.push(n > 0 ? f.name : f.name + " (already present)");
+    }
+    await refresh();
+    return { imported, unsupported };
+  };
+  function openDrawer() {
+    if (drawerOpenRef.current) return;
+    setDrawer(true);
+    history.pushState({ vestrumDrawer: true }, "");
+  }
+  function closeDrawer() {
+    setDrawer(false);
+    if (history.state && (history.state as { vestrumDrawer?: boolean }).vestrumDrawer)
+      history.back();
+    // Back, Escape, backdrop and the return control all land on the same
+    // draft/thread; focus returns to whatever had it before the drawer.
+    const target = restoreFocusRef.current;
+    restoreFocusRef.current = null;
+    setTimeout(() => target?.focus(), 0);
+  }
+  useEffect(() => {
+    const onPop = () => {
+      if (drawerOpenRef.current) setDrawer(false);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
   const libraryActive = page === "Knowledge" && !reviewOnly;
   const askActive = libraryActive && searchMode === "ask";
   const sourceQuery =
@@ -168,7 +227,7 @@ function App() {
     const seq = ++splashSeq.current;
     setSplash({ q, phase: "busy" });
     setAq("");
-    const outcome = await askEngine(q);
+    const outcome = await askEngine(q, "default");
     if (seq !== splashSeq.current) return; // superseded by a newer ask
     if ("result" in outcome) setSplash({ q, phase: "done", result: outcome.result });
     else setSplash({ q, phase: "error", error: outcome.error });
@@ -217,7 +276,13 @@ function App() {
     setPage(p);
     setOpened(false);
     setSplash(null);
+    setDrawer(false);
+    if (history.state && (history.state as { vestrumDrawer?: boolean }).vestrumDrawer)
+      history.back();
     window.scrollTo(0, 0);
+  }
+  function drawerNavigate(p: DrawerPage) {
+    navigate(p);
   }
   function select(f: FileRecord) {
     setKey(f.key);
@@ -301,39 +366,38 @@ function App() {
   const reviewed = desk?.sources.filter((s) => !s.reviewed) ?? [];
   return (
     <>
-      <header>
-        <div className="bar">
-          <button
-            className="brand"
-            onClick={() => navigate("Chat")}
-            aria-label="Vestrum home"
-          >
-            <i>V</i>Vestrum
-          </button>
-          <nav aria-label="Workspace">
-            {nav.map(([label, Icon]) => (
-              <button
-                key={label}
-                aria-current={page === label ? "page" : undefined}
-                onClick={() => navigate(label)}
-              >
-                <Icon size={16} />
-                {label}
-              </button>
-            ))}
-          </nav>
-          <button className="tier" onClick={() => setTier(true)}>
-            <span className="dot" />
-            Local
-            <ChevronDown size={14} />
-          </button>
-        </div>
+      <div className="app">
+      <header className="topbar">
+        <button
+          className="iconBtn drawerBtn"
+          aria-label="Open chat history and workspaces"
+          aria-expanded={drawer}
+          onClick={openDrawer}
+        >
+          <Menu size={22} />
+        </button>
+        <button
+          className="tier"
+          onClick={() => {
+            setTierNote("");
+            setTier(true);
+          }}
+          aria-haspopup="dialog"
+        >
+          <span className="dot" />
+          Local
+          <ChevronDown size={14} />
+        </button>
       </header>
-      <main>
+      <main className={page === "Chat" ? "chatStage" : undefined}>
         {page !== "Chat" && <div className="pageIntro">
           <div>
             <div className="eyebrow imprint">
               <span className="rule" />
+              <button className="backToChat" onClick={() => navigate("Chat")}>
+                <ArrowLeft size={13} /> Chat
+              </button>
+              <span aria-hidden="true"> · </span>
               {page === "Intelligence"
                 ? desk?.sampleCount === desk?.sources.length &&
                   desk?.sampleCount
@@ -352,7 +416,7 @@ function App() {
           )}
         </div>
         }
-        {desk && <div hidden={page !== "Chat"}><Chat desk={desk} open={openCitation} vault={() => navigate("Vault")} /></div>}
+        {desk && <div className="chatHost" hidden={page !== "Chat"}><Chat desk={desk} chat={chat} open={openCitation} onImportFiles={importFiles} /></div>}
         {error && (
           <p role="alert">
             {error} <button onClick={() => setError("")}>Dismiss</button>
@@ -721,6 +785,9 @@ function App() {
               setQ("");
               setSearch("");
               setPq("");
+              // The owning vault was replaced: chat history from the old
+              // vault is dropped with it (bound to the owning vault).
+              setVaultEpoch((v) => v + 1);
             }}
           />
         )}
@@ -729,18 +796,40 @@ function App() {
         <Modal title="Inference settings" close={() => setTier(false)}>
           <h2>Where answers run</h2>
           {[
-            ["Local", "Selected · On-device rules"],
+            ["Local", "Selected · On-device engine"],
             ["Home", "Unavailable · No paired server"],
-            ["European cloud", "Unavailable · No approved destination"],
-            ["Frontier", "Unavailable · No disclosure gateway"],
+            ["EU cloud", "Unavailable · No approved destination"],
+            ["Other BYOK", "Unavailable · No disclosure gateway"],
           ].map(([n, s], i) => (
-            <div className={"tierRow t" + i} key={n}>
+            <button
+              className={"tierRow t" + i}
+              key={n}
+              aria-current={i === 0 ? "true" : undefined}
+              onClick={() => {
+                if (i === 0) setTier(false);
+                else
+                  setTierNote(
+                    n +
+                      " is unavailable in this build (" +
+                      s.replace("Unavailable · ", "") +
+                      "). Nothing was sent: the engine stays Local and your draft and sources stay on this device.",
+                  );
+              }}
+            >
               <span className="dot" />
               <b>{n}</b>
               <small>{s}</small>
-            </div>
+            </button>
           ))}
-          <p>No automatic escalation.</p>
+          {tierNote && (
+            <p role="status" className="tierNote">
+              {tierNote}
+            </p>
+          )}
+          <p>
+            Tier describes where bytes may go. Only Local runs in this phase; an
+            unavailable tier can never switch the engine or transmit a draft.
+          </p>
           <p className="splashStatus">
             On-device engine · Splash {SPLASH_BASE} —{" "}
             {engine?.state === "ready"
@@ -793,6 +882,23 @@ function App() {
           }}
         />
       )}
+      <Drawer
+        open={drawer}
+        onClose={closeDrawer}
+        page={page}
+        onNavigate={drawerNavigate}
+        chat={chat}
+        onSelectThread={(id) => {
+          chat.selectThread(id);
+          navigate("Chat");
+        }}
+        onNewChat={() => {
+          chat.newChat();
+          navigate("Chat");
+        }}
+        restoreFocusRef={restoreFocusRef}
+      />
+      </div>
     </>
   );
 }

@@ -1,6 +1,6 @@
 import { test as base, expect, type Page } from "@playwright/test";
 import { watchLoopback } from "./loopback";
-import { expectChatLanding } from "./landing";
+import { nav, waitLanding } from "./nav";
 
 // Requests mode (Knowledge → Requests): the correspondence audit over
 // reviewed mail. DOM/text assertions only — no screenshots, so the protected
@@ -26,14 +26,15 @@ const test = base.extend<{ observed: void }>({
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
-  await expectChatLanding(page);
+  await waitLanding(page);
+  await nav(page, "Intelligence");
+  await expect(
+    page.getByRole("heading", { name: "The Alpine passage" }),
+  ).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
 });
 
-const nav = (p: Page, n: string) =>
-  p
-    .getByRole("navigation")
-    .getByRole("button", { name: n, exact: true })
-    .click();
+
 
 const E2E = "experiments/correspondence-delivery/e2e/";
 const ASK_TEXT = "Could you confirm which berth is assigned to slip 12?";
@@ -185,7 +186,8 @@ test("excluding the reply source makes its audit citation fail closed", async ({
 }) => {
   await installAuditHold(page);
   await page.reload();
-  await expectChatLanding(page);
+  await waitLanding(page);
+  await page.evaluate(() => document.fonts.ready);
   await clearSession(page);
   await importMail(page, "ask.eml");
   await importMail(page, "reply.eml");

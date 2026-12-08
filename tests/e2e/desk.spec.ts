@@ -1,7 +1,7 @@
 import { test as base, expect, type Page } from "@playwright/test";
 import { watchLoopback } from "./loopback";
-import { bootDesk, expectChatLanding, openIntelligence, seedSyntheticFiles } from "./landing";
 import { readFile } from "node:fs/promises";
+import { nav, waitLanding } from "./nav";
 const test = base.extend<{ observed: void }>({
   observed: [
     async ({ page, context }, use) => {
@@ -19,13 +19,15 @@ const test = base.extend<{ observed: void }>({
   ],
 });
 test.beforeEach(async ({ page }) => {
-  await bootDesk(page);
+  await page.goto("/");
+  await waitLanding(page);
+  await nav(page, "Intelligence");
+  await expect(
+    page.getByRole("heading", { name: "The Alpine passage" }),
+  ).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
 });
-const nav = (p: Page, n: string) =>
-  p
-    .getByRole("navigation")
-    .getByRole("button", { name: n, exact: true })
-    .click();
+
 test("the desk and cited change render with no overflow", async ({ page }) => {
   await expect(page).toHaveScreenshot("desk.png");
   expect(
@@ -73,9 +75,11 @@ test("all four tiers, offline answers, safe abstention and file selection", asyn
   });
   await context.setOffline(true);
   await page.reload();
-  await expectChatLanding(page);
-  await seedSyntheticFiles(page);
-  await openIntelligence(page);
+  await waitLanding(page);
+  await nav(page, "Intelligence");
+  await expect(
+    page.getByRole("heading", { name: "The Alpine passage" }),
+  ).toBeVisible();
   await page
     .getByRole("textbox", { name: "Question" })
     .fill("What is the weather?");
@@ -155,10 +159,8 @@ test("encrypted export and atomic restore reject wrong key and damaged ciphertex
   await expect(page.getByText(/0 sources in memory/)).toBeVisible();
   await upload(bytes);
   await unlock.click();
-  await expect(page.getByText(/102 sources in memory/)).toBeVisible();
-  // The restored vault already contains the six seeded synthetic fixtures
-  // (reimport would report "0 new"), so the desk files are back directly.
-  await openIntelligence(page);
+  await expect(page.getByText(/6 sources in memory/)).toBeVisible();
+  await nav(page, "Intelligence");
   await page.getByRole("button", { name: "Which platform do I need?" }).click();
   await expect(
     page.getByRole("button", { name: "11 Read supporting passage" }),

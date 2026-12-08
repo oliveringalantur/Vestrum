@@ -1,6 +1,6 @@
 import { test as base, expect, type Page } from "@playwright/test";
 import { watchLoopback } from "./loopback";
-import { expectChatLanding, seedSyntheticFiles } from "./landing";
+import { nav, waitLanding } from "./nav";
 
 // Second-cycle regression: search results must render only when bound to the
 // exact active query, the current desk generation and a still-reviewed
@@ -90,15 +90,15 @@ const waitHeld = (page: Page, n: number) =>
 test.beforeEach(async ({ page }) => {
   await installDeliveryDelay(page);
   await page.goto("/");
-  await expectChatLanding(page);
-  await seedSyntheticFiles(page);
+  await waitLanding(page);
+  await nav(page, "Intelligence");
+  await expect(
+    page.getByRole("heading", { name: "The Alpine passage" }),
+  ).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
 });
 
-const nav = (p: Page, n: string) =>
-  p
-    .getByRole("navigation")
-    .getByRole("button", { name: n, exact: true })
-    .click();
+
 
 const REVISED = "Your revised departure is 12 December at 09:40.";
 

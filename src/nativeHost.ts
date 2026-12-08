@@ -30,6 +30,22 @@ export type NativeEngineState = {
   sha256?: string;
   model?: string;
   error?: string;
+  // Capabilities of the loaded on-device adapter (LiteRtEngine.kt): the
+  // output-token cap for one reply and whether the reasoning template is
+  // enabled. The effort control uses them to disable levels the adapter
+  // cannot honor (see src/effort.ts).
+  maxOutputCap?: number;
+  thinking?: boolean;
+};
+// Device-only speech-to-text bridge (Android SpeechRecognizer with an
+// on-device preference; audio never leaves the device through this app).
+// startDictation begins a session and returns JSON {started, error?};
+// speechState is polled and returns
+// {state: "none"|"listening"|"result"|"error", text?, error?}.
+export type NativeSpeechState = {
+  state: "none" | "listening" | "result" | "error";
+  text?: string;
+  error?: string;
 };
 export type NativeHost = {
   vestrumAndroid?: {
@@ -40,6 +56,8 @@ export type NativeHost = {
     listModels?: () => string;
     pickModelFolder?: () => void;
     selectModel?: (name: string) => string;
+    startDictation?: (lang: string) => string;
+    speechState?: () => string;
   };
 };
 export function nativeHost(): NativeHost["vestrumAndroid"] {

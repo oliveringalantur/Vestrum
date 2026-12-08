@@ -167,10 +167,11 @@ async function main() {
     page.on("pageerror", (e) => pageErrors.push(String(e)));
 
     await page.goto(APP + "/");
-    await page.getByRole("heading", { name: "The Alpine passage" }).waitFor({ timeout: 20000 });
+    await page.getByRole("heading", { name: "Vestrum (Latin)" }).waitFor({ timeout: 20000 });
 
     // Import the synthetic probe mail and review it (normal user flow).
-    await page.getByRole("navigation").getByRole("button", { name: "Vault", exact: true }).click();
+    await page.getByRole("button", { name: "Open chat history and workspaces" }).click();
+    await page.getByRole("dialog", { name: "Chat history and workspaces" }).getByRole("button", { name: "Vault", exact: true }).click();
     await page.getByLabel("Import mail").setInputFiles({
       name: "probe-" + nonce + ".eml",
       mimeType: "message/rfc822",
@@ -179,7 +180,8 @@ async function main() {
     await page.getByRole("status").waitFor({ timeout: 10000 });
     const status1 = await page.getByRole("status").textContent();
     if (!/1 new source/.test(status1)) fail("probe import status unexpected: " + status1);
-    await page.getByRole("navigation").getByRole("button", { name: "Knowledge", exact: true }).click();
+    await page.getByRole("button", { name: "Open chat history and workspaces" }).click();
+    await page.getByRole("dialog", { name: "Chat history and workspaces" }).getByRole("button", { name: "Knowledge", exact: true }).click();
     await page.getByRole("button", { name: /Awaiting review \(1\)/ }).click();
     await page.getByRole("button", { name: /Probe confirmation/ }).click();
     await page.getByRole("button", { name: "Include in answers" }).click();
@@ -267,8 +269,9 @@ async function main() {
     // 5. Stopped-engine behavior (simulated; the real service is untouched).
     await context.route(SPLASH + "/**", (route) => route.abort());
     await page.reload();
-    await page.getByRole("heading", { name: "The Alpine passage" }).waitFor({ timeout: 20000 });
-    await page.getByRole("navigation").getByRole("button", { name: "Knowledge", exact: true }).click();
+    await page.getByRole("heading", { name: "Vestrum (Latin)" }).waitFor({ timeout: 20000 });
+    await page.getByRole("button", { name: "Open chat history and workspaces" }).click();
+    await page.getByRole("dialog", { name: "Chat history and workspaces" }).getByRole("button", { name: "Knowledge", exact: true }).click();
     await page.getByRole("button", { name: "Ask", exact: true }).click();
     await waitForStatus(page, "unavailable", 15000);
     ok("stopped engine shows unavailable");

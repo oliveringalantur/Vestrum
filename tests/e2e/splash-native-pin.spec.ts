@@ -6,7 +6,7 @@
 // (loopback-only, bounded, redirect-denied) is unchanged. Runs fully offline.
 import { test as base, expect, type Page } from "@playwright/test";
 import { watchLoopback } from "./loopback";
-import { expectChatLanding, seedSyntheticFiles } from "./landing";
+import { nav, waitLanding } from "./nav";
 
 const MAC_MODEL = "unsloth/Qwen4-35B-A3B-GGUF:UD-Q3_K_XL";
 const PIN_SHA =
@@ -139,13 +139,9 @@ async function mockEngine(
 }
 
 async function openAsk(page: Page) {
-  await page.goto("/");
-  await expectChatLanding(page);
-  await seedSyntheticFiles(page);
-  await page
-    .getByRole("navigation")
-    .getByRole("button", { name: "Knowledge", exact: true })
-    .click();
+  await waitLanding(page);
+  await page.evaluate(() => document.fonts.ready);
+  await nav(page, "Knowledge");
   await page.getByRole("button", { name: "Ask", exact: true }).click();
   await expect(page.getByText(/On-device engine · Splash/)).toBeVisible();
 }
@@ -172,6 +168,9 @@ test.beforeEach(async ({ page }) => {
     state: HOST_STATE,
     models: HOST_MODELS,
   });
+  await page.goto("/");
+  await waitLanding(page);
+  await page.evaluate(() => document.fonts.ready);
 });
 
 test("native pin: status, ask and citation all use the host-pinned litertlm identity", async ({
@@ -234,7 +233,7 @@ test("native pin: the model picker renders in the inference sheet and selects a 
     body: chatBody(oracle(post!, "12 December at 09:40")),
   }));
   await page.goto("/");
-  await expectChatLanding(page);
+  await waitLanding(page);
   await page.getByRole("button", { name: /Local/, exact: false }).first().click();
   const modal = page.locator("dialog").filter({ hasText: "Inference settings" });
   await expect(modal).toBeVisible();
