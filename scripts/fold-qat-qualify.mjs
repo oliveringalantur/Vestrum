@@ -132,13 +132,11 @@ function fixtureEml(kind, { nonce, ref }) {
 function radioCommands() {
   return {
     offline: [
-      ["shell", "settings", "put", "global", "airplane_mode_on", "1"],
-      ["shell", "am", "broadcast", "-a", "android.intent.action.AIRPLANE_MODE", "--ez", "state", "true"],
+      ["shell", "cmd", "connectivity", "airplane-mode", "enable"],
       ["shell", "svc", "wifi", "disable"],
     ],
     restore: [
-      ["shell", "settings", "put", "global", "airplane_mode_on", "0"],
-      ["shell", "am", "broadcast", "-a", "android.intent.action.AIRPLANE_MODE", "--ez", "state", "false"],
+      ["shell", "cmd", "connectivity", "airplane-mode", "disable"],
       ["shell", "svc", "wifi", "enable"],
     ],
   };
@@ -192,6 +190,11 @@ class Cdp {
       this.ws.onopen = resolve;
       this.ws.onerror = () => reject(new Error("devtools websocket failed"));
     });
+    this.ws.onclose = (ev) => {
+      const err = new Error(`devtools websocket closed (code=${ev.code})`);
+      for (const [, job] of this.pending) job.reject(err);
+      this.pending.clear();
+    };
   }
   call(method, params = {}) {
     const id = ++this.seq;
@@ -247,8 +250,9 @@ async function pageSuite(payload) {
     });
   const enc = new TextEncoder();
   const ingestReviewed = async (text) => {
-    call("ingest", enc.encode(text), false);
-    for (const s of JSON.parse(await call("overview")).sources) await call("review", s.id, true);
+    await call("ingest", enc.encode(text), false);
+    const ov = await call("overview");
+    for (const s of (typeof ov === "string" ? JSON.parse(ov) : ov).sources) await call("review", s.id, true);
   };
   const post = async (body) => {
     const ac = new AbortController();
@@ -286,7 +290,8 @@ async function pageSuite(payload) {
       const b = await post({ ...base, stream: false });
       const raw = await b.res.text();
       if (!b.res.ok) return { error: "HTTP " + b.res.status, body: raw.slice(0, 300), ms: b.ms };
-      const result = JSON.parse(await call("splashCommit", prepared, raw));
+      const rawCommit = await call("splashCommit", prepared, raw);
+      const result = typeof rawCommit === "string" ? JSON.parse(rawCommit) : rawCommit;
       let envelope = null;
       try {
         const e = JSON.parse(raw);
@@ -298,11 +303,18 @@ async function pageSuite(payload) {
       return { error: "HTTP " + s.res.status, body: (await s.res.text()).slice(0, 300), ms: s.ms };
     // Parse the SSE body exactly like src/splashStream.ts (decode each chunk
     // once, split `data:` lines) and accumulate ONLY server-reported fields.
+    const tStream = performance.now();
+    let firstEventMs = null;
     const reader = s.res.body.getReader();
     const dec = new TextDecoder();
     let pending = "";
     const events = [];
-    const emitLine = (line) => { if (line.startsWith("data:")) events.push(line.slice(5).trim()); };
+    const emitLine = (line) => {
+      if (line.startsWith("data:")) {
+        if (firstEventMs === null) firstEventMs = Math.round(performance.now() - tStream) + s.ms;
+        events.push(line.slice(5).trim());
+      }
+    };
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
@@ -342,9 +354,11 @@ async function pageSuite(payload) {
       choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: finish }],
       usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },
     });
-    const result = JSON.parse(await call("splashCommit", prepared, envelopeJson));
+    const totalMs = Math.round(performance.now() - tStream) + s.ms;
+    const rawCommit = await call("splashCommit", prepared, envelopeJson);
+    const result = typeof rawCommit === "string" ? JSON.parse(rawCommit) : rawCommit;
     return {
-      result, ms: s.ms, transport: "stream",
+      result, ms: totalMs, firstEventMs, transport: "stream",
       envelope: { finish_reason: finish, model: conflict ? "" : model, chunks },
       excerpts: p.excerpts.length,
     };
@@ -371,13 +385,14 @@ async function pageSuite(payload) {
       const citations = res.citations ?? [];
       let opens = [];
       for (const c of citations) {
-        const resolved = JSON.parse(await call("resolve", JSON.stringify(c.locator)));
+        const rawRes = await call("resolve", JSON.stringify(c.locator));
+        const resolved = typeof rawRes === "string" ? JSON.parse(rawRes) : rawRes;
         opens.push(resolved.span.text === c.text && resolved.body.includes(resolved.span.text));
       }
       record("grounded-nonce", nonceOk && citations.length >= 1, {
         status: res.status, answer: res.answer, nonceOk, citations: citations.length,
-        ms: r.ms, transport: r.transport, streamRefused: r.streamRefused === true,
-        finish_reason: r.envelope?.finish_reason, excerpts: r.excerpts,
+        ms: r.ms, firstEventMs: r.firstEventMs ?? null, transport: r.transport, streamRefused: r.streamRefused === true,
+        finish_reason: r.envelope?.finish_reason, chunks: r.envelope?.chunks ?? null, excerpts: r.excerpts,
       });
       record("citation-open", opens.length > 0 && opens.every(Boolean), { opens });
     }
@@ -472,15 +487,28 @@ async function main() {
     for (const args of radios.offline) adb(args);
     console.log("radios: airplane mode ON, Wi-Fi OFF (restored in finally)");
 
-    // devtools endpoint + app launch
-    adb(["forward", `tcp:${CDP_PORT}`, "localabstract:chrome_devtools_remote"]);
+    // app launch + WebView devtools endpoint for org.vestrum.desk's exact PID
     adb(["shell", "am", "start", "-W", "-n", COMPONENT], { allowFail: true });
+    let pid = "";
+    for (let i = 0; i < 20; i++) {
+      const r = adb(["shell", "pidof", PKG], { allowFail: true });
+      pid = r.out.trim().split(/\s+/)[0] || "";
+      if (/^\d+$/.test(pid)) break;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    if (!/^\d+$/.test(pid)) throw new Error("could not resolve PID for " + PKG);
+    adb(["forward", `tcp:${CDP_PORT}`, `localabstract:webview_devtools_remote_${pid}`]);
     const target = await cdpTarget();
     cdp = new Cdp(target.webSocketDebuggerUrl);
     await cdp.ready;
     await cdp.call("Runtime.enable");
-    const href = await cdp.evaluate("location.href");
-    if (!String(href).startsWith(APP_ORIGIN_ON_DEVICE)) throw new Error("app page is not on the loopback origin: " + href);
+    let href = "";
+    for (let i = 0; i < 40; i++) {
+      href = String(await cdp.evaluate("location.href"));
+      if (href.startsWith(APP_ORIGIN_ON_DEVICE)) break;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    if (!href.startsWith(APP_ORIGIN_ON_DEVICE)) throw new Error("app page is not on the loopback origin: " + href);
 
     // staged models must include both pinned files before we load anything
     const staged = JSON.parse(await cdp.evaluate("window.vestrumAndroid.listModels()"));
@@ -494,15 +522,26 @@ async function main() {
     for (const engine of ENGINES) {
       console.log(`\n=== engine ${engine.key} (${engine.name}) ===`);
       const memBefore = meminfo();
-      const sel = JSON.parse(await cdp.evaluate(`window.vestrumAndroid.selectModel(${JSON.stringify(engine.name)})`));
-      if (!sel.started) throw new Error("selectModel refused: " + JSON.stringify(sel));
-      const t0 = Date.now();
-      let state;
+      // Wait if boot auto-reload is currently loading a model.
+      const wait0 = Date.now();
       for (;;) {
-        state = JSON.parse(await cdp.evaluate("window.vestrumAndroid.engineState()"));
-        if (state.state === "ready" || state.state === "error") break;
-        if (Date.now() - t0 > LOAD_TIMEOUT_MS) throw new Error("engine load timed out: " + JSON.stringify(state));
-        await new Promise((r) => setTimeout(r, 2000));
+        const cur = JSON.parse(await cdp.evaluate("window.vestrumAndroid.engineState()"));
+        if (cur.state !== "loading") break;
+        if (Date.now() - wait0 > LOAD_TIMEOUT_MS) throw new Error("boot reload timed out: " + JSON.stringify(cur));
+        await new Promise((r) => setTimeout(r, 1000));
+      }
+      const curState = JSON.parse(await cdp.evaluate("window.vestrumAndroid.engineState()"));
+      let state = curState;
+      if (!(curState.state === "ready" && curState.file === engine.name)) {
+        const sel = JSON.parse(await cdp.evaluate(`window.vestrumAndroid.selectModel(${JSON.stringify(engine.name)})`));
+        if (!sel.started) throw new Error("selectModel refused: " + JSON.stringify(sel));
+        const t0 = Date.now();
+        for (;;) {
+          state = JSON.parse(await cdp.evaluate("window.vestrumAndroid.engineState()"));
+          if (state.state === "ready" || state.state === "error") break;
+          if (Date.now() - t0 > LOAD_TIMEOUT_MS) throw new Error("engine load timed out: " + JSON.stringify(state));
+          await new Promise((r) => setTimeout(r, 2000));
+        }
       }
       if (state.state !== "ready") throw new Error(`engine ${engine.key} failed to load: ${state.error}`);
       const identity = JSON.parse(await cdp.evaluate("window.vestrumAndroid.engineIdentity()"));
@@ -595,9 +634,9 @@ function selfTest() {
   // radio posture: restore must always turn airplane off and Wi-Fi on
   const radios = radioCommands();
   const restoreFlat = radios.restore.map((a) => a.join(" ")).join("\n");
-  t("restore airplane off", /airplane_mode_on 0/.test(restoreFlat));
+  t("restore airplane off", /airplane-mode disable/.test(restoreFlat));
   t("restore wifi on", /svc wifi enable/.test(restoreFlat));
-  t("offline posture set", /airplane_mode_on 1/.test(radios.offline.map((a) => a.join(" ")).join("\n")) && /svc wifi disable/.test(radios.offline.map((a) => a.join(" ")).join("\n")));
+  t("offline posture set", /airplane-mode enable/.test(radios.offline.map((a) => a.join(" ")).join("\n")) && /svc wifi disable/.test(radios.offline.map((a) => a.join(" ")).join("\n")));
 
   // the script must never uninstall (comments stripped before the check)
   const src = readFileSync(fileURLToPath(import.meta.url), "utf8");

@@ -97,6 +97,18 @@ class ModelStore(private val context: Context) {
         } catch (t: Throwable) {
             Log.i(TAG, "direct staging path refused (scoped storage, expected): ${t.message}")
         }
+        try {
+            modelsDir.listFiles()
+                ?.filter { it.isFile && isModelFile(it.name) }
+                ?.forEach { f ->
+                    if (!out.containsKey(f.name)) {
+                        val pinned = PinnedManifest.find(f.name)?.let { it.bytes == f.length() } == true
+                        out[f.name] = StagedModel(f.name, f.length(), pinned, f.name == activeName())
+                    }
+                }
+        } catch (t: Throwable) {
+            Log.w(TAG, "private models listing failed: ${t.message}")
+        }
         return out.values.toList()
     }
 
@@ -131,6 +143,24 @@ class ModelStore(private val context: Context) {
      * atomically promote it. Returns the promoted file and its SHA-256.
      */
     fun importToPrivate(name: String): Pair<File, String> {
+        val existing = File(modelsDir, name)
+        val pinned = PinnedManifest.find(name)
+        if (existing.isFile && pinned != null && existing.length() == pinned.bytes) {
+            val digest = MessageDigest.getInstance("SHA-256")
+            existing.inputStream().use { input ->
+                val buf = ByteArray(1024 * 1024)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    digest.update(buf, 0, n)
+                }
+            }
+            val sha = digest.digest().joinToString("") { "%02x".format(it) }
+            if (sha == pinned.sha256) {
+                Log.i(TAG, "verified private copy $name (${existing.length()} bytes) sha256=$sha")
+                return existing to sha
+            }
+        }
         val src = documentUriFor(name)
             ?: throw IllegalStateException("model file is not in the granted folder")
         val part = File(modelsDir, "$name.part")

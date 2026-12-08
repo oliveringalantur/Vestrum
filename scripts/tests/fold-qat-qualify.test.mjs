@@ -66,7 +66,7 @@ test('script never uninstalls and always restores radios in a finally block', ()
   const src = readFileSync(SCRIPT, 'utf8');
   const codeOnly = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
   assert.ok(!/\buninstall\b/.test(codeOnly), 'script must not contain an uninstall call');
-  assert.ok(/finally\s*{[\s\S]*?airplane_mode_on/.test(codeOnly), 'finally block must restore airplane mode');
+  assert.ok(/airplane-mode", "disable/.test(codeOnly) && /finally\s*{[\s\S]*?radios\.restore/.test(codeOnly), 'finally block must restore airplane mode');
   assert.ok(/svc", "wifi", "enable/.test(codeOnly), 'restore must re-enable Wi-Fi');
   assert.ok(/\["install", "-r"/.test(codeOnly), 'install must be in-place (-r)');
   // no device serials hardcoded
