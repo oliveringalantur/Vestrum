@@ -329,9 +329,9 @@ export async function askEngineStream(
   // what becomes evidence (unreviewed/unknown ids are ignored there) and
   // commit() stays 100% authoritative. In a plain browser the bridge is
   // absent, the hint list is empty and behavior is byte-identical to before.
-  const hints = JSON.stringify(
-    searchPersistedHybrid(question, 4).map((hit) => hit.external_id),
-  );
+  const hints = JSON.stringify([
+    ...new Set(searchPersistedHybrid(question, 4).map((hit) => hit.external_id)),
+  ]);
   let prepared: string;
   try {
     await syncEnginePin();
