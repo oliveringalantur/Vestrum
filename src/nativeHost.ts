@@ -37,11 +37,12 @@ export type NativeEngineState = {
   maxOutputCap?: number;
   thinking?: boolean;
 };
-// Device-only speech-to-text bridge (Android SpeechRecognizer with an
-// on-device preference; audio never leaves the device through this app).
-// startDictation begins a session and returns JSON {started, error?};
-// speechState is polled and returns
-// {state: "none"|"listening"|"result"|"error", text?, error?}.
+// Device-only speech-to-text bridge (Android 13+ ON-DEVICE SpeechRecognizer
+// only — never the network recognizer; audio never leaves the device through
+// this app). startDictation begins a session and returns JSON {started,
+// error?}; speechState is polled and returns
+// {state: "none"|"listening"|"result"|"error", text?, error?};
+// stopDictation stops and destroys the recognizer (idempotent).
 export type NativeSpeechState = {
   state: "none" | "listening" | "result" | "error";
   text?: string;
@@ -58,6 +59,7 @@ export type NativeHost = {
     selectModel?: (name: string) => string;
     startDictation?: (lang: string) => string;
     speechState?: () => string;
+    stopDictation?: () => void;
   };
 };
 export function nativeHost(): NativeHost["vestrumAndroid"] {

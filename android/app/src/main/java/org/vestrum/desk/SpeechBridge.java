@@ -19,16 +19,22 @@ import java.util.ArrayList;
 
 /**
  * Device-only speech-to-text bridge exposed to the web build through
- * {@code window.vestrumAndroid.startDictation/speechState}.
+ * {@code window.vestrumAndroid.startDictation/speechState/stopDictation}.
  *
- * The recognizer runs through Android's on-device SpeechRecognizer with an
- * offline preference ({@code EXTRA_PREFER_OFFLINE}); the app itself opens no
- * network connection for dictation and never transmits audio — the only
- * sockets this app holds are the loopback desk and engine listeners. Recognized
- * words are handed back as text and land in the editable draft; the app never
- * sends them automatically. Where no recognizer exists (or the RECORD_AUDIO
- * permission is denied) the bridge reports an explicit error state and the
- * web layer shows the unsupported disclosure.
+ * Recognition runs through Android's ON-DEVICE SpeechRecognizer only
+ * (API 33+: {@code SpeechRecognizer.isOnDeviceRecognitionAvailable} +
+ * {@code createOnDeviceSpeechRecognizer}); audio never leaves the app or the
+ * device — the app itself opens no network connection for dictation, and the
+ * only sockets this app holds are the loopback desk and engine listeners.
+ * There is deliberately NO fallback to the network recognizer
+ * ({@code createSpeechRecognizer} with {@code EXTRA_PREFER_OFFLINE}): that
+ * path can send microphone audio to the vendor's cloud servers, which would
+ * violate the hard on-device privacy invariant. Where on-device recognition
+ * is unavailable (or the RECORD_AUDIO permission is denied) the bridge fails
+ * closed with an explicit error state and the web layer shows the
+ * unsupported disclosure; nothing is ever recorded. Recognized words are
+ * handed back as text and land in the editable draft; the app never sends
+ * them automatically.
  */
 public final class SpeechBridge {
     private static final String TAG = "vestrum-speech";
@@ -54,8 +60,7 @@ public final class SpeechBridge {
             activity.requestPermissions(
                     new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_RECORD_AUDIO);
             // The session starts from onPermissionResult once granted.
-            return new JSONObject().put("started", false)
-                    .put("error", "permission-pending").toString();
+            return resultJson(false, "permission-pending");
         }
         return startLocked(activity);
     }
@@ -76,21 +81,26 @@ public final class SpeechBridge {
     private static String startLocked(Activity activity) {
         try {
             stopLocked();
-            if (!SpeechRecognizer.isRecognitionAvailable(activity)) {
-                setState("error", null, "No speech recognizer on this device.");
-                return new JSONObject().put("started", false)
-                        .put("error", "no recognizer on this device").toString();
+            // Device-only recognition, hard requirement: Android 13+ with an
+            // available ON-DEVICE recognizer. Never fall back to
+            // SpeechRecognizer.createSpeechRecognizer (the network-backed
+            // recognizer) — not even with EXTRA_PREFER_OFFLINE, because that
+            // path can transmit microphone audio off the device. Fail closed.
+            if (Build.VERSION.SDK_INT < 33
+                    || !SpeechRecognizer.isOnDeviceRecognitionAvailable(activity)) {
+                setState("error", null,
+                        "On-device speech recognition needs Android 13+ and is not available on this device; nothing was recorded.");
+                return resultJson(false,
+                        "on-device recognition unavailable (Android 13+ required); nothing was recorded");
             }
-            recognizer = SpeechRecognizer.createSpeechRecognizer(activity);
+            recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(activity);
             Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                     .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                     .putExtra(RecognizerIntent.EXTRA_LANGUAGE, pendingLang)
                     .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                     .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
-            // Prefer the on-device recognizer; audio never leaves the app's
-            // own process through this bridge.
-            if (Build.VERSION.SDK_INT >= 33)
-                intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
+            // No EXTRA_PREFER_OFFLINE and no network extras: the on-device
+            // recognizer never uses the network, so audio never leaves the app.
             recognizer.setRecognitionListener(new RecognitionListener() {
                 @Override public void onReadyForSpeech(Bundle params) {}
                 @Override public void onBeginningOfSpeech() {
@@ -102,11 +112,14 @@ public final class SpeechBridge {
                 @Override public void onError(int err) {
                     String msg = switch (err) {
                         case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "microphone permission missing";
+                        // The on-device recognizer never touches the network;
+                        // a network error here means the host is not honoring
+                        // the device-only path, so it is reported, not retried.
                         case SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
-                                "recognizer unavailable (offline preference set; no network is used by this app)";
+                                "on-device recognizer reported a network error; no audio was sent by this app";
                         case SpeechRecognizer.ERROR_NO_MATCH -> "no speech recognized";
                         case SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "no speech heard";
-                        default -> "recognizer error " + err;
+                        default -> "on-device recognizer error " + err;
                     };
                     setState("error", null, msg);
                 }
@@ -128,11 +141,22 @@ public final class SpeechBridge {
                     setState("error", null, String.valueOf(t.getMessage()));
                 }
             });
-            return new JSONObject().put("started", true).toString();
+            return resultJson(true, null);
         } catch (Throwable t) {
             setState("error", null, String.valueOf(t.getMessage()));
-            return new JSONObject().put("started", false).put("error", String.valueOf(t.getMessage())).toString();
+            return resultJson(false, String.valueOf(t.getMessage()));
         }
+    }
+
+    /** {started, error?} envelope; JSONObject.put is checked on Android, so
+     * build it defensively exactly like stateJson below. */
+    private static String resultJson(boolean started, String error) {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("started", started);
+            if (error != null) o.put("error", error);
+        } catch (Exception ignored) {}
+        return o.toString();
     }
 
     /** Polled by the web layer: {state, text?, error?}. */

@@ -104,13 +104,21 @@ class EngineServer(
             return respond(out, if (cors) corsHeaders() else null, 404, "application/json", errorJson("not found").toByteArray())
         }
         if (method == "POST" && path == "/v1/chat/completions") {
-            val declared = headers["content-length"]?.toLongOrNull() ?: -1
+            // HTTP/1.1 clients (the Android WebView's fetch) keep the socket
+            // open while waiting for the response, so a body read to EOF
+            // would hang the POST until the socket timeout. The body MUST be
+            // framed by Content-Length: require a valid non-negative length,
+            // then read exactly that many bytes.
+            val declared = headers["content-length"]?.toLongOrNull()
+            if (declared == null || declared < 0) {
+                return respond(out, if (cors) corsHeaders() else null, 411, "application/json", errorJson("content-length required").toByteArray())
+            }
             if (declared > MAX_REQUEST_BYTES) {
                 return respond(out, if (cors) corsHeaders() else null, 413, "application/json", errorJson("request too large").toByteArray())
             }
-            val body = readBody(input, MAX_REQUEST_BYTES)
+            val body = readBody(input, declared)
             if (body == null) {
-                return respond(out, if (cors) corsHeaders() else null, 413, "application/json", errorJson("request too large").toByteArray())
+                return respond(out, if (cors) corsHeaders() else null, 400, "application/json", errorJson("truncated request body").toByteArray())
             }
             val reply = try {
                 handleChat(body)
@@ -169,6 +177,14 @@ class EngineServer(
             .put("choices", org.json.JSONArray().put(JSONObject()
                 .put("index", 0)
                 .put("message", JSONObject().put("role", "assistant").put("content", content))
+                // SDK limitation: LiteRT-LM (litertlm-android 0.20.1)
+                // Conversation.sendMessage returns only the reply text — it
+                // exposes no finish-reason or truncation metadata — so "stop"
+                // here records "the SDK returned a complete response object",
+                // not a server-observed stop. Completeness is still enforced
+                // downstream: Rust splashCommit requires the content to parse
+                // as the strict JSON reply object, so a reply truncated by
+                // maxOutputToken fails that parse and is rejected there.
                 .put("finish_reason", "stop")))
             .put("usage", JSONObject().put("prompt_tokens", 0).put("completion_tokens", 0).put("total_tokens", 0))
         return completion.toString()
@@ -184,7 +200,8 @@ class EngineServer(
     private fun respond(out: OutputStream, extra: Map<String, String>?, code: Int, mime: String, body: ByteArray, head: Boolean = false) {
         val reason = when (code) {
             200 -> "OK"; 204 -> "No Content"; 400 -> "Bad Request"; 403 -> "Forbidden"
-            404 -> "Not Found"; 413 -> "Payload Too Large"; 500 -> "Internal Server Error"; else -> "Error"
+            404 -> "Not Found"; 411 -> "Length Required"; 413 -> "Payload Too Large"
+            500 -> "Internal Server Error"; else -> "Error"
         }
         val sb = StringBuilder("HTTP/1.1 $code $reason\r\n")
             .append("Content-Type: $mime\r\n")
@@ -201,16 +218,21 @@ class EngineServer(
     private fun errorJson(message: String): String =
         JSONObject().put("error", JSONObject().put("message", message)).toString()
 
-    private fun readBody(input: InputStream, cap: Int): ByteArray? {
-        val buf = ByteArrayOutputStream()
+    /** Read EXACTLY [declared] bytes (pre-validated: 0 <= declared <=
+     * MAX_REQUEST_BYTES). Partial reads are looped; premature EOF (fewer
+     * bytes than declared) returns null. Never reads past the declared
+     * length and never reads to EOF, so a keep-alive HTTP/1.1 client is not
+     * left hanging on an open socket. */
+    private fun readBody(input: InputStream, declared: Long): ByteArray? {
+        val buf = ByteArrayOutputStream(declared.toInt())
         val chunk = ByteArray(65536)
-        var total = 0
-        while (true) {
-            val n = input.read(chunk)
-            if (n < 0) break
-            total += n
-            if (total > cap) return null
+        var remaining = declared
+        while (remaining > 0) {
+            val want = minOf(chunk.size.toLong(), remaining).toInt()
+            val n = input.read(chunk, 0, want)
+            if (n < 0) return null // premature EOF: client sent less than declared
             buf.write(chunk, 0, n)
+            remaining -= n
         }
         return buf.toByteArray()
     }

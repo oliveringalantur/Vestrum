@@ -91,7 +91,9 @@ fn prepare_excludes_unreviewed_sources() {
     let inv = include_bytes!("../../fixtures/challenge/invoice.eml");
     d.import(inv, false, false).unwrap(); // imported, NOT reviewed
     // An invoice-only question has no eligible reviewed excerpt: refused.
-    let err = d.splash_prepare("Facture décembre Zoë", "default").unwrap_err();
+    let err = d
+        .splash_prepare("Facture décembre Zoë", "default")
+        .unwrap_err();
     assert!(err.contains("No eligible reviewed excerpts"));
     // A reviewed question works and never carries the unreviewed invoice.
     let p = prepare(&d, "revised departure");
@@ -114,7 +116,10 @@ fn prepare_excludes_unreviewed_sources() {
 fn prepare_refuses_sensitive_questions() {
     let d = seeded();
     assert!(d.splash_prepare("what is my password?", "default").is_err());
-    assert!(d.splash_prepare("card number 4111 1111 1111 1111", "default").is_err());
+    assert!(
+        d.splash_prepare("card number 4111 1111 1111 1111", "default")
+            .is_err()
+    );
     assert!(
         d.splash_prepare("iban DE89 3704 0044 0532 0130 00", "default")
             .is_err()
@@ -122,7 +127,10 @@ fn prepare_refuses_sensitive_questions() {
     assert!(d.splash_prepare(&"x".repeat(501), "default").is_err());
     assert!(d.splash_prepare("   ", "default").is_err());
     // None of these were sent: prepare failed before building a prompt.
-    assert!(d.splash_prepare("when is the revised departure", "default").is_ok());
+    assert!(
+        d.splash_prepare("when is the revised departure", "default")
+            .is_ok()
+    );
 }
 
 #[test]
@@ -229,6 +237,63 @@ fn commit_rejects_wrong_model_malformed_and_truncated_replies() {
     let fenced = format!("```json\n{good}\n```");
     let r = commit(&d, &p, &raw_reply(MODEL_ID, "stop", Some(&fenced)));
     assert_eq!(r["status"], "answered");
+}
+
+#[test]
+fn commit_fails_closed_on_missing_model_and_finish_reason_in_stream_envelopes() {
+    // The browser assembles the SSE-stream envelope from what the server
+    // actually reported (src/splashStream.ts): model = null when no chunk
+    // named one, "" when chunks disagreed, finish_reason = null when the
+    // stream never reported one. Rust must reject every one of those
+    // fail-closed shapes, plus the success control.
+    let d = seeded();
+    let p = prepare(&d, "revised departure");
+    let n = excerpt_with(&p, "12 December at 09:40");
+    let good =
+        json!({"status":"answered","answer":"12 December at 09:40","citations":[n],"reason":"x"})
+            .to_string();
+    let envelope = |model: Value, finish: Value| {
+        json!({
+            "id": "chatcmpl-stream",
+            "object": "chat.completion",
+            "created": 0,
+            "model": model,
+            "choices": [{
+                "index": 0,
+                "message": { "role": "assistant", "content": good },
+                "finish_reason": finish,
+            }],
+            "usage": { "prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0 },
+        })
+        .to_string()
+    };
+    // no model reported by the stream (null)
+    let r = commit(&d, &p, &envelope(Value::Null, json!("stop")));
+    assert_eq!(r["status"], "rejected");
+    assert!(r["reason"].as_str().unwrap().contains("different model"));
+    // conflicting models reported by the stream (assembled as "")
+    let r = commit(&d, &p, &envelope(json!(""), json!("stop")));
+    assert_eq!(r["status"], "rejected");
+    // finish_reason never reported (null) — truncated/incomplete stream
+    let r = commit(&d, &p, &envelope(json!(MODEL_ID), Value::Null));
+    assert_eq!(r["status"], "rejected");
+    assert!(r["reason"].as_str().unwrap().contains("no clean stop"));
+    // finish_reason key absent entirely
+    let no_key = json!({
+        "id": "chatcmpl-stream", "object": "chat.completion", "created": 0,
+        "model": MODEL_ID,
+        "choices": [{ "index": 0, "message": { "role": "assistant", "content": good } }],
+    })
+    .to_string();
+    let r = commit(&d, &p, &no_key);
+    assert_eq!(r["status"], "rejected");
+    // wrong model named by the stream (as assembled from its chunks)
+    let r = commit(&d, &p, &envelope(json!("some/other-model"), json!("stop")));
+    assert_eq!(r["status"], "rejected");
+    // success control: the pinned model + a clean "stop" commits
+    let r = commit(&d, &p, &envelope(json!(MODEL_ID), json!("stop")));
+    assert_eq!(r["status"], "answered");
+    assert_eq!(r["answer"], "12 December at 09:40");
 }
 
 #[test]
@@ -462,7 +527,10 @@ fn ask_keeps_weak_reviewed_evidence_after_stronger_matches() {
     );
     assert!(!p.to_string().contains("platform is 9"));
     assert!(d.splash_prepare("which do I need?", "default").is_err());
-    assert!(d.splash_prepare("What platform for ZZ-999?", "default").is_err());
+    assert!(
+        d.splash_prepare("What platform for ZZ-999?", "default")
+            .is_err()
+    );
 }
 
 #[test]
@@ -603,10 +671,8 @@ fn effort_levels_set_real_token_budgets() {
         ("default", 256, false),
         ("think", 1024, true),
     ] {
-        let p: Value = serde_json::from_str(
-            &d.splash_prepare("revised departure", effort).unwrap(),
-        )
-        .unwrap();
+        let p: Value =
+            serde_json::from_str(&d.splash_prepare("revised departure", effort).unwrap()).unwrap();
         assert_eq!(p["params"]["max_tokens"], json!(tokens), "{effort}");
         assert_eq!(
             p["params"]["chat_template_kwargs"]["enable_thinking"],

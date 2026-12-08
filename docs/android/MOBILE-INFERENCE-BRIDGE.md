@@ -11,9 +11,11 @@ both sides review.
 ## What the initial Android build ships
 
 - The unmodified web desk is served inside the app from APK assets on the
-  fixed on-device loopback origin **`http://127.0.0.1:4173`**
-  (`android/app/src/main/java/org/vestrum/desk/LoopbackServer.java`).
-  That origin is already in `APP_ORIGINS` (`src/splashPolicy.ts`), so **no
+  fixed on-device loopback origin **`http://127.0.0.1:5173`**
+  (`android/app/src/main/java/org/vestrum/desk/LoopbackServer.java`,
+  `PORT = 5173`; the engine's `APP_ORIGIN` in `EngineServer.kt` is the same
+  origin). That origin is already in `APP_ORIGINS` (`src/splashPolicy.ts`,
+  alongside the desktop preview origin `http://127.0.0.1:4173`), so **no
   product-code policy change is needed** for mobile.
 - **No model runtime is installed in the initial build.** Nothing listens on
   the engine address, so `engineStatus()` truthfully returns
@@ -31,7 +33,7 @@ runtime address, unchanged from the web product:
 |---|---|
 | Address | `http://127.0.0.1:8000` on the device — loopback only, never a network address |
 | Endpoints | `GET /v1/models` (status probe, 8 s timeout), `POST /v1/chat/completions` (one bounded completion, 60 s) |
-| App origin allowed to call it | `http://127.0.0.1:4173` (already enforced by `splashHostAllowed`) |
+| App origin allowed to call it | `http://127.0.0.1:5173` — the on-device app origin (`LoopbackServer.ORIGIN`, enforced by `splashHostAllowed`) |
 | Model identity | exactly `unsloth/Qwen4-35B-A3B-GGUF:UD-Q3_K_XL` (`MODEL_ID`), verified by Rust `Desk::splash_models`; any other id is rejected |
 | Request/response bounds | 64 KiB request, 256 KiB response, `redirect: "error"`, `credentials: "omit"`, `cache: "no-store"` (all in `src/splash.ts`) |
 | Evidence path | unchanged: Rust `splash_prepare`/`splash_commit` select, bound and verify; the page only transports bytes; citations resolve through `Desk::resolve` |
@@ -45,7 +47,7 @@ runtime address, unchanged from the web product:
   process on Android — weights, server lifecycle, startup/shutdown, resource
   caps — implementing the two endpoints above with the pinned model id.
   Choose the checkpoint per MODEL-PROGRAM.md; that decision is not made here.
-- **Product Android build (this side):** hosting at `http://127.0.0.1:4173`,
+- **Product Android build (this side):** hosting at `http://127.0.0.1:5173`,
   the WebView lockdown, the file-chooser/vault bridge, the truthful status
   surface, CSP and navigation policy, and the emulator evidence packet.
 

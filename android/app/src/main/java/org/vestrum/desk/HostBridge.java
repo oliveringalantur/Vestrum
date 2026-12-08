@@ -135,4 +135,11 @@ public final class HostBridge {
     public String speechState() {
         return SpeechBridge.stateJson();
     }
+
+    /** Stop the on-device dictation session and destroy the recognizer
+     * (idempotent). Called when the user stops dictation from the composer. */
+    @JavascriptInterface
+    public void stopDictation() {
+        SpeechBridge.stop();
+    }
 }

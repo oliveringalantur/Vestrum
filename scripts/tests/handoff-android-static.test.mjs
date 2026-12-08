@@ -30,7 +30,13 @@ const webSources = readdirSync(join(ROOT, "src"))
   .filter((f) => /\.tsx?$/.test(f))
   .map((f) => read(join("src", f)))
   .join("\n");
-const webUsesMic = /getUserMedia|MediaRecorder|RECORD_AUDIO/i.test(webSources);
+// The chat-landing slice reaches the mic through the native on-device
+// dictation bridge (host.startDictation / host.speechState), so detect that
+// too — RECORD_AUDIO is allowed exactly when the web code uses either path.
+const webUsesMic =
+  /getUserMedia|MediaRecorder|RECORD_AUDIO|startDictation|speechState/i.test(
+    webSources,
+  );
 
 test("manifest: minimal permission surface, mic only when the web code uses it", () => {
   // Only permissions that survive the merge: elements marked tools:node="remove"
@@ -59,21 +65,43 @@ test("manifest: minimal permission surface, mic only when the web code uses it",
       `${stripped} stays removed`);
 });
 
-test("mic bridge (only when web code uses the mic): runtime request is origin-checked and denial is handled", () => {
+test("mic bridge (only when web code uses the mic): on-device-only dictation, runtime permission, denial handled", () => {
   if (!webUsesMic) {
     // Base commit: no mic anywhere in the web shell or the manifest.
     assert.ok(!/onPermissionRequest/.test(mainActivity), "no permission granting at base");
     return;
   }
-  assert.ok(/onPermissionRequest/.test(mainActivity), "WebChromeClient handles permission requests");
-  assert.ok(/getUserMedia[\s\S]*?\.catch\(|\.catch\([\s\S]*?getUserMedia/.test(webSources) || /catch/.test(webSources),
-    "web code catches mic denial");
-  // The grant must be scoped to the loopback origin, never blanket.
-  const m = mainActivity.match(/onPermissionRequest[\s\S]{0,1200}?\n\s{4}\}/);
-  assert.ok(m, "onPermissionRequest body found");
-  assert.ok(/127\.0\.0\.1|LoopbackServer\.ORIGIN/.test(m[0]), "grant is loopback-scoped");
-  assert.ok(!/grant\(\s*request\.getResources\(\)\s*\)/.test(m[0]) || /ORIGIN|127\.0\.0\.1/.test(m[0]),
-    "no blanket grant");
+  // Dictation is device-only: the native SpeechBridge asks for RECORD_AUDIO at
+  // runtime and the WebView never receives mic resources (no onPermissionRequest
+  // grant path at all).
+  const speech = read("android/app/src/main/java/org/vestrum/desk/SpeechBridge.java");
+  assert.ok(/Manifest\.permission\.RECORD_AUDIO/.test(speech), "runtime RECORD_AUDIO request");
+  assert.ok(/requestPermissions\([\s\S]*?REQUEST_RECORD_AUDIO/.test(speech), "permission requested before recording");
+  assert.ok(/PERMISSION_GRANTED/.test(speech) && /denied/i.test(speech), "grant and denial both handled");
+  // Strictly on-device recognition (Android 13+): the network-backed
+  // recognizer must never be used, not even with a soft offline preference.
+  assert.ok(/Build\.VERSION\.SDK_INT >= 33|SDK_INT < 33/.test(speech), "gates on Android 13+");
+  assert.ok(/SpeechRecognizer\.isOnDeviceRecognitionAvailable/.test(speech), "checks on-device recognition availability");
+  assert.ok(/SpeechRecognizer\.createOnDeviceSpeechRecognizer/.test(speech), "uses the on-device recognizer");
+  assert.ok(!/createSpeechRecognizer\(/.test(speech.replace(/createOnDeviceSpeechRecognizer/g, "")),
+    "never falls back to the network SpeechRecognizer");
+  assert.ok(!/putExtra\(RecognizerIntent\.EXTRA_PREFER_OFFLINE/.test(speech),
+    "no soft offline preference on the network recognizer");
+  assert.ok(/never leaves the (app|device)|audio never leaves/i.test(speech), "audio stays on-device");
+  assert.ok(!/onPermissionRequest[\s\S]*?grant/.test(mainActivity), "WebView never granted mic resources");
+  assert.ok(/onRequestPermissionsResult[\s\S]*?SpeechBridge\.onPermissionResult/.test(mainActivity),
+    "activity forwards the permission result");
+  assert.ok(/stopDictation/.test(hostBridge), "HostBridge exposes stopDictation");
+  assert.ok(/SpeechBridge\.stop\(\)/.test(hostBridge), "stopDictation stops the recognizer");
+  // The web layer must never touch the browser Web Speech API (it ships mic
+  // audio to the vendor cloud in Chromium): device-only bridge or an
+  // explicit unsupported disclosure.
+  assert.ok(!/window\.SpeechRecognition|webkitSpeechRecognition|new Ctor\(\)/.test(webSources),
+    "no Web Speech API fallback in web code");
+  assert.ok(/stopDictation/.test(webSources), "web code stops dictation through the bridge");
+  assert.ok(/not available on this host/.test(webSources) && /nothing was recorded or sent/i.test(webSources),
+    "explicit unsupported disclosure when no device-only bridge exists");
+  assert.ok(/catch/.test(webSources), "web code handles a dictation error");
 });
 
 test("network security config: cleartext to loopback only, nothing else", () => {
@@ -90,6 +118,52 @@ test("loopback server: binds 127.0.0.1 only, origin is in the Splash allowlist, 
   const origins = splashPolicySrc.match(/APP_ORIGINS[^=]*=\s*\[([\s\S]*?)\]/)[1];
   assert.ok(origins.includes(JSON.stringify(origin)), `${origin} in APP_ORIGINS`);
   assert.ok(/Host/.test(loopback) && /equalsIgnoreCase/.test(loopback), "foreign Host headers refused");
+});
+
+test("on-device loopback origin is identical across code, engine CORS and docs", () => {
+  const port = Number(loopback.match(/PORT\s*=\s*(\d+)/)[1]);
+  const origin = `http://127.0.0.1:${port}`;
+  assert.equal(port, 5173, "on-device app origin stays 5173 (LoopbackServer.PORT)");
+  assert.ok(
+    new RegExp(`APP_ORIGIN = "http://127\\.0\\.0\\.1:${port}"`).test(engineServer),
+    `EngineServer.APP_ORIGIN must equal the LoopbackServer origin ${origin}`,
+  );
+  assert.ok(/LoopbackServer\.ORIGIN/.test(mainActivity), "MainActivity loads from LoopbackServer.ORIGIN");
+  // The engine CORS allowlist is exactly the on-device app origin — never
+  // widened to the desktop preview port or anything else.
+  const appOriginLine = engineServer.match(/APP_ORIGIN = "([^"]+)"/)[1];
+  assert.equal(appOriginLine, origin, "engine CORS origin == app origin");
+  // Docs must name the same on-device origin (not the desktop preview port).
+  for (const doc of ["android/README.md", "docs/android/MOBILE-INFERENCE-BRIDGE.md"]) {
+    const text = read(doc);
+    assert.ok(text.includes(origin), `${doc} names the on-device origin ${origin}`);
+    assert.ok(
+      !/on-device loopback origin\s+\*?\*?`?http:\/\/127\.0\.0\.1:4173/.test(text) &&
+        !/serves assets\/www on 127\.0\.0\.1:4173/.test(text) &&
+        !/hosting at `http:\/\/127\.0\.0\.1:4173`/.test(text),
+      `${doc} must not claim the app hosts on the desktop preview port 4173`,
+    );
+  }
+  // The allowlist keeps exactly the two loopback app origins; nothing widened.
+  const origins = splashPolicySrc.match(/APP_ORIGINS[^=]*=\s*\[([\s\S]*?)\]/)[1];
+  const listed = [...origins.matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort();
+  assert.deepEqual(listed, ["http://127.0.0.1:4173", "http://127.0.0.1:5173"]);
+});
+
+test("engine server: POST body is Content-Length framed, never read to EOF", () => {
+  // A read-to-EOF body loop hangs HTTP/1.1 keep-alive clients (the Android
+  // WebView's fetch) until the socket timeout; the body must be framed by
+  // Content-Length and read exactly.
+  assert.ok(/content-length/.test(engineServer), "requires a content-length header");
+  assert.ok(/411/.test(engineServer), "411 when content-length is missing/invalid");
+  assert.ok(/413/.test(engineServer), "413 when over MAX_REQUEST_BYTES");
+  const m = engineServer.match(/private fun readBody\([^)]*\)[^{]*\{([\s\S]*?)\n    \}/);
+  assert.ok(m, "readBody found");
+  assert.ok(/declared/.test(m[1]) && /remaining/.test(m[1]), "reads exactly the declared bytes");
+  assert.ok(/input\.read\(chunk, 0, want\)/.test(m[1]), "bounded partial reads");
+  assert.ok(/n < 0/.test(m[1]) && /return null/.test(m[1]), "premature EOF handled");
+  assert.ok(!/while \(true\)/.test(m[1]), "no read-to-EOF loop");
+  assert.ok(/MAX_REQUEST_BYTES/.test(engineServer), "cap still enforced before reading");
 });
 
 test("MainActivity lockdown: navigation, file access, media gesture, keyboard config", () => {
@@ -123,12 +197,21 @@ test("CSP: connect-src is exactly self + fixed loopback engine", () => {
   assert.ok(!/connect-src[^;"]*https:/.test(csp), "no https destination");
 });
 
-test("engine request shape: non-streaming, deterministic, thinking off (effort pinned low on-device)", () => {
+test("engine request shape: non-streaming, deterministic, per-effort bounded; on-device cap disables think", () => {
   assert.ok(splashRs.includes('"stream": false'), "stream disabled");
   assert.ok(splashRs.includes('"temperature": 0.0'), "temperature 0");
   assert.ok(splashRs.includes('"seed": 42'), "seed 42");
-  assert.ok(splashRs.includes('"max_tokens": 256'), "max_tokens bounded");
-  assert.ok(splashRs.includes('"enable_thinking": false'), "thinking disabled");
+  // Token budget and reasoning switch are baked per effort level, not fixed.
+  assert.ok(splashRs.includes('"max_tokens": effort.max_tokens()'), "per-effort token budget");
+  assert.ok(splashRs.includes('"enable_thinking": effort.thinking()'), "thinking tied to effort");
+  assert.ok(/Effort::Instant => 64/.test(splashRs), "instant budget 64");
+  assert.ok(/Effort::Default => 256/.test(splashRs), "default budget 256");
+  assert.ok(/Effort::Think => 1024/.test(splashRs), "think budget 1024");
+  // The capped on-device adapter refuses what it cannot honor: output cap 256,
+  // reasoning template off — the UI disables that effort level explicitly.
+  const lite = read("android/app/src/main/java/org/vestrum/desk/engine/LiteRtEngine.kt");
+  assert.ok(/MAX_OUTPUT_CAP = 256/.test(lite), "on-device output cap 256");
+  assert.ok(/enableThinking = false/.test(lite), "on-device thinking disabled");
 });
 
 test("transport bounds stay bounded", () => {

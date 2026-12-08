@@ -8,7 +8,13 @@ const test = base.extend<{ observed: void }>({
       const errors: string[] = [];
       page.on("pageerror", (e) => errors.push(String(e)));
       page.on("console", (e) => {
-        if (e.type() === "error") errors.push(e.text());
+        // Expected network noise from the (possibly absent) loopback engine
+        // probe; everything else must stay silent.
+        if (
+          e.type() === "error" &&
+          !/Failed to load resource|net::ERR/.test(e.text())
+        )
+          errors.push(e.text());
       });
       const bad = watchLoopback(context);
       await use();

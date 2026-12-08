@@ -15,20 +15,6 @@ import type { ChatApi, Thread, Turn } from "./chatState";
 import type { Locator, Overview } from "./types";
 import { SourceBadge } from "./ui";
 
-// Minimal Web Speech API typing (absent in most WebViews → explicit
-// unsupported state below).
-type SpeechRecognitionLike = {
-  lang: string;
-  interimResults: boolean;
-  continuous: boolean;
-  onresult: ((ev: { results: { 0: { transcript: string }; isFinal: boolean }[] }) => void) | null;
-  onerror: ((ev: { error: string }) => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-};
-type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
-
 /** Center dictionary entry, shown until the first send of the active thread:
  * left-aligned headword with a smaller italic language tag and the two
  * definition senses, vertically centered between toolbar and composer. */
@@ -82,8 +68,12 @@ function TurnView({
       <div className="assistantTurn">
         {turn.phase === "waiting" && <PrefillEntry />}
         {turn.phase === "streaming" && (
+          // Verification boundary (docs/CHAT-INTERACTION.md): a partial
+          // structured reply cannot support a claim, so the raw stream is
+          // buffered (turn.streamed) and NEVER rendered — the prefill stays
+          // until Rust verifies, with only a non-claim status line.
           <>
-            <p className="streamed">{turn.streamed}</p>
+            <PrefillEntry />
             <p className="turnMeta">Receiving from the on-device engine · not yet verified</p>
           </>
         )}
@@ -243,7 +233,6 @@ export function Chat({
   const camRef = useRef<HTMLInputElement>(null);
   const photoRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const recRef = useRef<SpeechRecognitionLike | null>(null);
   const pollRef = useRef<number | null>(null);
 
   // Native adapter capabilities (Android LiteRT-LM: output cap, thinking
@@ -309,91 +298,60 @@ export function Chat({
     setNote(parts.join(" "));
   }
 
-  // Mic: explicit device-only dictation. Prefers the native on-device
-  // recognizer bridge (Android SpeechRecognizer); otherwise the Web Speech
-  // API where the host provides it; otherwise an explicit unsupported state.
-  // Recognized words land in the editable draft and are never sent
-  // automatically.
+  // Mic: strictly device-only dictation through the verified native
+  // on-device recognizer bridge (Android 13+ on-device SpeechRecognizer via
+  // host.startDictation / host.speechState / host.stopDictation). The
+  // browser's cloud-backed Web Speech API is NEVER used: in Chromium it
+  // ships microphone audio to Google's servers, which violates the hard
+  // on-device privacy invariant. Without the native
+  // bridge the control reports an explicit unsupported disclosure and
+  // nothing is recorded or sent. Recognized words land in the editable
+  // draft (appended to the live draft) and are never sent automatically.
   function startMic() {
     setMicNote("");
     const host = nativeHost();
-    if (host?.startDictation && host.speechState) {
-      const r = parseJson<{ started?: boolean; error?: string }>(
-        host.startDictation(navigator.language || "en-US"),
-      );
-      if (!r?.started) {
-        setDictation("error");
-        setMicNote(r?.error ?? "Dictation could not start on this device.");
-        return;
-      }
-      setDictation("listening");
-      pollRef.current = window.setInterval(() => {
-        const s = parseJson<NativeSpeechState>(host.speechState!());
-        if (!s) return;
-        if (s.state === "result" && s.text) {
-          chat.setDraft(active.id, (active.draft + " " + s.text).trimStart());
-          setDictation("idle");
-          window.clearInterval(pollRef.current!);
-          pollRef.current = null;
-        } else if (s.state === "error") {
-          setDictation("error");
-          setMicNote(s.error ?? "Dictation failed on this device.");
-          window.clearInterval(pollRef.current!);
-          pollRef.current = null;
-        }
-      }, 500);
-      return;
-    }
-    const Ctor = (window as unknown as { SpeechRecognition?: SpeechRecognitionCtor; webkitSpeechRecognition?: SpeechRecognitionCtor })
-      .SpeechRecognition ??
-      (window as unknown as { webkitSpeechRecognition?: SpeechRecognitionCtor }).webkitSpeechRecognition;
-    if (!Ctor) {
+    if (!host?.startDictation || !host.speechState) {
       setDictation("unsupported");
       setMicNote(
-        "Speech-to-text is not available on this host, so nothing was recorded or sent. Type the message instead.",
+        "Device-only speech-to-text is not available on this host; nothing was recorded or sent.",
       );
       return;
     }
-    const rec = new Ctor();
-    rec.lang = navigator.language || "en-US";
-    rec.interimResults = true;
-    rec.continuous = false;
-    let final = "";
-    rec.onresult = (ev) => {
-      let interim = "";
-      for (const res of ev.results) {
-        const t = res[0]?.transcript ?? "";
-        if (res.isFinal) final += t;
-        else interim += t;
-      }
-      if (final) chat.setDraft(active.id, (active.draft + " " + final.trim()).trimStart());
-      else if (interim)
-        chat.setDraft(active.id, (active.draft + " " + interim.trim()).trimStart());
-    };
-    rec.onerror = (ev) => {
+    const threadId = active.id;
+    const r = parseJson<{ started?: boolean; error?: string }>(
+      host.startDictation(navigator.language || "en-US"),
+    );
+    if (!r?.started) {
       setDictation("error");
-      setMicNote("Dictation error: " + ev.error + ". Nothing was sent.");
-    };
-    rec.onend = () => {
-      recRef.current = null;
-      setDictation("idle");
-    };
-    recRef.current = rec;
-    setDictation("listening");
-    try {
-      rec.start();
-    } catch {
-      setDictation("error");
-      setMicNote("Dictation could not start. Nothing was sent.");
+      setMicNote(r?.error ?? "Dictation could not start on this device; nothing was recorded.");
+      return;
     }
+    setDictation("listening");
+    pollRef.current = window.setInterval(() => {
+      const s = parseJson<NativeSpeechState>(host.speechState!());
+      if (!s) return;
+      if (s.state === "result" && s.text) {
+        // Append to the LIVE draft (functional update) so typing during
+        // dictation is never clobbered by this closure.
+        chat.appendDraft(threadId, s.text.trim());
+        setDictation("idle");
+        window.clearInterval(pollRef.current!);
+        pollRef.current = null;
+      } else if (s.state === "error") {
+        setDictation("error");
+        setMicNote(s.error ?? "Dictation failed on this device; nothing was sent.");
+        window.clearInterval(pollRef.current!);
+        pollRef.current = null;
+      }
+    }, 500);
   }
   function stopMic() {
     if (pollRef.current !== null) {
       window.clearInterval(pollRef.current);
       pollRef.current = null;
     }
-    recRef.current?.stop();
-    recRef.current = null;
+    // Stop the on-device recognizer through the native bridge too.
+    nativeHost()?.stopDictation?.();
     setDictation("idle");
   }
 

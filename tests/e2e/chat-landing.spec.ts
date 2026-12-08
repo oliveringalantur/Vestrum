@@ -85,7 +85,33 @@ const ANSWER = "Your revised departure is 12 December at 09:40.";
 type EngineOpts = {
   stream?: boolean;
   hold?: Promise<void>; // gate the reply until released
+  /** Custom SSE body for a stream:true request (post body, oracle content). */
+  sse?: (post: string, content: string) => string;
 };
+
+/** Build an SSE body from chunk specs (model named per chunk, finish_reason
+ * only where given). */
+function sseStream(chunks: { model?: string; content?: string; finish?: string | null }[]) {
+  let out = "";
+  for (const c of chunks)
+    out +=
+      "data: " +
+      JSON.stringify({
+        id: "c",
+        object: "chat.completion.chunk",
+        created: 0,
+        ...(c.model !== undefined ? { model: c.model } : {}),
+        choices: [
+          {
+            index: 0,
+            delta: c.content !== undefined ? { content: c.content } : {},
+            finish_reason: c.finish ?? null,
+          },
+        ],
+      }) +
+      "\n\n";
+  return out + "data: [DONE]\n\n";
+}
 
 /** Mock loopback engine. Returns the array of posted bodies. */
 async function mockEngine(page: Page, opts: EngineOpts = {}) {
@@ -108,29 +134,15 @@ async function mockEngine(page: Page, opts: EngineOpts = {}) {
       const content = oracle(post, ANSWER);
       if (body.stream === true && opts.stream !== false) {
         if (opts.hold) await opts.hold;
-        const parts = [content.slice(0, 30), content.slice(30, 70), content.slice(70)];
-        let out = "";
-        for (const p of parts)
-          out +=
-            "data: " +
-            JSON.stringify({
-              id: "c",
-              object: "chat.completion.chunk",
-              created: 0,
-              model: MODEL,
-              choices: [{ index: 0, delta: { content: p }, finish_reason: null }],
-            }) +
-            "\n\n";
-        out +=
-          "data: " +
-          JSON.stringify({
-            id: "c",
-            object: "chat.completion.chunk",
-            created: 0,
-            model: MODEL,
-            choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
-          }) +
-          "\n\ndata: [DONE]\n\n";
+        const out =
+          opts.sse?.(post, content) ??
+          (() => {
+            const parts = [content.slice(0, 30), content.slice(30, 70), content.slice(70)];
+            return sseStream([
+              ...parts.map((p) => ({ model: MODEL, content: p, finish: null as string | null })),
+              { model: MODEL, content: undefined, finish: "stop" },
+            ]);
+          })();
         return route.fulfill({
           status: 200,
           contentType: "text/event-stream",
@@ -264,9 +276,26 @@ test("an unavailable tier explains itself at the control and transmits nothing",
 test("send shows the prefill entry, then a verified cited answer with transport timing", async ({
   page,
 }) => {
+  // Guard the verification boundary: raw (unverified) streamed JSON must
+  // never appear in the assistant bubble, even transiently.
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    w.__rawJsonRendered = false;
+    const mo = new MutationObserver(() => {
+      for (const el of document.querySelectorAll(".assistantTurn"))
+        if (/\{"status"\s*:/.test(el.textContent ?? "")) w.__rawJsonRendered = true;
+    });
+    mo.observe(document, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+  });
   let release: () => void = () => {};
   const gate = new Promise<void>((r) => (release = r));
   const posts = await mockEngine(page, { hold: gate });
+  await page.goto("/");
+  await waitLanding(page);
   await send(page, "When is the revised departure?");
   // waiting state: the second dictionary entry in the assistant turn
   await expect(page.getByText("Vestrum est …")).toBeVisible();
@@ -279,6 +308,18 @@ test("send shows the prefill entry, then a verified cited answer with transport 
   await expect(turn.locator(".verifiedAnswer")).toHaveText("“" + ANSWER + "”");
   await expect(turn.locator(".turnMeta")).toContainText("transport stream · verified reveal");
   await expect(turn.locator(".turnMeta")).toContainText(/first event \d+ ms · verified \d+ ms/);
+  // Honest transport timing: first SSE event no later than the verified ms.
+  const meta = (await turn.locator(".turnMeta").textContent())!;
+  const m = meta.match(/first event (\d+) ms · verified (\d+) ms/);
+  expect(m).toBeTruthy();
+  expect(Number(m![1])).toBeLessThanOrEqual(Number(m![2]));
+  // The prefill was replaced in place by the verified answer, and the raw
+  // streamed JSON was never rendered at any point.
+  await expect(page.getByText("Vestrum est …")).toHaveCount(0);
+  await expect(page.locator(".streamed")).toHaveCount(0);
+  expect(
+    await page.evaluate(() => (window as unknown as Record<string, unknown>).__rawJsonRendered),
+  ).toBe(false);
   // the request carried the default effort budget
   const body = JSON.parse(posts[0]);
   expect(body.stream).toBe(true);
@@ -286,6 +327,59 @@ test("send shows the prefill entry, then a verified cited answer with transport 
   // citation opens the original with the validated highlight
   await turn.locator(".reqCite").first().click();
   await expect(page.locator("dialog mark")).toContainText(ANSWER);
+});
+
+test("an SSE stream naming a wrong model is rejected by Rust, never shown as an answer", async ({
+  page,
+}) => {
+  const posts = await mockEngine(page, {
+    sse: (_post, content) =>
+      sseStream([
+        { model: "some/other-model:evil", content: content.slice(0, 30), finish: null },
+        { model: "some/other-model:evil", content: content.slice(30), finish: "stop" },
+      ]),
+  });
+  await send(page, "When is the revised departure?");
+  // The browser passes the server-reported model through verbatim; Rust
+  // splashCommit fails closed on it.
+  const turn = page.locator(".turn.phase-error");
+  await expect(turn).toBeVisible({ timeout: 15000 });
+  await expect(turn).toContainText("Engine reply rejected");
+  await expect(turn).toContainText("different model");
+  await expect(page.locator(".verifiedAnswer")).toHaveCount(0);
+  await expect(page.locator(".reqCite")).toHaveCount(0);
+  await expect(page.locator(".streamed")).toHaveCount(0);
+  expect(posts.length).toBe(1); // the commit still ran — Rust did the rejecting
+});
+
+test("an SSE stream that never reports a finish_reason is rejected as truncated", async ({
+  page,
+}) => {
+  await mockEngine(page, {
+    sse: (_post, content) => sseStream([{ model: MODEL, content, finish: null }]),
+  });
+  await send(page, "When is the revised departure?");
+  const turn = page.locator(".turn.phase-error");
+  await expect(turn).toBeVisible({ timeout: 15000 });
+  await expect(turn).toContainText(/no clean stop|truncated/i);
+  await expect(page.locator(".verifiedAnswer")).toHaveCount(0);
+});
+
+test("an SSE stream ending with finish_reason \"length\" is rejected as truncated", async ({
+  page,
+}) => {
+  await mockEngine(page, {
+    sse: (_post, content) =>
+      sseStream([
+        { model: MODEL, content: content.slice(0, 30), finish: null },
+        { model: MODEL, content: content.slice(30), finish: "length" },
+      ]),
+  });
+  await send(page, "When is the revised departure?");
+  const turn = page.locator(".turn.phase-error");
+  await expect(turn).toBeVisible({ timeout: 15000 });
+  await expect(turn).toContainText(/no clean stop|truncated/i);
+  await expect(page.locator(".verifiedAnswer")).toHaveCount(0);
 });
 
 test("an engine without transport streaming is labelled a single verified reply", async ({
@@ -406,17 +500,92 @@ test("plus menu imports permitted mail and discloses unsupported files", async (
   await expect(note).toContainText(/not sent anywhere/);
 });
 
-test("mic without a recognizer shows the explicit unsupported state", async ({ page }) => {
+test("mic never touches the browser Web Speech API; without a device-only bridge it discloses unsupported", async ({
+  page,
+}) => {
+  // Poison the cloud-backed Web Speech API: if the app constructs it, the
+  // flag flips and the test fails (Chromium would ship mic audio to Google).
   await page.addInitScript(() => {
-    delete (window as unknown as Record<string, unknown>).SpeechRecognition;
-    delete (window as unknown as Record<string, unknown>).webkitSpeechRecognition;
+    const w = window as unknown as Record<string, unknown>;
+    w.__speechApiUsed = false;
+    class Poison {
+      constructor() {
+        w.__speechApiUsed = true;
+      }
+      start() {}
+      stop() {}
+    }
+    w.SpeechRecognition = Poison;
+    w.webkitSpeechRecognition = Poison;
   });
   await page.goto("/");
   await waitLanding(page);
-  await page.getByRole("button", { name: /Dictate/ }).click();
+  const mic = page.getByRole("button", { name: "Dictate (device-only speech-to-text)" });
+  await mic.click();
   const note = page.locator(".composer .composerNote");
-  await expect(note).toContainText(/not available on this host/);
+  await expect(note).toContainText(/Device-only speech-to-text is not available on this host/);
   await expect(note).toContainText(/nothing was recorded or sent/i);
+  await expect(mic).toHaveAttribute("aria-pressed", "false");
+  expect(
+    await page.evaluate(() => (window as unknown as Record<string, unknown>).__speechApiUsed),
+  ).toBe(false);
+});
+
+test("device-only dictation appends to the live draft and stop uses the native bridge", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    let state = "none";
+    w.__releaseDictation = () => {
+      state = "result";
+    };
+    w.__stopped = false;
+    w.vestrumAndroid = {
+      log: () => {},
+      startDictation: () => {
+        state = "listening";
+        return JSON.stringify({ started: true });
+      },
+      speechState: () =>
+        JSON.stringify(
+          state === "result"
+            ? { state: "result", text: "dictated words" }
+            : state === "listening"
+              ? { state: "listening" }
+              : { state: "none" },
+        ),
+      stopDictation: () => {
+        w.__stopped = true;
+        state = "none";
+      },
+    };
+  });
+  await page.goto("/");
+  await waitLanding(page);
+  const box = page.getByRole("textbox", { name: "Message Vestrum" });
+  await box.fill("hello");
+  const mic = page.getByRole("button", { name: "Dictate (device-only speech-to-text)" });
+  await mic.click();
+  await expect(page.getByRole("button", { name: "Stop dictation" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  // Type while dictation is running: the dictated text must be APPENDED to
+  // the live draft (no stale-closure clobber of what was typed meanwhile).
+  await box.pressSequentially(" typing", { delay: 10 });
+  await page.evaluate(
+    () => (window as unknown as { __releaseDictation: () => void }).__releaseDictation(),
+  );
+  await expect(box).toHaveValue("hello typing dictated words", { timeout: 8000 });
+  // Stop routes through the native bridge (stopDictation), not the browser.
+  await page.getByRole("button", { name: "Dictate (device-only speech-to-text)" }).click();
+  await page.getByRole("button", { name: "Stop dictation" }).click();
+  await expect(page.getByRole("button", { name: "Dictate (device-only speech-to-text)" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  expect(await page.evaluate(() => (window as unknown as Record<string, unknown>).__stopped)).toBe(true);
 });
 
 test("history is bound to the owning vault", async ({ page }) => {

@@ -25,7 +25,9 @@ export type Turn = {
   id: number;
   question: string;
   phase: TurnPhase;
-  /** Render-only text accumulated from real transport streaming; unverified. */
+  /** Text accumulated from real transport streaming. Buffered only: a
+   * partial structured reply cannot yet support a claim, so it is never
+   * rendered — the prefill stays until Rust verifies (docs/CHAT-INTERACTION.md). */
   streamed?: string;
   /** Which transport produced the reply: SSE stream or one buffered request. */
   transport?: "stream" | "buffered";
@@ -53,6 +55,9 @@ export type ChatApi = {
   newChat: () => void;
   selectThread: (id: number) => void;
   setDraft: (id: number, text: string) => void;
+  /** Append dictated text to the thread's live draft (functional update, so
+   * typing during dictation is never clobbered by a stale closure). */
+  appendDraft: (id: number, text: string) => void;
   setEffort: (id: number, effort: Effort) => void;
   send: (id: number, text: string) => void;
   stop: (id: number) => void;
@@ -115,6 +120,11 @@ export function useChat(vaultEpoch: number): ChatApi {
     (id: number, text: string) => patch(id, (t) => ({ ...t, draft: text })),
     [patch],
   );
+  const appendDraft = useCallback(
+    (id: number, text: string) =>
+      patch(id, (t) => ({ ...t, draft: (t.draft + " " + text).trimStart() })),
+    [patch],
+  );
   const setEffort = useCallback(
     (id: number, effort: Effort) => patch(id, (t) => ({ ...t, effort })),
     [patch],
@@ -168,16 +178,27 @@ export function useChat(vaultEpoch: number): ChatApi {
                 updateTurn(threadId, turnId, epoch, { phase: "streaming", streamed: acc }),
             });
             if (!alive(threadId, turnId, epoch)) return;
-            if ("result" in outcome)
-              updateTurn(threadId, turnId, epoch, {
-                phase: "verified",
-                streamed: undefined,
-                transport: outcome.transport,
-                result: outcome.result,
-                citations: outcome.result.citations,
-                timing: { firstEventMs: outcome.firstEventMs, verifiedMs: outcome.verifiedMs },
-              });
-            else
+            if ("result" in outcome) {
+              const r = outcome.result;
+              if (r.status === "rejected" || r.status === "stale")
+                // Fail closed with an explicit notice: a rejected or stale
+                // reply is never presented as a verified answer.
+                updateTurn(threadId, turnId, epoch, {
+                  phase: "error",
+                  streamed: undefined,
+                  error:
+                    (r.status === "rejected" ? "Engine reply rejected: " : "") + r.reason,
+                });
+              else
+                updateTurn(threadId, turnId, epoch, {
+                  phase: "verified",
+                  streamed: undefined,
+                  transport: outcome.transport,
+                  result: r,
+                  citations: r.citations,
+                  timing: { firstEventMs: outcome.firstEventMs, verifiedMs: outcome.verifiedMs },
+                });
+            } else
               updateTurn(threadId, turnId, epoch, {
                 phase: outcome.kind === "cancelled" ? "cancelled" : "error",
                 streamed: undefined,
@@ -252,5 +273,5 @@ export function useChat(vaultEpoch: number): ChatApi {
     threads.find((t) => t.vaultEpoch === vaultEpoch) ??
     ({ id: 0, title: "", vaultEpoch, createdAt: 0, draft: "", effort: DEFAULT_EFFORT, turns: [] } as Thread);
 
-  return { threads: threads.filter((t) => t.vaultEpoch === vaultEpoch), active, newChat, selectThread, setDraft, setEffort, send, stop, busyTurn };
+  return { threads: threads.filter((t) => t.vaultEpoch === vaultEpoch), active, newChat, selectThread, setDraft, appendDraft, setEffort, send, stop, busyTurn };
 }

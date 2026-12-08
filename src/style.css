@@ -732,6 +732,10 @@ dialog h2 {
 }
 .tierRow b {
   font-weight: 500;
+  /* Model file names are long unbreakable strings; let them wrap instead of
+     forcing horizontal overflow on narrow screens. */
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .tierRow small {
   margin-left: auto;
@@ -947,13 +951,31 @@ dialog h2 {
     background: var(--paper);
     z-index: 2;
   }
-  /* The mode toggle (Sources / Passages / Requests) must not clip its last
-     button when the library controls get narrow. */
+  /* The mode toggle (Sources / Passages / Requests / Ask) must not clip its
+     last button when the library controls get narrow, and the search/ask row
+     gets a full-width row of its own so its send button is never squeezed
+     against the input. */
+  .libraryControls {
+    flex-wrap: wrap;
+  }
   .searchGroup {
+    flex: 1 1 100%;
     flex-wrap: wrap;
   }
   .searchGroup .search {
     flex: 1 1 100%;
+  }
+  .search {
+    min-width: 0;
+  }
+  .search input {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .search .send {
+    flex: none;
+    width: 44px;
+    height: 44px;
   }
 }
 /* Requests mode (Knowledge → Requests): audit items grouped by status. */
@@ -1029,6 +1051,15 @@ dialog h2 {
   margin: 12px 0 0;
   font-size: 13px;
   color: var(--muted);
+  /* Long unbroken model ids must wrap, never overflow the narrow layout
+     (an overflowing status line expands the mobile layout viewport and
+     pushes the ask controls under the fixed top bar). */
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.modelPicker {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .splashStatus .textLink {
   font-size: 13px;
@@ -1089,7 +1120,6 @@ dialog h2 {
 .turn { display: flex; flex-direction: column; gap: 12px; }
 .userTurn { align-self: flex-end; background: #eee7ed; padding: 10px 18px; border-radius: 20px; white-space: pre-wrap; max-width: 86%; }
 .assistantTurn { align-self: flex-start; max-width: 94%; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.streamed { white-space: pre-wrap; overflow-wrap: anywhere; background: #f6f2e9; border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }
 .verifiedAnswer { font-size: 20px; font-style: italic; overflow-wrap: anywhere; }
 .fallbackNote { color: var(--muted); line-height: 1.5; }
 .turnMeta { font-size: 12px; color: var(--muted); }

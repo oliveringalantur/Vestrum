@@ -3,7 +3,9 @@
 This directory packages the existing React + Rust/WASM web desk (root of this
 repository) as an Android debug APK. The web app itself is not forked: the
 APK bundles the unmodified production build from `dist/` and serves it
-inside the app on the **same loopback origin the web preview uses**,
+inside the app on the **fixed on-device loopback origin
+`http://127.0.0.1:5173`** (`LoopbackServer.java`), which is allowlisted in
+`APP_ORIGINS` (`src/splashPolicy.ts`) exactly like the desktop preview origin
 `http://127.0.0.1:4173`, so the verified origin, Content-Security-Policy,
 service worker, module worker and WASM loading all behave exactly as in the
 browser gate.
@@ -14,7 +16,7 @@ browser gate.
 android/
   app/src/main/java/org/vestrum/desk/
     MainActivity.java    WebView shell: loopback load, navigation lockdown, file chooser
-    LoopbackServer.java  serves assets/www on 127.0.0.1:4173 (loopback only)
+    LoopbackServer.java  serves assets/www on 127.0.0.1:5173 (loopback only)
     HostBridge.java      window.vestrumAndroid.saveBytes — encrypted-vault export to Downloads
   app/src/main/assets/www/   synced from dist/ by scripts/android-sync.mjs (gitignored)
   app/src/main/res/xml/network_security_config.xml  cleartext allowed for 127.0.0.1 only
@@ -32,7 +34,8 @@ The Gradle wrapper pins gradle-9.7.0 with AGP 9.3.1 (see `gradle/wrapper`).
 
 ## Runtime posture
 
-- The only listening socket is `127.0.0.1:4173` inside the app process. No
+- The only listening sockets are `127.0.0.1:5173` (the app itself) and
+  `127.0.0.1:8000` (the on-device engine) inside the app process. No
   external server, relay or cloud endpoint exists; `shouldOverrideUrlLoading`
   refuses any URL outside that origin, and the network security config permits
   cleartext to loopback only.

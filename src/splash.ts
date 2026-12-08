@@ -7,6 +7,7 @@
 import { call } from "./client";
 import { effortSpec, type Effort } from "./effort";
 import { nativeHost, parseJson } from "./nativeHost";
+import { createSseParser, createStreamAccumulator } from "./splashStream";
 import {
   CHAT_PATH,
   MAX_REQUEST_BYTES,
@@ -157,14 +158,15 @@ export async function splashFetchSSE(
     return { text, firstEventMs };
   }
   const reader = res.body.getReader();
-  const decoder = new TextDecoder();
   let total = 0;
-  let text = "";
-  let pending = "";
   const emit = (payload: string) => {
     if (firstEventMs === null) firstEventMs = performance.now() - t0;
     opts.onEvent?.(payload);
   };
+  // Each chunk is decoded exactly once inside the parser (a multi-byte
+  // UTF-8 sequence split across chunks is held by the streaming decoder),
+  // and the decoder tail is flushed once after the last chunk.
+  const parser = createSseParser(emit);
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
@@ -174,20 +176,11 @@ export async function splashFetchSSE(
         await reader.cancel();
         throw new SplashError("Engine response exceeded the size bound.", "engine");
       }
-      text += decoder.decode(value, { stream: true });
-      pending += decoder.decode(value, { stream: true });
-      // SSE events are separated by a blank line; deliver each data payload.
-      let idx: number;
-      while ((idx = pending.indexOf("\n")) !== -1) {
-        const line = pending.slice(0, idx).replace(/\r$/, "");
-        pending = pending.slice(idx + 1);
-        if (line.startsWith("data:")) emit(line.slice(5).trim());
-      }
+      parser.push(value);
     }
   }
-  text += decoder.decode();
-  if (pending.startsWith("data:")) emit(pending.slice(5).trim());
-  return { text, firstEventMs };
+  parser.flush();
+  return { text: parser.text, firstEventMs };
 }
 
 /** The model id the engine must report for this session. */
@@ -266,11 +259,15 @@ export type StreamOutcome =
 
 /** Ask flow with progressive transport: the engine is first asked for a
  * streaming reply; each SSE delta is surfaced through onChunk as it arrives
- * (unverified, render-only), and only the assembled reply is committed to
- * Rust `splashCommit`, whose typed result is the sole verified reveal.
- * Engines that refuse `stream: true` (the Android LiteRT adapter does) fall
- * back to one buffered request; the outcome reports which transport ran, so
- * the UI can distinguish real streaming from a verified reveal. */
+ * (buffered only — a partial reply cannot support a claim, so the UI keeps
+ * its prefill until verification), and only the assembled reply is committed
+ * to Rust `splashCommit`, whose typed result is the sole verified reveal.
+ * The committed envelope carries the model id and finish_reason exactly as
+ * the stream reported them, so a wrong model or a truncated stream is
+ * rejected by Rust. Engines that refuse `stream: true` (the Android LiteRT
+ * adapter does) fall back to one buffered request; the outcome reports which
+ * transport ran plus the real first-event and verified timings, so the UI
+ * can distinguish real streaming from a verified reveal. */
 export async function askEngineStream(
   question: string,
   effort: Effort,
@@ -310,8 +307,11 @@ export async function askEngineStream(
   // landing; skipped when preferStream is false, e.g. the buffered Ask panel)
   if (opts.preferStream !== false)
   try {
-    let acc = "";
-    let finish: string | null = null;
+    // Accumulate the stream; the envelope below carries ONLY the
+    // server-reported model and finish_reason (never the request's model,
+    // never a defaulted "stop"), so Rust `splashCommit` fails closed on a
+    // wrong model identity or a truncated stream.
+    const acc = createStreamAccumulator();
     const { text, firstEventMs } = await splashFetchSSE(
       CHAT_PATH,
       { method: "POST", body: JSON.stringify({ ...base, stream: true }) },
@@ -326,14 +326,8 @@ export async function askEngineStream(
           } catch {
             return;
           }
-          const choice = (ev as { choices?: { delta?: { content?: string }; finish_reason?: string }[] })
-            ?.choices?.[0];
-          const delta = choice?.delta?.content;
-          if (typeof delta === "string" && delta) {
-            acc += delta;
-            opts.onChunk?.(acc);
-          }
-          if (typeof choice?.finish_reason === "string") finish = choice.finish_reason;
+          acc.note(ev);
+          opts.onChunk?.(acc.content);
         },
       },
     );
@@ -342,26 +336,9 @@ export async function askEngineStream(
     // Assemble the canonical completion object from the stream (or use the
     // body verbatim when the engine answered with plain JSON despite
     // stream:true), then let Rust verify exactly as for a buffered reply.
-    let raw: string;
-    if (text.trimStart().startsWith("data:")) {
-      raw = JSON.stringify({
-        id: "chatcmpl-stream",
-        object: "chat.completion",
-        created: Math.floor(t0 / 1000),
-        model: p.model,
-        choices: [
-          {
-            index: 0,
-            message: { role: "assistant", content: acc },
-            finish_reason: finish ?? "stop",
-          },
-        ],
-        usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },
-      });
-    } else {
-      raw = text;
-    }
-    return await commit(raw, "stream", firstEventMs);
+    const isSse = text.trimStart().startsWith("data:");
+    const raw = isSse ? acc.envelope(Math.floor(t0 / 1000)) : text;
+    return await commit(raw, isSse ? "stream" : "buffered", isSse ? firstEventMs : null);
   } catch (e) {
     if (opts.signal?.aborted)
       return { error: "The request was cancelled.", kind: "cancelled" };
