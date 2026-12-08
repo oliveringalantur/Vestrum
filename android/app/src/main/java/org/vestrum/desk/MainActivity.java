@@ -195,7 +195,7 @@ public final class MainActivity extends Activity {
         }
         EngineHost.stop();
         SpeechBridge.stop();
-        VaultRuntime.close();
+        VaultRuntime.release();
         super.onDestroy();
     }
 }

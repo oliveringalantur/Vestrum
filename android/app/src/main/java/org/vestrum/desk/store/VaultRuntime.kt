@@ -30,6 +30,7 @@ object VaultRuntime {
     private const val DB_FILE = "vault.db"
 
     private val lock = Any()
+    private var activeActivities = 0
     @Volatile private var appContext: Context? = null
     @Volatile private var store: VaultStore? = null
     @Volatile private var handle: Long = 0
@@ -38,12 +39,15 @@ object VaultRuntime {
     @Volatile private var initError: String? = null
 
     /**
-     * Records the application context and lazily starts the encrypted vault
-     * store. Idempotent; never throws. Safe to call from any thread.
+     * Records the application context, increments the active-activity refcount,
+     * and lazily starts the encrypted vault store. Idempotent across overlapping
+     * foldable/rotation Activity recreations; never throws. Safe to call from
+     * any thread.
      */
     @JvmStatic
     fun init(context: Context) {
         synchronized(lock) {
+            activeActivities += 1
             if (ready || initError != null || appContext != null) return
             appContext = context.applicationContext
             try {
@@ -113,25 +117,47 @@ object VaultRuntime {
     }
 
     /**
-     * Closes the vault store; double close is a safe no-op. Hooked into
-     * `MainActivity.onDestroy`. Never throws.
+     * Decrements the active-activity refcount and closes the vault store only
+     * when the last Activity releases it (so overlapping Fold hinge / rotation
+     * Activity recreations never close the store out from under the new
+     * Activity). Hooked into `MainActivity.onDestroy`. Never throws.
+     */
+    @JvmStatic
+    fun release() {
+        synchronized(lock) {
+            if (activeActivities > 0) activeActivities -= 1
+            if (activeActivities > 0) return
+            closeLocked()
+        }
+    }
+
+    /**
+     * Unconditionally closes the vault store; double close is a safe no-op.
+     * Never throws.
      */
     @JvmStatic
     fun close() {
         synchronized(lock) {
-            val s = store
-            if (s != null) {
-                try {
-                    s.close()
-                    Log.i(TAG, "vault store closed")
-                } catch (t: Throwable) {
-                    Log.w(TAG, "vault store close failed: ${t.message}")
-                }
-            }
-            store = null
-            handle = 0
-            ready = false
-            appContext = null
+            activeActivities = 0
+            closeLocked()
         }
+    }
+
+    private fun closeLocked() {
+        val s = store
+        if (s != null) {
+            try {
+                s.close()
+                Log.i(TAG, "vault store closed")
+            } catch (t: Throwable) {
+                Log.w(TAG, "vault store close failed: ${t.message}")
+            }
+        }
+        store = null
+        handle = 0
+        schemaVersion = null
+        ready = false
+        initError = null
+        appContext = null
     }
 }

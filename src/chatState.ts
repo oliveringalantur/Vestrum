@@ -217,6 +217,7 @@ export function useChat(
   // Vault fingerprint of the current source set (null until the desk boots).
   const fingerprint = sources ? vaultFingerprint(sources) : null;
   const hydratedFor = useRef<string | null>(null);
+  const skipNextPersist = useRef(false);
   const lastWrite = useRef<string | null>(null);
 
   // Bound history to the owning vault: a replaced vault drops its threads,
@@ -275,6 +276,9 @@ export function useChat(
     setThreads(restored);
     const wanted = stored.activeId;
     setActiveId(restored.some((t) => t.id === wanted) ? wanted : restored[restored.length - 1].id);
+    // Avoid overwriting localStorage with the pre-hydration empty thread
+    // during this same commit before `restored` renders.
+    skipNextPersist.current = true;
   }, [fingerprint, vaultEpoch]);
 
   // Persist the sanitized, vault-bound snapshot on every change (send,
@@ -283,6 +287,10 @@ export function useChat(
   // draft typing.
   useEffect(() => {
     if (fingerprint === null || hydratedFor.current !== fingerprint) return;
+    if (skipNextPersist.current) {
+      skipNextPersist.current = false;
+      return;
+    }
     const payload = buildPayload(
       fingerprint,
       threadsRef.current.filter((t) => t.vaultEpoch === vaultEpoch),
