@@ -19,6 +19,7 @@ const mainActivity = read("android/app/src/main/java/org/vestrum/desk/MainActivi
 const loopback = read("android/app/src/main/java/org/vestrum/desk/LoopbackServer.java");
 const engineServer = read("android/app/src/main/java/org/vestrum/desk/engine/EngineServer.kt");
 const hostBridge = read("android/app/src/main/java/org/vestrum/desk/HostBridge.java");
+const nativeHostTs = read("src/nativeHost.ts");
 const indexHtml = read("index.html");
 const splashPolicySrc = read("src/splashPolicy.ts");
 const splashRs = read("core/src/splash.rs");
@@ -227,8 +228,37 @@ test("engine server: loopback 127.0.0.1:8000 only", () => {
 
 test("host bridge: only the documented vestrumAndroid members are exposed", () => {
   assert.ok(/addJavascriptInterface\([\s\S]*?"vestrumAndroid"/.test(mainActivity));
-  for (const member of ["saveBytes", "engineIdentity", "engineState", "listModels", "pickModelFolder", "selectModel"])
+  // Strict allow-list: every @JavascriptInterface member of HostBridge must be
+  // documented in src/nativeHost.ts, and vice versa — nothing else leaks
+  // into the WebView.
+  const documented = [
+    "saveBytes", "log",
+    "engineIdentity", "engineState", "listModels", "pickModelFolder", "selectModel",
+    "startDictation", "speechState", "stopDictation",
+    // Encrypted persistent vault for user-imported mail (VADR-002/005/013).
+    "vaultStatus", "vaultLoadPersisted", "vaultSaveEml",
+    "vaultSetReviewed", "vaultDeleteSource", "vaultClear",
+  ];
+  const exposed = [...hostBridge.matchAll(/@JavascriptInterface\s+public\s+[\w.<>\[\]]+\s+(\w+)\s*\(/g)]
+    .map((m) => m[1])
+    .sort();
+  assert.deepEqual(exposed, [...documented].sort(),
+    "HostBridge must expose exactly the documented vestrumAndroid members");
+  for (const member of documented) {
     assert.ok(new RegExp(member).test(hostBridge), `HostBridge has ${member}`);
+    assert.ok(new RegExp(member).test(nativeHostTs), `nativeHost.ts documents ${member}`);
+  }
+  // The six vault members forward to VaultRuntime and nothing else.
+  for (const member of ["vaultStatus", "vaultLoadPersisted", "vaultSaveEml", "vaultSetReviewed", "vaultDeleteSource", "vaultClear"])
+    assert.ok(new RegExp(member + "\\([\\s\\S]*?VaultRuntime\\.").test(hostBridge),
+      `${member} forwards to VaultRuntime`);
+  // VaultRuntime exposes the fail-safe JSON envelope methods the bridge calls.
+  const vaultRuntime = read("android/app/src/main/java/org/vestrum/desk/store/VaultRuntime.kt");
+  for (const m of ["loadPersistedEmlsJson", "saveEmlJson", "setReviewedByExternalIdJson", "deleteByExternalIdJson", "clearAccountJson"])
+    assert.ok(new RegExp("fun " + m + "\\(").test(vaultRuntime), `VaultRuntime has ${m}`);
+  const vaultStore = read("android/app/src/main/java/org/vestrum/desk/store/VaultStore.kt");
+  for (const m of ["exportAccountRawEmls", "clearAccount"])
+    assert.ok(new RegExp("fun " + m + "\\(").test(vaultStore), `VaultStore has ${m}`);
 });
 
 test("CSP: connect-src is exactly self + fixed loopback engine", () => {

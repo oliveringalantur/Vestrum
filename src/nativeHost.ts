@@ -50,6 +50,24 @@ export type NativeEngineState = {
   maxContextCap?: number;
   thinking?: boolean;
 };
+// Encrypted persistent vault for user-imported mail (Android only,
+// VADR-002/005/013): the page mirrors every user-imported .eml into the
+// on-device SQLCipher store through these six members; each returns a clean
+// JSON envelope and never throws. Absent in a plain browser, where every
+// vault* call is a no-op and the desk keeps its 100% web behavior.
+// - vaultStatus(): JSON {ready, schemaVersion, counts}.
+// - vaultLoadPersisted(): JSON {ready, items: [{occurrence_id, external_id,
+//   reviewed, raw_eml_base64}]} — all non-deleted persisted mail, ordered by
+//   created_at. On boot, items.length > 0 restores the user's vault instead
+//   of the bundled demo archive.
+// - vaultSaveEml(externalId, rawEmlBase64, reviewed): persists one message;
+//   returns {ok, occurrence_id?} or {ok:false, error}. externalId is the
+//   exact Rust-assigned source id, so review/delete map 1:1.
+// - vaultSetReviewed(externalId, reviewed): applies the exact review flag;
+//   returns {ok} or {ok:false, error}.
+// - vaultDeleteSource(externalId): deletes the persisted source; returns {ok}.
+// - vaultClear(): wipes the whole encrypted local account (Clear session);
+//   returns {ok, removed}.
 // Device-only speech-to-text bridge (Android 13+ ON-DEVICE SpeechRecognizer
 // only — never the network recognizer; audio never leaves the device through
 // this app). startDictation begins a session and returns JSON {started,
@@ -73,6 +91,12 @@ export type NativeHost = {
     startDictation?: (lang: string) => string;
     speechState?: () => string;
     stopDictation?: () => void;
+    vaultStatus?: () => string;
+    vaultLoadPersisted?: () => string;
+    vaultSaveEml?: (externalId: string, rawEmlBase64: string, reviewed: boolean) => string;
+    vaultSetReviewed?: (externalId: string, reviewed: boolean) => string;
+    vaultDeleteSource?: (externalId: string) => string;
+    vaultClear?: () => string;
   };
 };
 export function nativeHost(): NativeHost["vestrumAndroid"] {

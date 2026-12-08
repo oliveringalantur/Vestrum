@@ -43,6 +43,15 @@ import { Chat } from "./Chat";
 import { Drawer, type DrawerPage } from "./Drawer";
 import { useChat } from "./chatState";
 import { Vault } from "./Vault";
+import {
+  clearPersistedVault,
+  decodeBase64,
+  deletePersistedSource,
+  loadPersistedEmls,
+  markPersistedActive,
+  savePersistedEml,
+  setPersistedReviewed,
+} from "./vaultPersistence";
 import type {
   Answer,
   AuditReport,
@@ -83,12 +92,41 @@ const prompts: Record<string, string> = {
 // Default boot loads the bundled Clinton email archive (public archive
 // transcriptions); the 6 synthetic Alpine train fixtures load only on the
 // explicit `?fixture=sample` query used by the synthetic e2e/gold tests.
-const boot = call(
-  "boot",
-  new URLSearchParams(window.location.search).get("fixture") === "sample"
-    ? "sample"
-    : "clinton",
-);
+//
+// On the Android desk, when the native host persists an encrypted vault and
+// it already holds user-imported mail (`vaultLoadPersisted` ready with
+// items), boot restores THAT vault instead of the bundled demo archive: the
+// WASM desk is cleared, every persisted .eml is re-imported (decoding its
+// base64 raw bytes through the same Rust import path) and its exact
+// persisted `reviewed` flag is re-applied. The vault fingerprint then matches
+// the restored (id, reviewed) set, so vault-scoped chat threads in
+// `vestrum.chat.v1` rehydrate automatically too. In a plain browser — or
+// with an empty persisted vault (fresh install / after Clear session) — the
+// boot is exactly the previous behavior.
+const boot: Promise<Overview> = (async () => {
+  const mode =
+    new URLSearchParams(window.location.search).get("fixture") === "sample"
+      ? "sample"
+      : "clinton";
+  const persisted = loadPersistedEmls();
+  if (persisted && persisted.ready && persisted.items.length > 0) {
+    await call("clear");
+    for (const item of persisted.items) {
+      try {
+        const before = new Set((await call("overview")).sources.map((s) => s.id));
+        await call("ingest", decodeBase64(item.raw_eml_base64), false);
+        for (const s of (await call("overview")).sources) {
+          if (!before.has(s.id) && item.reviewed) await call("review", s.id, true);
+        }
+      } catch {
+        // A single unreadable persisted message must not block the rest.
+      }
+    }
+    markPersistedActive();
+    return call("overview");
+  }
+  return call("boot", mode);
+})();
 const findSources = (query: string) => call("search", query);
 const findPassages = (query: string) => call("passages", query);
 function App() {
@@ -190,6 +228,19 @@ function App() {
     const pending = after.sources
       .filter((s) => !before.has(s.id) && !s.reviewed)
       .map((s) => s.id);
+    // Mirror every newly imported user message into the encrypted on-device
+    // vault (Android only; a no-op in a plain browser). The exact
+    // Rust-assigned source id is the external id, and each message's exact
+    // raw bytes come from the desk's own read() (base64 of the raw .eml),
+    // so mbox splits are persisted message-by-message. Bundled demo/sample
+    // sources never pass through here and are NOT persisted.
+    for (const id of pending) {
+      try {
+        savePersistedEml(id, (await call("read", id)).eml, false);
+      } catch {
+        // Persistence is best-effort; the in-RAM import already succeeded.
+      }
+    }
     return { imported, unsupported, pending };
   };
   function openDrawer() {
@@ -975,17 +1026,21 @@ function App() {
           }}
           review={async () => {
             readerEpoch.current += 1;
-            await call(
-              "review",
-              reader.source.meta.id,
-              !reader.source.meta.reviewed,
-            );
+            const id = reader.source.meta.id;
+            const next = !reader.source.meta.reviewed;
+            await call("review", id, next);
+            // Mirror the exact review flag into the encrypted vault
+            // (no-op in a plain browser).
+            setPersistedReviewed(id, next);
             await refresh();
             setReader(null);
           }}
           remove={async () => {
             readerEpoch.current += 1;
-            await call("remove", reader.source.meta.id);
+            const id = reader.source.meta.id;
+            await call("remove", id);
+            // Mirror the deletion into the encrypted vault (no-op on web).
+            deletePersistedSource(id);
             await refresh();
             setReader(null);
           }}

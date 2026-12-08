@@ -16,6 +16,7 @@ import java.io.FileOutputStream;
 import java.io.OutputStream;
 
 import org.vestrum.desk.engine.EngineHost;
+import org.vestrum.desk.store.VaultRuntime;
 
 /**
  * Narrow native host surface exposed to the web build as
@@ -141,5 +142,51 @@ public final class HostBridge {
     @JavascriptInterface
     public void stopDictation() {
         SpeechBridge.stop();
+    }
+
+    // ---- encrypted persistent vault for user-imported mail (VADR-002/005/013) ----
+    // Narrow forwarders to VaultRuntime only; every method returns a clean
+    // JSON envelope and never throws into the WebView. In a plain browser
+    // this whole object is absent and the desk keeps its web behavior.
+
+    /** Vault status JSON: {ready, schemaVersion, counts}. */
+    @JavascriptInterface
+    public String vaultStatus() {
+        return VaultRuntime.statusJson();
+    }
+
+    /** Persisted user-imported mail JSON: {ready, items:[{occurrence_id,
+     *  external_id, reviewed, raw_eml_base64}]}. */
+    @JavascriptInterface
+    public String vaultLoadPersisted() {
+        return VaultRuntime.loadPersistedEmlsJson();
+    }
+
+    /** Persist one user-imported .eml (base64 raw bytes) with its review
+     *  flag; returns {ok, occurrence_id?} or {ok:false, error}. */
+    @JavascriptInterface
+    public String vaultSaveEml(String externalId, String rawEmlBase64, boolean reviewed) {
+        return VaultRuntime.saveEmlJson(externalId, rawEmlBase64, reviewed);
+    }
+
+    /** Set the exact review flag of one persisted source; returns {ok} or
+     *  {ok:false, error}. */
+    @JavascriptInterface
+    public String vaultSetReviewed(String externalId, boolean reviewed) {
+        return VaultRuntime.setReviewedByExternalIdJson(externalId, reviewed);
+    }
+
+    /** Delete one persisted source by its external id; returns {ok} or
+     *  {ok:false, error}. */
+    @JavascriptInterface
+    public String vaultDeleteSource(String externalId) {
+        return VaultRuntime.deleteByExternalIdJson(externalId);
+    }
+
+    /** Wipe the whole encrypted local account (Clear session); returns
+     *  {ok, removed} or {ok:false, error}. */
+    @JavascriptInterface
+    public String vaultClear() {
+        return VaultRuntime.clearAccountJson();
     }
 }

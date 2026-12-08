@@ -1,0 +1,145 @@
+// Encrypted on-device vault persistence for user-imported mail (Android
+// WebView desk only, VADR-002 / VADR-005 / VADR-013).
+//
+// This module encapsulates ALL interaction with the native host's `vault*`
+// members (`window.vestrumAndroid`, see src/nativeHost.ts and
+// android/.../HostBridge.java). When those members are absent — a plain web
+// browser — every function here is a no-op and the desk keeps its 100%
+// unchanged web behavior: nothing is persisted, nothing is read.
+//
+// When present, the Android host mirrors user-imported `.eml` messages into
+// its SQLCipher-encrypted `vault.db` (StrongBox/TEE-wrapped DEK) using the
+// exact Rust-assigned source id as the external id, so review flags,
+// deletions and `Clear session` persist encrypted at rest across app
+// restarts. Bundled demo/sample sources are NEVER written to the vault.
+import { nativeHost, parseJson } from "./nativeHost";
+
+export type PersistedEmlItem = {
+  occurrence_id: string;
+  external_id: string;
+  reviewed: boolean;
+  raw_eml_base64: string;
+};
+export type VaultLoadResult = { ready: boolean; items: PersistedEmlItem[] };
+export type VaultStatus = {
+  ready: boolean;
+  schemaVersion?: string | null;
+  counts?: Record<string, unknown>;
+};
+
+/** True when the native host exposes the full vault* persistence surface. */
+export function vaultPersistenceActive(): boolean {
+  const h = nativeHost();
+  return Boolean(
+    h?.vaultStatus &&
+      h.vaultLoadPersisted &&
+      h.vaultSaveEml &&
+      h.vaultSetReviewed &&
+      h.vaultDeleteSource &&
+      h.vaultClear,
+  );
+}
+
+/** Vault status (`{ready, …}`) or null when the host has no vault surface. */
+export function vaultStatus(): VaultStatus | null {
+  const h = nativeHost();
+  if (!h?.vaultStatus) return null;
+  try {
+    return parseJson<VaultStatus>(h.vaultStatus());
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * All persisted user-imported mail: `{ready, items}` or null when the host
+ * has no vault surface. `ready: false` means the encrypted store is
+ * unavailable (the desk then keeps its normal boot behavior).
+ */
+export function loadPersistedEmls(): VaultLoadResult | null {
+  const h = nativeHost();
+  if (!h?.vaultLoadPersisted) return null;
+  try {
+    const parsed = parseJson<VaultLoadResult>(h.vaultLoadPersisted());
+    if (!parsed || typeof parsed.ready !== "boolean" || !Array.isArray(parsed.items))
+      return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+// Whether persisted encrypted user sources are currently active (the boot
+// restored them, or a user import was mirrored). Drives the truthful Vault
+// summary line ("saved encrypted on this device" vs "in memory").
+let persistedActive = false;
+export function isPersistedActive(): boolean {
+  return persistedActive;
+}
+export function markPersistedActive(): void {
+  persistedActive = true;
+}
+
+/**
+ * Mirror one user-imported message into the encrypted vault.
+ * `externalId` is the exact Rust-assigned source id. Returns true when the
+ * native side accepted it; a plain browser (or a failed call) returns false
+ * and nothing happens.
+ */
+export function savePersistedEml(
+  externalId: string,
+  rawEmlBase64: string,
+  reviewed: boolean,
+): boolean {
+  const h = nativeHost();
+  if (!h?.vaultSaveEml) return false;
+  try {
+    const r = parseJson<{ ok: boolean }>(h.vaultSaveEml(externalId, rawEmlBase64, reviewed));
+    if (r?.ok) persistedActive = true;
+    return Boolean(r?.ok);
+  } catch {
+    return false;
+  }
+}
+
+/** Apply the exact review flag of one persisted source (no-op on the web). */
+export function setPersistedReviewed(externalId: string, reviewed: boolean): void {
+  const h = nativeHost();
+  if (!h?.vaultSetReviewed) return;
+  try {
+    h.vaultSetReviewed(externalId, reviewed);
+  } catch {
+    // Persistence is best-effort; the in-RAM desk is already updated.
+  }
+}
+
+/** Delete one persisted source (no-op on the web). */
+export function deletePersistedSource(externalId: string): void {
+  const h = nativeHost();
+  if (!h?.vaultDeleteSource) return;
+  try {
+    h.vaultDeleteSource(externalId);
+  } catch {
+    // Best-effort mirror; the in-RAM desk removal already happened.
+  }
+}
+
+/** Wipe the encrypted vault (Clear session; no-op on the web). */
+export function clearPersistedVault(): void {
+  const h = nativeHost();
+  if (!h?.vaultClear) return;
+  try {
+    h.vaultClear();
+  } catch {
+    // Best-effort; the in-RAM clear already happened.
+  }
+  persistedActive = false;
+}
+
+/** Decode a base64 string to exact bytes (for re-importing a persisted .eml). */
+export function decodeBase64(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}

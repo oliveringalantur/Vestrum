@@ -145,6 +145,27 @@ class VaultStore(val dbPath: String) : Closeable {
     fun listOccurrences(handle: Long, accountId: String): JSONArray =
         call(handle, "list_occurrences", JSONObject().put("account_id", accountId)) as JSONArray
 
+    /**
+     * Exports every non-deleted occurrence of [accountId] with its exact raw
+     * message bytes (base64) and review flag, as a JSON array of
+     * `{occurrence_id, external_id, reviewed, raw_eml_base64}` ordered by
+     * `created_at, occurrence_id`. Deleted occurrences are never returned.
+     */
+    @Synchronized
+    fun exportAccountRawEmls(handle: Long, accountId: String): JSONArray =
+        call(handle, "export_account_raw_emls", JSONObject().put("account_id", accountId)) as JSONArray
+
+    /**
+     * Permanently deletes everything belonging to [accountId] in one atomic
+     * transaction (occurrences, FTS rows, embeddings, embedding jobs,
+     * corrections, orphan blobs) and returns the number of removed
+     * occurrence rows.
+     */
+    @Synchronized
+    fun clearAccount(handle: Long, accountId: String): Int =
+        (call(handle, "clear_account", JSONObject().put("account_id", accountId)) as JSONObject)
+            .getInt("removed")
+
     @Synchronized
     fun searchPassages(handle: Long, accountId: String, query: String, limit: Int = 0): JSONArray =
         call(handle, "search_passages", JSONObject()

@@ -234,6 +234,12 @@ struct ListOccurrencesParams {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct AccountIdParams {
+    account_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct SearchPassagesParams {
     account_id: String,
     query: String,
@@ -408,6 +414,18 @@ pub fn dispatch(store: &mut NativeStore, op_json: &str) -> BridgeResult<Value> {
         "counts" => {
             let _: EmptyParams = params(&op, value)?;
             json!(store.counts()?)
+        }
+        // VADR-002 / VADR-005 / VADR-013: user-imported mail persistence for
+        // the Android desk. Both ops are strict (`deny_unknown_fields`) and
+        // added at the END of dispatch() so merging with sibling branches is
+        // trivial.
+        "export_account_raw_emls" => {
+            let p: AccountIdParams = params(&op, value)?;
+            json!(store.export_account_raw_emls(&p.account_id)?)
+        }
+        "clear_account" => {
+            let p: AccountIdParams = params(&op, value)?;
+            json!({ "removed": store.clear_account(&p.account_id)? })
         }
         other => {
             return Err(BridgeError::invalid_input(format!("unknown op {other:?}")));
@@ -616,4 +634,193 @@ pub unsafe extern "C" fn vestrum_store_abi_version() -> u32 {
 /// Schema version this bridge was built against (documentation constant).
 pub fn schema_version_const() -> &'static str {
     SCHEMA_VERSION
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    struct TempStore {
+        dir: PathBuf,
+    }
+
+    impl TempStore {
+        fn new(name: &str) -> Self {
+            let dir = std::env::temp_dir()
+                .join(format!("vestrum-bridge-test-{}-{name}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            TempStore { dir }
+        }
+        fn open(&self) -> NativeStore {
+            NativeStore::open(&self.dir.join("store.db"), "bridge-test-pass").unwrap()
+        }
+    }
+
+    impl Drop for TempStore {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    /// Minimal synthetic RFC 822 message (never the public archive).
+    fn eml(mid: &str, subject: &str, body: &str) -> Vec<u8> {
+        format!(
+            "From: Alice <alice@example.test>\r\n\
+             To: Bob <bob@example.test>\r\n\
+             Message-ID: <{mid}>\r\n\
+             Subject: {subject}\r\n\
+             Content-Type: text/plain; charset=\"utf-8\"\r\n\
+             \r\n\
+             {body}\r\n"
+        )
+        .into_bytes()
+    }
+
+    fn ingest_op(account: &str, ext: &str, raw: &[u8], reviewed: bool) -> String {
+        json!({
+            "op": "ingest_eml",
+            "account_id": account,
+            "external_id": ext,
+            "raw_eml_base64": STANDARD.encode(raw),
+            "reviewed": reviewed,
+        })
+        .to_string()
+    }
+
+    #[test]
+    fn export_and_clear_account_ops_round_trip_through_dispatch() {
+        let tmp = TempStore::new("export-clear");
+        let mut s = tmp.open();
+        let raw = eml("br@example.test", "Bridge export", "exact bytes body");
+        let out = dispatch(&mut s, &ingest_op("acct-a", "ext-1", &raw, true)).unwrap();
+        let occ = out["occurrence_id"].as_str().unwrap().to_string();
+        assert_eq!(out["indexed"], json!(true));
+
+        // export_account_raw_emls returns the exact raw bytes + review flag.
+        let out = dispatch(
+            &mut s,
+            &json!({"op": "export_account_raw_emls", "account_id": "acct-a"}).to_string(),
+        )
+        .unwrap();
+        let items = out.as_array().unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0]["occurrence_id"], json!(occ));
+        assert_eq!(items[0]["external_id"], json!("ext-1"));
+        assert_eq!(items[0]["reviewed"], json!(true));
+        assert_eq!(
+            STANDARD
+                .decode(items[0]["raw_eml_base64"].as_str().unwrap().as_bytes())
+                .unwrap(),
+            raw
+        );
+
+        // clear_account removes the occurrence and reports the count.
+        let out = dispatch(
+            &mut s,
+            &json!({"op": "clear_account", "account_id": "acct-a"}).to_string(),
+        )
+        .unwrap();
+        assert_eq!(out["removed"], json!(1));
+        let out = dispatch(
+            &mut s,
+            &json!({"op": "export_account_raw_emls", "account_id": "acct-a"}).to_string(),
+        )
+        .unwrap();
+        assert!(out.as_array().unwrap().is_empty());
+        // Zero residue: counts show no occurrences, blobs, FTS rows.
+        let counts = dispatch(&mut s, &json!({"op": "counts"}).to_string()).unwrap();
+        assert_eq!(counts["occurrences"], json!(0));
+        assert_eq!(counts["blobs"], json!(0));
+        assert_eq!(counts["fts_rows"], json!(0));
+        // Clearing again is a clean no-op.
+        let out = dispatch(
+            &mut s,
+            &json!({"op": "clear_account", "account_id": "acct-a"}).to_string(),
+        )
+        .unwrap();
+        assert_eq!(out["removed"], json!(0));
+    }
+
+    #[test]
+    fn export_omits_deleted_and_clear_account_keeps_other_accounts() {
+        let tmp = TempStore::new("isolation");
+        let mut s = tmp.open();
+        let raw_a = eml("ia@example.test", "A mail", "body A");
+        let raw_b = eml("ib@example.test", "B mail", "body B");
+        let occ_a = dispatch(&mut s, &ingest_op("acct-a", "ext-a", &raw_a, false))
+            .unwrap()["occurrence_id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        dispatch(&mut s, &ingest_op("acct-b", "ext-b", &raw_b, true)).unwrap();
+
+        // Delete acct-a's occurrence: export must omit it.
+        dispatch(
+            &mut s,
+            &json!({"op": "delete_occurrence", "occurrence_id": occ_a}).to_string(),
+        )
+        .unwrap();
+        let out = dispatch(
+            &mut s,
+            &json!({"op": "export_account_raw_emls", "account_id": "acct-a"}).to_string(),
+        )
+        .unwrap();
+        assert!(out.as_array().unwrap().is_empty());
+
+        // clear_account on acct-a leaves acct-b fully intact. (removed == 0:
+        // delete_occurrence already purged the tombstone with its orphaned
+        // blob, so no acct-a rows remain.)
+        let out = dispatch(
+            &mut s,
+            &json!({"op": "clear_account", "account_id": "acct-a"}).to_string(),
+        )
+        .unwrap();
+        assert_eq!(out["removed"], json!(0));
+        let out = dispatch(
+            &mut s,
+            &json!({"op": "export_account_raw_emls", "account_id": "acct-b"}).to_string(),
+        )
+        .unwrap();
+        let items = out.as_array().unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0]["external_id"], json!("ext-b"));
+        assert_eq!(items[0]["reviewed"], json!(true));
+        assert_eq!(
+            STANDARD
+                .decode(items[0]["raw_eml_base64"].as_str().unwrap().as_bytes())
+                .unwrap(),
+            raw_b
+        );
+        let list = dispatch(
+            &mut s,
+            &json!({"op": "list_occurrences", "account_id": "acct-b"}).to_string(),
+        )
+        .unwrap();
+        assert_eq!(list.as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn export_and_clear_account_ops_are_strict_deny_unknown_fields() {
+        let tmp = TempStore::new("strict");
+        let mut s = tmp.open();
+        for op_json in [
+            json!({"op": "export_account_raw_emls", "account_id": "a", "extra": 1}).to_string(),
+            json!({"op": "export_account_raw_emls"}).to_string(),
+            json!({"op": "export_account_raw_emls", "account_id": 5}).to_string(),
+            json!({"op": "clear_account", "account_id": "a", "extra": true}).to_string(),
+            json!({"op": "clear_account"}).to_string(),
+        ] {
+            let err = dispatch(&mut s, &op_json).unwrap_err();
+            assert_eq!(
+                err.kind,
+                BridgeErrorKind::InvalidInput,
+                "op {op_json} must fail closed as invalid_input"
+            );
+        }
+        // Unknown op still fails closed.
+        let err = dispatch(&mut s, &json!({"op": "nope"}).to_string()).unwrap_err();
+        assert_eq!(err.kind, BridgeErrorKind::InvalidInput);
+    }
 }

@@ -2,8 +2,10 @@ package org.vestrum.desk.store
 
 import android.content.Context
 import android.util.Log
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.Base64
 
 /**
  * Staged runtime for the encrypted persistent user-import store
@@ -21,13 +23,23 @@ import java.io.File
  * [statusJson] reports `ready: false` — the app never crashes because the
  * vault store is missing, and the web desk keeps its current worker path.
  *
- * No JavaScript bridge methods are added here: this object is driven only by
- * the native activity lifecycle. All entry points are thread-safe
- * (synchronized on [lock]) and never throw.
+ * User-imported mail persistence (VADR-002 / VADR-005 / VADR-013): the web
+ * desk mirrors every user-imported `.eml` into this store under the fixed
+ * [LOCAL_ACCOUNT] account, using the Rust-assigned source id as the external
+ * id, so review flags, deletions and `Clear session` persist encrypted at
+ * rest across app restarts. The JavaScript-facing entry points
+ * ([loadPersistedEmlsJson], [saveEmlJson], [setReviewedByExternalIdJson],
+ * [deleteByExternalIdJson], [clearAccountJson]) are exposed through
+ * `HostBridge` as `window.vestrumAndroid.vault*`. All entry points are
+ * thread-safe (synchronized on [lock]) and never throw — they return clean
+ * JSON envelopes (`{"ready":…,"items":[…]}`, `{"ok":…,…}`) instead.
  */
 object VaultRuntime {
     private const val TAG = "vestrum-vaultruntime"
     private const val DB_FILE = "vault.db"
+
+    /** Fixed account id for the on-device owner's imported mail. */
+    private const val LOCAL_ACCOUNT = "local-owner"
 
     private val lock = Any()
     private var activeActivities = 0
@@ -37,6 +49,9 @@ object VaultRuntime {
     @Volatile private var schemaVersion: String? = null
     @Volatile private var ready = false
     @Volatile private var initError: String? = null
+    /** In-memory external_id -> occurrence_id map for [LOCAL_ACCOUNT],
+     * hydrated on open and on every mutation; guarded by [lock]. */
+    private val externalToOccurrence = HashMap<String, String>()
 
     /**
      * Records the application context, increments the active-activity refcount,
@@ -64,6 +79,7 @@ object VaultRuntime {
                     handle = h
                     schemaVersion = s.schemaVersion.ifEmpty { null }
                     ready = true
+                    hydrateMapLocked()
                     Log.i(
                         TAG,
                         "vault store ready (db=${File(ctx.filesDir, DB_FILE).name}, schema=$schemaVersion, handle=$h)",
@@ -159,5 +175,193 @@ object VaultRuntime {
         ready = false
         initError = null
         appContext = null
+        externalToOccurrence.clear()
+    }
+
+    // --- user-imported mail persistence (web desk mirror) --------------------
+
+    /** Rebuild the external_id -> occurrence_id map from the store. Caller
+     *  must hold [lock]. Never throws. */
+    private fun hydrateMapLocked() {
+        externalToOccurrence.clear()
+        val s = store ?: return
+        if (handle == 0L) return
+        try {
+            val arr = s.listOccurrences(handle, LOCAL_ACCOUNT)
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                if (o.optInt("deleted", 1) == 0)
+                    externalToOccurrence[o.getString("external_id")] = o.getString("occurrence_id")
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "vault map hydration failed: ${t.message}")
+        }
+    }
+
+    /** Resolve an external id to its occurrence id, lazily re-hydrating the
+     *  map once if the id is missing (e.g. after a process restart before
+     *  the first load). Caller must hold [lock]. */
+    private fun occurrenceForLocked(externalId: String): String? {
+        externalToOccurrence[externalId]?.let { return it }
+        hydrateMapLocked()
+        return externalToOccurrence[externalId]
+    }
+
+    private fun isReadyLocked(): Boolean = ready && store != null && handle != 0L
+
+    /**
+     * Persisted user-imported mail as a clean JSON envelope:
+     * `{"ready":true,"items":[{occurrence_id, external_id, reviewed,
+     * raw_eml_base64}, …]}` — or `{"ready":false,"items":[]}` when the
+     * encrypted store is unavailable. Never throws.
+     */
+    @JvmStatic
+    fun loadPersistedEmlsJson(): String {
+        synchronized(lock) {
+            val out = JSONObject()
+            if (!isReadyLocked()) {
+                out.put("ready", false)
+                out.put("items", JSONArray())
+                return out.toString()
+            }
+            return try {
+                val arr = store!!.exportAccountRawEmls(handle, LOCAL_ACCOUNT)
+                val items = JSONArray()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    items.put(
+                        JSONObject()
+                            .put("occurrence_id", o.getString("occurrence_id"))
+                            .put("external_id", o.getString("external_id"))
+                            .put("reviewed", o.getBoolean("reviewed"))
+                            .put("raw_eml_base64", o.getString("raw_eml_base64")),
+                    )
+                    externalToOccurrence[o.getString("external_id")] = o.getString("occurrence_id")
+                }
+                out.put("ready", true)
+                out.put("items", items)
+                out.toString()
+            } catch (t: Throwable) {
+                Log.w(TAG, "loadPersistedEmls failed: ${t.message}")
+                out.put("ready", false)
+                out.put("items", JSONArray())
+                out.toString()
+            }
+        }
+    }
+
+    /**
+     * Persist one user-imported `.eml` (base64 raw bytes) under [externalId]
+     * with its review flag. Returns `{"ok":true,"occurrence_id":…}` or
+     * `{"ok":false,"error":…}`. Never throws.
+     */
+    @JvmStatic
+    fun saveEmlJson(externalId: String, rawEmlBase64: String, reviewed: Boolean): String {
+        synchronized(lock) {
+            val out = JSONObject()
+            if (!isReadyLocked()) {
+                out.put("ok", false).put("error", "encrypted vault store unavailable")
+                return out.toString()
+            }
+            return try {
+                val bytes = Base64.getDecoder().decode(rawEmlBase64)
+                val res = store!!.ingestEml(handle, LOCAL_ACCOUNT, externalId, bytes, reviewed)
+                val occ = res.getString("occurrence_id")
+                externalToOccurrence[externalId] = occ
+                out.put("ok", true).put("occurrence_id", occ)
+                out.toString()
+            } catch (t: Throwable) {
+                Log.w(TAG, "saveEml failed: ${t.message}")
+                out.put("ok", false).put("error", t.message ?: t.toString())
+                out.toString()
+            }
+        }
+    }
+
+    /**
+     * Set the exact review flag of the occurrence identified by [externalId].
+     * Returns `{"ok":true}` or `{"ok":false,"error":…}`. Never throws.
+     */
+    @JvmStatic
+    fun setReviewedByExternalIdJson(externalId: String, reviewed: Boolean): String {
+        synchronized(lock) {
+            val out = JSONObject()
+            if (!isReadyLocked()) {
+                out.put("ok", false).put("error", "encrypted vault store unavailable")
+                return out.toString()
+            }
+            val occ = occurrenceForLocked(externalId)
+            if (occ == null) {
+                out.put("ok", false).put("error", "unknown external_id")
+                return out.toString()
+            }
+            return try {
+                store!!.setReviewed(handle, occ, reviewed)
+                out.put("ok", true)
+                out.toString()
+            } catch (t: Throwable) {
+                Log.w(TAG, "setReviewed failed: ${t.message}")
+                out.put("ok", false).put("error", t.message ?: t.toString())
+                out.toString()
+            }
+        }
+    }
+
+    /**
+     * Delete the occurrence identified by [externalId] (its blob is purged
+     * too when no other occurrence references it). Returns `{"ok":true}` or
+     * `{"ok":false,"error":…}`. Never throws.
+     */
+    @JvmStatic
+    fun deleteByExternalIdJson(externalId: String): String {
+        synchronized(lock) {
+            val out = JSONObject()
+            if (!isReadyLocked()) {
+                out.put("ok", false).put("error", "encrypted vault store unavailable")
+                return out.toString()
+            }
+            val occ = occurrenceForLocked(externalId)
+            if (occ == null) {
+                out.put("ok", false).put("error", "unknown external_id")
+                return out.toString()
+            }
+            return try {
+                store!!.deleteOccurrence(handle, occ)
+                externalToOccurrence.remove(externalId)
+                out.put("ok", true)
+                out.toString()
+            } catch (t: Throwable) {
+                Log.w(TAG, "deleteByExternalId failed: ${t.message}")
+                out.put("ok", false).put("error", t.message ?: t.toString())
+                out.toString()
+            }
+        }
+    }
+
+    /**
+     * Permanently wipe the whole local account (user-imported mail, review
+     * flags, deletions) from the encrypted store in one atomic transaction
+     * and clear the in-memory id map. Returns `{"ok":true,"removed":N}` or
+     * `{"ok":false,"error":…}`. Never throws.
+     */
+    @JvmStatic
+    fun clearAccountJson(): String {
+        synchronized(lock) {
+            val out = JSONObject()
+            if (!isReadyLocked()) {
+                out.put("ok", false).put("error", "encrypted vault store unavailable")
+                return out.toString()
+            }
+            return try {
+                val removed = store!!.clearAccount(handle, LOCAL_ACCOUNT)
+                externalToOccurrence.clear()
+                out.put("ok", true).put("removed", removed)
+                out.toString()
+            } catch (t: Throwable) {
+                Log.w(TAG, "clearAccount failed: ${t.message}")
+                out.put("ok", false).put("error", t.message ?: t.toString())
+                out.toString()
+            }
+        }
     }
 }

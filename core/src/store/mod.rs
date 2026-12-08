@@ -65,7 +65,7 @@ pub mod ltc;
 
 pub use bridge::{BridgeError, BridgeErrorKind, NativeStoreHandle};
 pub use corrections::{Correction, RebuildStats};
-pub use ingest::{DeleteOutcome, IngestOutcome, OccurrenceInfo, occurrence_id_for};
+pub use ingest::{DeleteOutcome, ExportedEml, IngestOutcome, OccurrenceInfo, occurrence_id_for};
 pub use search::{Counts, SearchPassage};
 pub use vectors::{EmbeddingJob, HybridHit, MAX_EMBEDDING_DIM, RRF_K};
 

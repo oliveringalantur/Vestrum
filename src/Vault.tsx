@@ -1,8 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Archive, HardDrive, LockKeyhole, Upload } from "lucide-react";
 import type { Overview } from "./types";
 import { call } from "./client";
 import { seal, unseal, download } from "./envelope";
+import {
+  clearPersistedVault,
+  isPersistedActive,
+  savePersistedEml,
+  vaultStatus,
+} from "./vaultPersistence";
 export function Vault({
   desk,
   refresh,
@@ -18,7 +24,14 @@ export function Vault({
     [note, setNote] = useState(""),
     [busy, setBusy] = useState(false),
     [clear, setClear] = useState(false),
-    [restore, setRestore] = useState<File | null>(null);
+    [restore, setRestore] = useState<File | null>(null),
+    // True when user-imported sources are persisted in the encrypted on-device
+    // vault (Android host with vaultStatus().ready and persisted user sources);
+    // false in a plain browser, where sources stay in memory only.
+    [encrypted, setEncrypted] = useState(false);
+  useEffect(() => {
+    setEncrypted(isPersistedActive() && vaultStatus()?.ready === true);
+  }, [desk]);
   async function run(action: () => Promise<string>) {
     if (busy) return;
     setBusy(true);
@@ -43,7 +56,8 @@ export function Vault({
               : "Session vault"}
         </h2>
         <p>
-          {desk.sources.length} sources in memory.{" "}
+          {desk.sources.length} sources{" "}
+          {encrypted ? "saved encrypted on this device" : "in memory"}.{" "}
           {desk.vaultKind === "clinton"
             ? "The bundled Clinton email archive (public transcriptions) is loaded."
             : desk.vaultKind === "sample"
@@ -62,6 +76,10 @@ export function Vault({
               }
               void run(async () => {
                 await call("clear");
+                // Wipe the encrypted on-device vault too (Android only; a
+                // no-op in a plain browser) so vault.db and the vault-scoped
+                // chat history are both gone.
+                clearPersistedVault();
                 resetContext();
                 await refresh();
                 setClear(false);
@@ -106,12 +124,26 @@ export function Vault({
                 void run(async () => {
                   if (f.size > 8 * 1024 * 1024)
                     throw Error("Import limit is 8 MiB.");
+                  const before = new Set(desk.sources.map((s) => s.id));
                   const n = await call(
                     "ingest",
                     new Uint8Array(await f.arrayBuffer()),
                     f.name.toLowerCase().endsWith(".mbox"),
                   );
                   await refresh();
+                  // Mirror each newly imported user message into the
+                  // encrypted on-device vault (Android only; no-op on the
+                  // web) under its exact Rust-assigned source id.
+                  const after = await call("overview");
+                  for (const s of after.sources) {
+                    if (!before.has(s.id)) {
+                      try {
+                        savePersistedEml(s.id, (await call("read", s.id)).eml, false);
+                      } catch {
+                        // Best-effort persistence mirror.
+                      }
+                    }
+                  }
                   return n + " new source(s) imported.";
                 });
             }}
