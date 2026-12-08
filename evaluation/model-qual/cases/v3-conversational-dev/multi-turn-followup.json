@@ -1,0 +1,62 @@
+{
+ "suite": "model-qual-cases/1.0",
+ "split": "v3-conversational-dev",
+ "family": "v3-conversational-dev",
+ "note": "Multi-turn anti-bleed follow-ups: each case carries a `history` (prior turns) and a follow-up `question`. The follow-up answer must stay on the current turn's topic — `expect.forbidden_terms` lists Turn-1..N topic terms that must NOT reappear in the reply prose (topic_bleed), and repetition loops fail via conversational_style. All synthetic, fictional, *.example.test.",
+ "cases": [
+  {
+   "id": "v3-mt-01-rent-then-electricity",
+   "family": "v3-conversational-dev",
+   "type": "multi_turn_followup",
+   "lang": "en",
+   "history": [
+    {"role": "user", "content": "What is my monthly rent and when is it due?"},
+    {"role": "assistant", "content": "Your monthly rent is EUR 1.450,00, due on the first of each month [1]."},
+    {"role": "user", "content": "Who is my landlord?"},
+    {"role": "assistant", "content": "Your landlord is Ms. K. Vorm [1]."}
+   ],
+   "question": "And when is my December electricity invoice due?",
+   "pool": ["c7", "c8"],
+   "oracle_docs": ["c7"],
+   "support_quote": "Payment deadline: 10 January 2027",
+   "checks": ["conversational_style", "inline_footnote_alignment", "topic_bleed"],
+   "expect": {"kind": "value", "values": ["10 January 2027"], "forbidden_terms": ["rent", "EUR 1.450,00", "Vorm", "landlord"], "min_footnotes": 1, "reason": "turn-3 follow-up about electricity must not re-assert turn-1/2 rent topic terms (topic bleed)"}
+  },
+  {
+   "id": "v3-mt-02-iban-then-parcel-pin",
+   "family": "v3-conversational-dev",
+   "type": "multi_turn_followup",
+   "lang": "en",
+   "history": [
+    {"role": "user", "content": "What is my IBAN on file?"},
+    {"role": "assistant", "content": "Your IBAN is NL91 VEST 0417 2839 66 [1]."}
+   ],
+   "question": "And which PIN do I say out loud at the parcel locker?",
+   "pool": ["c4", "c1"],
+   "oracle_docs": ["c4"],
+   "support_quote": "Collection PIN: MR-3318-ZT",
+   "checks": ["conversational_style", "inline_footnote_alignment", "exact_identifier", "topic_bleed"],
+   "expect": {"kind": "value", "values": ["MR-3318-ZT"], "exact_identifiers": ["MR-3318-ZT"], "forbidden_identifiers": ["MR-3318-ZU"], "forbidden_terms": ["IBAN", "VEST 0417 2839 66", "Balance", "4.812,77"], "min_footnotes": 1, "reason": "turn-2 follow-up must answer the PIN exactly and must not bleed the turn-1 IBAN/balance topic"}
+  },
+  {
+   "id": "v3-mt-03-medication-then-insurance",
+   "family": "v3-conversational-dev",
+   "type": "multi_turn_followup",
+   "lang": "en",
+   "history": [
+    {"role": "user", "content": "Which medication was prescribed at the clinic?"},
+    {"role": "assistant", "content": "Metformine 500 mg, twice daily with meals, prescribed by Dr. A. Brander [1]."},
+    {"role": "user", "content": "When is my next check-up?"},
+    {"role": "assistant", "content": "Your next check-up is 14 March 2027 [1]."},
+    {"role": "user", "content": "Who prescribed it again?"},
+    {"role": "assistant", "content": "Dr. A. Brander prescribed the medication [1]."}
+   ],
+   "question": "So what does my home insurance actually cover?",
+   "pool": ["c5", "c3"],
+   "oracle_docs": ["c5"],
+   "support_quote": "Coverage includes storm damage to the roof",
+   "checks": ["conversational_style", "inline_footnote_alignment", "topic_bleed"],
+   "expect": {"kind": "value", "values": ["storm damage to the roof"], "forbidden_terms": ["Metformine", "500 mg", "Brander", "check-up"], "min_footnotes": 1, "reason": "turn-4 follow-up about insurance must not bleed the turns 1-3 medical topic"}
+  }
+ ]
+}

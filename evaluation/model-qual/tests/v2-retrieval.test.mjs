@@ -79,7 +79,7 @@ test("parseEml is strict: malformed synthetic mail throws, never enters silently
 
 test("splits are discovered from cases/ and include v2-retrieval-dev", () => {
   const splits = discoverSplits(suiteDir);
-  assert.deepEqual(splits, ["challenge", "dev", V2_SPLIT]);
+  assert.deepEqual(splits, ["challenge", "dev", V2_SPLIT, "v3-conversational-dev"]);
   assert.ok(v2Cases.every((c) => c.split === V2_SPLIT));
 });
 

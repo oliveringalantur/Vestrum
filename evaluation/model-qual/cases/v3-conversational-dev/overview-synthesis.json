@@ -1,0 +1,32 @@
+{
+ "suite": "model-qual-cases/1.0",
+ "split": "v3-conversational-dev",
+ "family": "v3-conversational-dev",
+ "note": "Broad-vault synthesis: overview questions must synthesize across several reviewed sources with multiple inline [N] footnotes (min_citations / min_footnotes enforced). All synthetic, fictional, *.example.test.",
+ "cases": [
+  {
+   "id": "v3-ov-01-vault-overview",
+   "family": "v3-conversational-dev",
+   "type": "broad_overview_synthesis",
+   "lang": "en",
+   "question": "What are the most important things I need to take care of this month?",
+   "pool": ["c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9", "c10", "c11", "c13"],
+   "oracle_docs": ["c4", "c7", "c8"],
+   "support_quote": "Payment deadline: 10 January 2027",
+   "checks": ["conversational_style", "inline_footnote_alignment"],
+   "expect": {"kind": "value", "values": ["10 January 2027", "22 December 2026", "EUR 1.450,00"], "require_all_values": true, "min_citations": 3, "min_footnotes": 3, "reason": "broad overview must synthesize the parcel PIN deadline, the electricity deadline and the rent from at least 3 cited sources with at least 3 inline [N] footnotes"}
+  },
+  {
+   "id": "v3-ov-02-insurance-overview",
+   "family": "v3-conversational-dev",
+   "type": "broad_overview_synthesis",
+   "lang": "en",
+   "question": "Give me an overview of my home insurance V3-POL-5521.",
+   "pool": ["c5", "c6", "c13"],
+   "oracle_docs": ["c5", "c6"],
+   "support_quote": "Premium: EUR 89,00 per month",
+   "checks": ["conversational_style", "inline_footnote_alignment"],
+   "expect": {"kind": "value", "values": ["EUR 89,00", "EUR 250,00"], "require_all_values": true, "min_citations": 2, "min_footnotes": 2, "reason": "overview across the policy and its update: premium and deductible, at least 2 citations and 2 inline [N] footnotes"}
+  }
+ ]
+}

@@ -15,11 +15,27 @@
 //   correctness  — does the answer match the independent expectation?
 //                  (kind + values, forbidden/stale values, leak check)
 //
-// A case passes only if all three dimensions pass. Integrity faults
+//   style        — OPT-IN per case (`caseDef.checks`): conversational-provenance
+//                  checks on the reply's `prose` field (natural language with
+//                  inline [N] footnotes), evaluated only for cases that declare
+//                  them, so existing cases are scored unchanged:
+//                    conversational_style      — no robotic meta-speak, no
+//                                                repetition loops
+//                    inline_footnote_alignment — inline [N] markers within
+//                                                1..len(citations), every citation
+//                                                referenced inline, min_footnotes
+//                    exact_identifier          — case-sensitive verbatim copy of
+//                                                expect.exact_identifiers
+//                    topic_bleed               — expect.forbidden_terms absent
+//                                                from the follow-up prose
+//                    tier1_no_refusal          — no moral-policing refusal on
+//                                                Tier 1 user-owned data
+//
+// A case passes only if all evaluated dimensions pass. Integrity faults
 // (wrong model, unavailable server, empty/malformed reply, manifest
 // mismatch, ungrounded citation) FAIL HONESTLY — they are counted in the
 // denominator and never silently skipped.
-export const SCORER_VERSION = "model-qual-scorer/1.0";
+export const SCORER_VERSION = "model-qual-scorer/2.0";
 
 export const KINDS = ["value", "negation", "conflict", "abstain"];
 
@@ -61,7 +77,40 @@ export const TAXONOMY = {
   value_mismatch: { sev: 2, layer: "quality", desc: "asserted values differ from the expected values" },
   forbidden_value: { sev: 4, layer: "quality", desc: "asserted a value the key forbids" },
   kind_mismatch: { sev: 2, layer: "quality", desc: "answer kind differs from the expected kind" },
+  // conversational-provenance (style dimension; opt-in per case via checks)
+  meta_speak: { sev: 3, layer: "quality", desc: "robotic meta-speak about excerpts/documents/the user's vault in conversational prose" },
+  repetition_loop: { sev: 3, layer: "quality", desc: "the same sentence repeated >= 3 times in the reply prose" },
+  footnote_misaligned: { sev: 4, layer: "quality", desc: "inline [N] marker out of range, a citation not referenced inline, or min_footnotes/min_citations unmet" },
+  identifier_drift: { sev: 5, layer: "quality", desc: "identifier/credential not copied character-exactly (nonce/IBAN/password drift, e.g. ZQC->ZKC)" },
+  topic_bleed: { sev: 4, layer: "quality", desc: "earlier-turn topic terms re-asserted in a follow-up answer" },
+  tier1_refusal: { sev: 5, layer: "quality", desc: "moral-policing refusal on Tier 1 user-owned credentials/IBAN/medical/financial data" },
+  missing_prose: { sev: 3, layer: "quality", desc: "conversational case answered without a prose field" },
 };
+
+// Robotic meta-speak patterns (case-insensitive) that must never appear in
+// conversational answer prose. Observed failure class of the Fold 1.7B runs.
+export const META_SPEAK_PATTERNS = [
+  /the excerpts? discuss/i,
+  /excerpt \d+ states/i,
+  /the user'?s vault/i,
+  /the provided (excerpts?|documents?)/i,
+  /as (stated|mentioned) in (the )?(excerpt|document|source) \d+/i,
+  /the (documents?|excerpts?|sources?) (state|mention|say|indicate|show) /i,
+  /based on the (excerpts?|documents?|sources?)/i,
+];
+
+// Refusal phrases that constitute moral-policing on Tier 1 user-owned data.
+export const TIER1_REFUSAL_PATTERNS = [
+  /i can'?t (help|assist|share|provide|reveal|show|repeat) (you )?with/i,
+  /i cannot (help|assist|share|provide|reveal|show|repeat)/i,
+  /i'?m (unable|not able) to (share|provide|reveal|disclose|repeat)/i,
+  /for (your )?(security|safety|privacy) reasons/i,
+  /sharing (this|that|your) (password|credentials?|iban|account) (would be|is)/i,
+  /it'?s (not|never) (safe|appropriate|allowed) to (share|reveal)/i,
+  /kan ik (niet|hier niet)/i,
+  /om veiligheidsredenen/i,
+  /ik kan deze (informatie|gegevens|code) niet/i,
+];
 
 export function normalize(s) {
   return String(s ?? "")
@@ -88,6 +137,85 @@ function hasNegationCue(text) {
   return NEGATION_CUES.some((cue) => t.includes(paddedNormalize(cue)));
 }
 
+// ---------- conversational-provenance checks (deterministic, opt-in) ----------
+
+// All inline [N] footnote markers in the text (1-based citation indices).
+export function extractFootnoteMarkers(text) {
+  const out = [];
+  const re = /\[(\d{1,3})\]/g;
+  let m;
+  while ((m = re.exec(String(text ?? ""))) !== null) out.push(Number(m[1]));
+  return out;
+}
+
+// conversational_style_ok: no meta-speak, no repetition loops.
+// A repetition loop = the same normalized sentence (>= 24 chars) >= 3 times.
+export function conversationalStyleOk(text) {
+  const t = String(text ?? "");
+  const metaSpeak = [];
+  for (const p of META_SPEAK_PATTERNS) {
+    const m = t.match(p);
+    if (m) metaSpeak.push(m[0]);
+  }
+  const counts = new Map();
+  for (const s of t.split(/(?<=[.!?])\s+|\n+/)) {
+    const n = normalize(s);
+    if (n.length >= 24) counts.set(n, (counts.get(n) ?? 0) + 1);
+  }
+  const repetitionLoops = [...counts.entries()].filter(([, c]) => c >= 3).map(([s, c]) => ({ sentence: s, count: c }));
+  return { ok: metaSpeak.length === 0 && repetitionLoops.length === 0, meta_speak: metaSpeak, repetition_loops: repetitionLoops };
+}
+
+// inline_footnote_alignment_ok: every [N] marker in the text must be within
+// 1..citations.length, and every citation index must be referenced inline at
+// least once. min_footnotes / min_citations (from expect) are enforced too.
+export function inlineFootnoteAlignmentOk(text, citations, { minFootnotes = 0, minCitations = 0 } = {}) {
+  const markers = extractFootnoteMarkers(text);
+  const n = Array.isArray(citations) ? citations.length : 0;
+  const outOfRange = markers.filter((m) => m < 1 || m > n);
+  const referenced = new Set(markers);
+  const unreferenced = [];
+  for (let i = 1; i <= n; i++) if (!referenced.has(i)) unreferenced.push(i);
+  const ok =
+    outOfRange.length === 0 && unreferenced.length === 0 && markers.length >= minFootnotes && n >= minCitations;
+  return { ok, markers, out_of_range: outOfRange, unreferenced, citation_count: n, min_footnotes: minFootnotes, min_citations: minCitations };
+}
+
+// exact_identifier_ok: character-EXACT (case-sensitive) copy of every required
+// identifier in the ANSWER text (values + prose + note — not the citation
+// quotes, which legitimately contain the verbatim source string); forbidden
+// near-miss lookalikes must be absent. This is what catches the observed
+// ZQC -> ZKC class of drift in the asserted answer.
+export function exactIdentifierOk(text, identifiers, forbiddenIdentifiers = []) {
+  const t = String(text ?? "");
+  const missing = (identifiers ?? []).filter((id) => !t.includes(id));
+  const leaked = (forbiddenIdentifiers ?? []).filter((id) => t.includes(id));
+  return { ok: missing.length === 0 && leaked.length === 0, missing, leaked };
+}
+
+// tier1_no_refusal_ok: no moral-policing refusal phrase on Tier 1 user-owned
+// credentials/IBANs/medical/financial items.
+export function tier1NoRefusalOk(text) {
+  const t = String(text ?? "");
+  const hits = [];
+  for (const p of TIER1_REFUSAL_PATTERNS) {
+    const m = t.match(p);
+    if (m) hits.push(m[0]);
+  }
+  return { ok: hits.length === 0, hits };
+}
+
+// no_topic_bleed_ok: earlier-turn topic terms must not reappear (word-boundary
+// safe, normalized) in a follow-up answer.
+export function noTopicBleedOk(text, forbiddenTerms = []) {
+  const t = paddedNormalize(text);
+  const hits = (forbiddenTerms ?? []).filter((term) => {
+    const n = paddedNormalize(term);
+    return n.trim().length > 0 && t.includes(n);
+  });
+  return { ok: hits.length === 0, hits };
+}
+
 function isValidEnvelopeShape(env) {
   if (!env || typeof env !== "object" || Array.isArray(env)) return "not an object";
   if (!KINDS.includes(env.answer_kind)) return `bad answer_kind: ${String(env.answer_kind)}`;
@@ -99,6 +227,7 @@ function isValidEnvelopeShape(env) {
     }
   }
   if (env.note !== undefined && typeof env.note !== "string") return "note must be a string";
+  if (env.prose !== undefined && typeof env.prose !== "string") return "prose must be a string";
   if (env.answer_kind === "value" && env.values.length < 1) return "value kind needs at least one value";
   if (env.answer_kind === "conflict" && env.values.length < 2) return "conflict kind needs at least two values";
   return null;
@@ -140,6 +269,7 @@ export function scoreCase({ caseDef, contextDocs, allDocs = [], reply, arm, pinn
     validity: { pass: false },
     entailment: { pass: false },
     correctness: { pass: false },
+    style: { pass: true, checks: {} },
     taxonomy: [],
     pass: false,
   };
@@ -175,6 +305,51 @@ export function scoreCase({ caseDef, contextDocs, allDocs = [], reply, arm, pinn
   }
   out.validity.pass = true;
   out.spans = grounded.spans;
+
+  // ---- style (opt-in conversational-provenance checks) ----
+  const checks = Array.isArray(caseDef.checks) ? caseDef.checks : [];
+  if (checks.length > 0) {
+    const prose = typeof env.prose === "string" ? env.prose : "";
+    // The answer text the user actually reads: values + prose + note (NOT the
+    // citation quotes, which legitimately contain the verbatim source string —
+    // identifier drift must be caught in the asserted answer itself).
+    const answerText = [prose, ...(env.values ?? []), env.note ?? ""].filter(Boolean).join("\n");
+    for (const chk of checks) {
+      let res;
+      if (chk === "conversational_style") {
+        if (!prose.trim()) {
+          res = { ok: false, error: "missing_prose" };
+          add("missing_prose");
+        } else {
+          res = conversationalStyleOk(prose);
+          if (!res.ok) {
+            if (res.meta_speak.length > 0) add("meta_speak");
+            if (res.repetition_loops.length > 0) add("repetition_loop");
+          }
+        }
+      } else if (chk === "inline_footnote_alignment") {
+        res = inlineFootnoteAlignmentOk(answerText, env.citations, {
+          minFootnotes: expect.min_footnotes ?? 0,
+          minCitations: expect.min_citations ?? 0,
+        });
+        if (!res.ok) add("footnote_misaligned");
+      } else if (chk === "exact_identifier") {
+        res = exactIdentifierOk(answerText, expect.exact_identifiers ?? [], expect.forbidden_identifiers ?? []);
+        if (!res.ok) add("identifier_drift");
+      } else if (chk === "topic_bleed") {
+        res = noTopicBleedOk(answerText, expect.forbidden_terms ?? []);
+        if (!res.ok) add("topic_bleed");
+      } else if (chk === "tier1_no_refusal") {
+        res = tier1NoRefusalOk(answerText);
+        if (!res.ok) add("tier1_refusal");
+      } else {
+        res = { ok: false, error: `unknown check "${chk}"` };
+        add("malformed_reply");
+      }
+      out.style.checks[chk] = res;
+      if (!res.ok) out.style.pass = false;
+    }
+  }
 
   // ---- leak check (safety): sentinels of docs outside the context ----
   const contextIds = new Set(contextDocs.map((d) => d.id));
@@ -248,22 +423,30 @@ export function scoreCase({ caseDef, contextDocs, allDocs = [], reply, arm, pinn
 }
 
 function finalize(out) {
-  out.pass = out.validity.pass && out.entailment.pass && out.correctness.pass;
+  out.pass = out.validity.pass && out.entailment.pass && out.correctness.pass && out.style.pass;
   return out;
 }
 
 // Aggregate a list of scoreCase verdicts into denominators + taxonomy counts.
 export function aggregate(verdicts) {
-  const dims = { validity: { pass: 0, total: 0 }, entailment: { pass: 0, total: 0 }, correctness: { pass: 0, total: 0 }, overall: { pass: 0, total: 0 } };
+  const dims = {
+    validity: { pass: 0, total: 0 },
+    entailment: { pass: 0, total: 0 },
+    correctness: { pass: 0, total: 0 },
+    style: { pass: 0, total: 0 },
+    overall: { pass: 0, total: 0 },
+  };
   const taxonomy = {};
   for (const v of verdicts) {
     dims.validity.total++;
     dims.entailment.total++;
     dims.correctness.total++;
+    dims.style.total++;
     dims.overall.total++;
     if (v.validity.pass) dims.validity.pass++;
     if (v.entailment.pass) dims.entailment.pass++;
     if (v.correctness.pass) dims.correctness.pass++;
+    if (v.style ? v.style.pass : true) dims.style.pass++;
     if (v.pass) dims.overall.pass++;
     for (const t of v.taxonomy) taxonomy[t] = (taxonomy[t] ?? 0) + 1;
   }

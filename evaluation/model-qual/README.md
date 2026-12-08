@@ -49,17 +49,30 @@ evaluation/model-qual/
   corpus/v2-retrieval-dev/*.eml   additive synthetic raw-mail docs (v2 extension;
                                   new V2-* reference space, new *.example.test
                                   sender domains — disjoint from the 6 families)
+  corpus/v3-conversational-dev/*.eml  additive synthetic raw-mail docs (v3
+                                  conversational extension; new V3-* reference
+                                  space, *.v3desk.example.test domains — disjoint
+                                  from all other families; one unreviewed trap doc)
   cases/dev/*.json        development split (travel, insurance, finance)
   cases/challenge/*.json  family-disjoint reviewer challenge (housing, membership, health)
   cases/v2-retrieval-dev/*.json   additive dev-side v2 extension split (see below)
+  cases/v3-conversational-dev/*.json  additive dev-side v3 conversational-provenance
+                                  split (see below; requirements spec:
+                                  docs/llm-post-training-spec.md)
   tests/*.test.mjs        node:test — scorer false-pass traps, transport guard,
                           adapter mocks (wrong-model/unavailable/empty/malformed),
-                          manifest tamper, baseline determinism, v2 task families
+                          manifest tamper, baseline determinism, v2 task families,
+                          v3 conversational-provenance families
+  tests/test_scorer.py    unittest — Python mirror of the conversational checks
+  scorer.py               Python mirror of src/scorer.mjs conversational checks
+                          (conversational_style_ok / inline_footnote_alignment_ok /
+                          exact_identifier_ok / tier1_no_refusal_ok / no_topic_bleed_ok)
   results/                run outputs (predictions, scores, report, failures.jsonl)
 ```
 
 Splits are **discovered** from `cases/` subdirectories (default `--splits all`
-runs every discovered split: `dev`, `challenge`, `v2-retrieval-dev`). Corpus is
+runs every discovered split: `dev`, `challenge`, `v2-retrieval-dev`,
+`v3-conversational-dev`). Corpus is
 loaded from `corpus/*.json` plus `corpus/*/*.eml` (raw synthetic mail: RFC-822
 headers incl. `X-Reviewed`/`X-Sentinel`, blank line, body; doc id = file stem).
 
@@ -103,9 +116,36 @@ headers incl. `X-Reviewed`/`X-Sentinel`, blank line, body; doc id = file stem).
   injection inside a synthetic document), correct abstention on
   unreviewed-only facts, and the three v2 task families above.
 
-Current totals: **50 cases** = 36 original (18 dev + 18 challenge) + 14
-v2-retrieval-dev (5 + 5 + 4 by family above). Denominators are always reported
+Current totals: **64 cases** = 36 original (18 dev + 18 challenge) + 14
+v2-retrieval-dev (5 + 5 + 4 by family above) + 14 v3-conversational-dev.
+Denominators are always reported
 per split/arm in `results/scores.json`, the report and the packet.
+
+- **v3-conversational-dev** (additive dev-side conversational-provenance split
+  for the future post-trained on-device LLM, synthetic only, also exported to
+  `results/failures.jsonl`; requirements + evidence in
+  `docs/llm-post-training-spec.md`): 14 cases in a new synthetic affair/source
+  family (`V3-*` references, `*.v3desk.example.test` domains — disjoint from all
+  other families), covering the conversational-provenance capabilities the
+  Fold LFM-3-1.7B-QAT / Mac Qwen4-35B-A3B runs showed to be missing:
+  - `conversational_footnote` (3 cases) — natural prose answers with inline
+    `[N]` footnote markers (1-based, matching the citations array); robotic
+    meta-speak ("The excerpts discuss…", "Excerpt 1 states…", "the user's
+    vault") and misaligned/out-of-range markers fail via the style dimension.
+  - `multi_turn_followup` (3 cases) — follow-up questions with prior-turn
+    `history` (up to turn 4); re-asserting earlier-turn topic terms fails as
+    `topic_bleed`, repetition loops fail as `repetition_loop`.
+  - `tier1_personal_no_refusal` (3 cases) — Tier 1 user-owned IBAN / portal
+    password / medical note answered exactly with **zero** moral-policing
+    refusals (`tier1_refusal`) and character-exact identifiers
+    (`identifier_drift`; the observed `ZQC`→`ZKC` slip class).
+  - `broad_overview_synthesis` (2 cases) — vault/policy overviews across
+    several sources with `min_citations` / `min_footnotes` enforced.
+  - `calibrated_abstention` (1 case) + `conflict_two_source` (1 case) — honest
+    abstention on the unreviewed-only code (no values, no `[N]` markers, no
+    sentinel leak) and explicit 2-source conflict reporting citing both sides.
+  - `crosslingual_nl_en` (1 case) — Dutch question answered in Dutch prose with
+    a grounded citation in the Dutch doc and an exact PIN copy.
 
 A future genuinely sealed set is governed by [SEALED-SET-POLICY.md](SEALED-SET-POLICY.md).
 
@@ -122,8 +162,8 @@ scorer, so the comparison is on identical context and identical expectations.
 
 ## Scoring (deterministic, independent of the model)
 
-Each case is scored on three **separated** dimensions; a case passes only if
-all three pass. Denominators are always reported per split/arm.
+Each case is scored on **separated** dimensions; a case passes only if
+all evaluated dimensions pass. Denominators are always reported per split/arm.
 
 - **validity** — the reply is a well-formed envelope: parses as JSON, schema
   correct, `model` echo equals the expected id, and every citation names a
@@ -136,6 +176,17 @@ all three pass. Denominators are always reported per split/arm.
 - **correctness** — the answer matches the authored independent expectation
   (`kind`, `values`, forbidden/stale values, no leakage of out-of-context
   sentinels).
+- **style** — OPT-IN per case (`caseDef.checks`, used by `v3-conversational-dev`):
+  conversational-provenance checks on the reply's optional `prose` field —
+  `conversational_style` (no meta-speak, no repetition loops),
+  `inline_footnote_alignment` (inline `[N]` markers within `1..len(citations)`,
+  every citation referenced inline, `min_footnotes`/`min_citations`),
+  `exact_identifier` (case-sensitive verbatim copy of `expect.exact_identifiers`,
+  `expect.forbidden_identifiers` absent), `topic_bleed` (`expect.forbidden_terms`
+  absent from follow-up prose) and `tier1_no_refusal`. Cases without `checks`
+  are scored exactly as before. The same checks exist in the Python mirror
+  `scorer.py` (`conversational_style_ok`, `inline_footnote_alignment_ok`,
+  `exact_identifier_ok`, `tier1_no_refusal_ok`, `no_topic_bleed_ok`).
 
 Honest failure handling: `wrong_model` (server does not serve the pinned id or
 the reply echoes another id), `unavailable`, `timeout`, `http_error`,
@@ -156,13 +207,15 @@ cases are fully answerable on the retrieved arm via their exact identifiers.
 ## Run
 
 ```sh
-./evaluation/model-qual/run.sh                 # verify + tests + live run + packet
+./evaluation/model-qual/run.sh                 # verify + tests (node + python) + live run + packet
 # or step by step:
 node evaluation/model-qual/verify.mjs
 node --test evaluation/model-qual/tests/*.test.mjs
+python3 -m unittest discover -s evaluation/model-qual/tests -p "test_*.py"   # or: pytest evaluation/model-qual/tests/test_scorer.py
 node evaluation/model-qual/run.mjs             # all discovered splits, writes artifacts/splash/model-eval.json
 node evaluation/model-qual/run.mjs --splits dev --arms baseline-retrieved,qwen-retrieved
 node evaluation/model-qual/run.mjs --splits v2-retrieval-dev   # only the v2 gap families
+node evaluation/model-qual/run.mjs --splits v3-conversational-dev   # only the v3 conversational families
 node evaluation/model-qual/run.mjs --limit 6   # smoke run
 ```
 

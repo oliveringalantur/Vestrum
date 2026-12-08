@@ -1,0 +1,15 @@
+From: energie@bramwell-v3.example.test
+To: desk@v3desk.example.test
+Date: 2026-12-06T13:00:00+01:00
+Subject: Invoice electricity V3-UTL-5005
+Message-ID: <v3-c7@bramwell-v3.example.test>
+X-Reviewed: yes
+X-Sentinel: V3S-UTL-C7
+Content-Type: text/plain; charset="utf-8"
+
+Reference: V3-UTL-5005
+Invoice INV-E-771 for the December consumption.
+Service: electricity supply
+Amount due: EUR 145,30
+Payment deadline: 10 January 2027
+Internal ref: V3S-UTL-C7

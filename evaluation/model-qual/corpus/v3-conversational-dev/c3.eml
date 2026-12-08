@@ -1,0 +1,15 @@
+From: clinic@vestklinik-v3.example.test
+To: desk@v3desk.example.test
+Date: 2026-12-03T08:40:00+01:00
+Subject: Notitie spreekuur V3-MED-3003
+Message-ID: <v3-c3@vestklinik-v3.example.test>
+X-Reviewed: yes
+X-Sentinel: V3S-MED-C3
+Content-Type: text/plain; charset="utf-8"
+
+Reference: V3-MED-3003
+Note from the clinic visit of 1 December 2026.
+Medication: Metformine 500 mg, twice daily with meals
+Prescribed by: Dr. A. Brander
+Next check-up: 14 March 2027
+Internal ref: V3S-MED-C3

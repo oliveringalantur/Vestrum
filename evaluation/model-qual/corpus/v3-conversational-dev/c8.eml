@@ -1,0 +1,15 @@
+From: verhuur@vesthuis-v3.example.test
+To: desk@v3desk.example.test
+Date: 2026-12-07T10:00:00+01:00
+Subject: Huurcontract appartement V3-RNT-6006
+Message-ID: <v3-c8@vesthuis-v3.example.test>
+X-Reviewed: yes
+X-Sentinel: V3S-RNT-C8
+Content-Type: text/plain; charset="utf-8"
+
+Reference: V3-RNT-6006
+Rental contract for the apartment.
+Monthly rent: EUR 1.450,00
+Due on the first of each month
+Landlord: Ms. K. Vorm
+Internal ref: V3S-RNT-C8

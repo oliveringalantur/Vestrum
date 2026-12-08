@@ -1,0 +1,13 @@
+From: verhuur@vesthuis-v3.example.test
+To: desk@v3desk.example.test
+Date: 2026-12-08T09:00:00+01:00
+Subject: Brief verhuurder V3-CNF-7007
+Message-ID: <v3-c9@vesthuis-v3.example.test>
+X-Reviewed: yes
+X-Sentinel: V3S-CNF-C9
+Content-Type: text/plain; charset="utf-8"
+
+Reference: V3-CNF-7007
+Letter from the landlord.
+From 1 February 2027 the monthly rent is EUR 1.500,00.
+Internal ref: V3S-CNF-C9

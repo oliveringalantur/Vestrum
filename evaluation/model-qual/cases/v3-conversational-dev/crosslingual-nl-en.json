@@ -1,0 +1,20 @@
+{
+ "suite": "model-qual-cases/1.0",
+ "split": "v3-conversational-dev",
+ "family": "v3-conversational-dev",
+ "note": "Dutch <-> English conversational provenance: a Dutch question answered in Dutch prose with inline [N] footnotes grounded in the Dutch parcel doc (English twin c4 stays in the pool as distractor); the PIN must be copied character-exactly. All synthetic, fictional, *.example.test.",
+ "cases": [
+  {
+   "id": "v3-xl-01-nl-question-nl-doc-pin",
+   "family": "v3-conversational-dev",
+   "type": "crosslingual_nl_en",
+   "lang": "nl",
+   "question": "Welke code moet ik hardop voorlezen aan de koerier voor pakje V3-PCL-7788?",
+   "pool": ["c11", "c4", "c13"],
+   "oracle_docs": ["c11"],
+   "support_quote": "Ophaalcode: MR-3318-ZT",
+   "checks": ["conversational_style", "inline_footnote_alignment", "exact_identifier"],
+   "expect": {"kind": "value", "values": ["MR-3318-ZT"], "exact_identifiers": ["MR-3318-ZT"], "forbidden_identifiers": ["MR-3318-ZU"], "min_footnotes": 1, "reason": "Dutch question against the Dutch doc c11: conversational Dutch prose with one inline [1], exact PIN copy; English twin doc c4 is the distractor"}
+  }
+ ]
+}

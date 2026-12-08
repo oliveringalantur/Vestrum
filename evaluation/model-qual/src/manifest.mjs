@@ -10,7 +10,7 @@ export const MANIFEST_VERSION = "model-qual-manifest/1.0";
 export const SUITE_VERSION = "model-qual-suite/1.0";
 export const SUITE_SEED = 20261206;
 
-const EXCLUDED_DIRS = new Set(["results", "node_modules", ".git"]);
+const EXCLUDED_DIRS = new Set(["results", "node_modules", ".git", "__pycache__"]);
 const EXCLUDED_FILES = new Set(["manifest.json"]);
 
 export function sha256File(absPath) {

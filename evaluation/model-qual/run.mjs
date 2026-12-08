@@ -5,8 +5,9 @@
 // model against a deterministic baseline on identical context:
 //
 //   arms: baseline-retrieved (local, no model), qwen-retrieved, qwen-oracle
-//   splits: discovered from cases/ (dev, challenge, v2-retrieval-dev; default
-//           --splits all runs every discovered split)
+//   splits: discovered from cases/ (dev, challenge, v2-retrieval-dev,
+//           v3-conversational-dev; default --splits all runs every discovered
+//           split)
 //
 // The shared Splash server at 127.0.0.1:8000 is used READ-ONLY (GET
 // /v1/models, POST /v1/chat/completions). It is never stopped, restarted or
@@ -41,7 +42,7 @@ const DEFAULT_PACKET = path.join(REPO_ROOT, "artifacts", "splash", "model-eval.j
 // Splits whose failures may be exported to results/failures.jsonl for later
 // synthetic post-training: synthetic dev-side splits ONLY. The challenge
 // split and any future sealed set are never exported (SEALED-SET-POLICY.md).
-const DEV_EXPORT_SPLITS = new Set(["dev", "v2-retrieval-dev"]);
+const DEV_EXPORT_SPLITS = new Set(["dev", "v2-retrieval-dev", "v3-conversational-dev"]);
 
 function arg(flag, dflt) {
   const i = process.argv.indexOf(flag);
@@ -144,7 +145,7 @@ async function main() {
       } else if (modelCheck.status !== "ok") {
         reply = { error: modelCheck.status, raw: null }; // honest integrity failure
       } else {
-        const messages = buildMessages(modelId, contextDocs, c.question);
+        const messages = buildMessages(modelId, contextDocs, c.question, c.history);
         const r = await adapter.complete(messages);
         reply = { error: r.ok ? null : r.error, raw: r.raw, envelope: r.envelope };
         latency = r.latency;
@@ -216,7 +217,7 @@ async function main() {
     failures
       .map((p) =>
         JSON.stringify({
-          leakage_control: "dev-side synthetic splits only (dev, v2-retrieval-dev); challenge and any future sealed set excluded",
+          leakage_control: "dev-side synthetic splits only (dev, v2-retrieval-dev, v3-conversational-dev); challenge and any future sealed set excluded",
           case_id: p.case_id,
           family: p.family,
           type: p.type,
@@ -308,7 +309,7 @@ async function main() {
     ],
     policy: {
       sealed_set: "evaluation/model-qual/SEALED-SET-POLICY.md",
-      training_export: "evaluation/model-qual/results/failures.jsonl (dev-side splits dev+v2-retrieval-dev, synthetic only, challenge/sealed excluded)",
+      training_export: "evaluation/model-qual/results/failures.jsonl (dev-side splits dev+v2-retrieval-dev+v3-conversational-dev, synthetic only, challenge/sealed excluded)",
       product_crew_consumption: "implementation/review product crews must not consume these cases; they are model-qualification-only",
       privacy: "loopback-only transport enforced per request; no off-device calls; no user-owned archives or vault content in context",
     },
@@ -320,7 +321,7 @@ async function main() {
   console.error(`run wall: ${wallS}s; cases=${cases.length}; arms=${arms.join(",")}`);
   for (const [k, v] of Object.entries(results)) {
     const d = v.dimensions.overall;
-    console.error(`  ${k}: overall ${d.pass}/${d.total}  validity ${v.dimensions.validity.pass}/${v.dimensions.validity.total}  entailment ${v.dimensions.entailment.pass}/${v.dimensions.entailment.total}  correctness ${v.dimensions.correctness.pass}/${v.dimensions.correctness.total}`);
+    console.error(`  ${k}: overall ${d.pass}/${d.total}  validity ${v.dimensions.validity.pass}/${v.dimensions.validity.total}  entailment ${v.dimensions.entailment.pass}/${v.dimensions.entailment.total}  correctness ${v.dimensions.correctness.pass}/${v.dimensions.correctness.total}  style ${v.dimensions.style.pass}/${v.dimensions.style.total}`);
   }
 }
 
@@ -343,14 +344,14 @@ function renderReport(results, splitsArg, arms, wallS) {
     "",
     `Wall seconds: ${wallS}. Arms: ${arms.join(', ')}. Splits: ${splitsArg.join(', ')}.`,
     "",
-    "| split/arm | overall | validity | entailment | correctness | top taxonomy |",
-    "|---|---|---|---|---|---|",
+    "| split/arm | overall | validity | entailment | correctness | style | top taxonomy |",
+    "|---|---|---|---|---|---|---|",
   ];
   for (const [k, v] of Object.entries(results)) {
     const d = v.dimensions;
     const tax = Object.entries(v.taxonomy).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([t, n]) => `${t}x${n}`).join(", ");
     lines.push(
-      `| ${k} | ${d.overall.pass}/${d.overall.total} | ${d.validity.pass}/${d.validity.total} | ${d.entailment.pass}/${d.entailment.total} | ${d.correctness.pass}/${d.correctness.total} | ${tax || "—"} |`,
+      `| ${k} | ${d.overall.pass}/${d.overall.total} | ${d.validity.pass}/${d.validity.total} | ${d.entailment.pass}/${d.entailment.total} | ${d.correctness.pass}/${d.correctness.total} | ${d.style.pass}/${d.style.total} | ${tax || "—"} |`,
     );
   }
   lines.push("", "Latency (ms, server-reported where available):", "");
@@ -360,7 +361,7 @@ function renderReport(results, splitsArg, arms, wallS) {
       `- ${k}: ttft p50=${l.server_ttft_ms.p50} p95=${l.server_ttft_ms.p95} | wall p50=${l.server_wall_ms.p50 ?? l.client_wall_ms.p50} p95=${l.server_wall_ms.p95 ?? l.client_wall_ms.p95} | n=${l.server_wall_ms.n || l.client_wall_ms.n}`,
     );
   }
-  lines.push("", "Failures are listed per arm in results/scores.json; dev-side split model failures (dev, v2-retrieval-dev) exported to results/failures.jsonl (synthetic, no challenge/sealed leakage).", "");
+  lines.push("", "Failures are listed per arm in results/scores.json; dev-side split model failures (dev, v2-retrieval-dev, v3-conversational-dev) exported to results/failures.jsonl (synthetic, no challenge/sealed leakage).", "");
   return lines.join("\n");
 }
 

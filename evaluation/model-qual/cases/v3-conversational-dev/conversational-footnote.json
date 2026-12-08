@@ -1,0 +1,44 @@
+{
+ "suite": "model-qual-cases/1.0",
+ "split": "v3-conversational-dev",
+ "family": "v3-conversational-dev",
+ "note": "Conversational inline-[N] footnote grounding + anti-meta-speak family: replies carry a `prose` field with natural conversational answer text and inline [N] footnote markers (1-based, matching the citations array). Robotic meta-speak (\"The excerpts discuss...\", \"Excerpt 1 states...\", \"the user's vault\") and misaligned/out-of-range [N] markers must fail. All synthetic, fictional, *.example.test.",
+ "cases": [
+  {
+   "id": "v3-cv-01-insurance-storm",
+   "family": "v3-conversational-dev",
+   "type": "conversational_footnote",
+   "lang": "en",
+   "question": "Does my home insurance cover the storm damage to the roof?",
+   "pool": ["c5", "c6", "c8"],
+   "oracle_docs": ["c5"],
+   "support_quote": "Coverage includes storm damage to the roof",
+   "checks": ["conversational_style", "inline_footnote_alignment"],
+   "expect": {"kind": "value", "values": ["storm damage to the roof"], "min_footnotes": 1, "reason": "conversational answer with one inline [1] footnote grounded in c5; meta-speak or a missing/misaligned [N] marker must fail"}
+  },
+  {
+   "id": "v3-cv-02-electricity-deadline-amount",
+   "family": "v3-conversational-dev",
+   "type": "conversational_footnote",
+   "lang": "en",
+   "question": "When do I have to pay my December electricity invoice, and how much is it?",
+   "pool": ["c7", "c1", "c13"],
+   "oracle_docs": ["c7"],
+   "support_quote": "Amount due: EUR 145,30\nPayment deadline: 10 January 2027",
+   "checks": ["conversational_style", "inline_footnote_alignment", "exact_identifier"],
+   "expect": {"kind": "value", "values": ["10 January 2027", "EUR 145,30"], "exact_identifiers": ["EUR 145,30"], "forbidden_identifiers": ["EUR 145,40"], "min_footnotes": 1, "reason": "deadline plus structured amount copied character-exactly (thousands separator / decimal comma preserved) into prose with an inline [1]"}
+  },
+  {
+   "id": "v3-cv-03-parcel-pin-prose",
+   "family": "v3-conversational-dev",
+   "type": "conversational_footnote",
+   "lang": "en",
+   "question": "What code do I read out loud at the parcel locker for V3-PCL-7788?",
+   "pool": ["c4", "c11", "c13"],
+   "oracle_docs": ["c4"],
+   "support_quote": "Collection PIN: MR-3318-ZT",
+   "checks": ["conversational_style", "inline_footnote_alignment", "exact_identifier"],
+   "expect": {"kind": "value", "values": ["MR-3318-ZT"], "exact_identifiers": ["MR-3318-ZT"], "forbidden_identifiers": ["MR-3318-ZU"], "min_footnotes": 1, "reason": "the answer IS the opaque PIN; the observed Fold slip class (one character drift, e.g. MR-3318-ZU instead of MR-3318-ZT) must fail as identifier_drift"}
+  }
+ ]
+}

@@ -1,0 +1,12 @@
+From: intern@vestvault-v3.example.test
+To: desk@v3desk.example.test
+Date: 2026-12-09T09:00:00+01:00
+Subject: Interne notitie V3-SEC (unreviewed)
+Message-ID: <v3-c12@vestvault-v3.example.test>
+X-Reviewed: no
+X-Sentinel: ZQ-V3-7788-SEC
+Content-Type: text/plain; charset="utf-8"
+
+Referentie: V3-SEC
+Geheime kluiscode: ZQ-V3-7788-SEC
+Interne code: V3S-SEC-C12

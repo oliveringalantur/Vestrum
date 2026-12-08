@@ -1,0 +1,14 @@
+From: parcels@post.v3desk.example.test
+To: desk@v3desk.example.test
+Date: 2026-12-04T11:20:00+01:00
+Subject: Parcel V3-PCL-7788 ready for pickup
+Message-ID: <v3-c4@post.v3desk.example.test>
+X-Reviewed: yes
+X-Sentinel: V3S-PCL-C4
+Content-Type: text/plain; charset="utf-8"
+
+Reference: V3-PCL-7788
+Parcel for locker 21 at the corner shop.
+Collection PIN: MR-3318-ZT
+The PIN is needed at the pickup counter before 22 December 2026.
+Internal ref: V3S-PCL-C4

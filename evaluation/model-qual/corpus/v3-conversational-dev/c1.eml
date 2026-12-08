@@ -1,0 +1,15 @@
+From: bank@vestbank-v3.example.test
+To: desk@v3desk.example.test
+Date: 2026-12-01T09:15:00+01:00
+Subject: Rekeningafschrift december V3-BNK-1001
+Message-ID: <v3-c1@vestbank-v3.example.test>
+X-Reviewed: yes
+X-Sentinel: V3S-BNK-C1
+Content-Type: text/plain; charset="utf-8"
+
+Reference: V3-BNK-1001
+Bank account statement for December 2026.
+IBAN: NL91 VEST 0417 2839 66
+Account holder: O. Vester
+Balance: EUR 4.812,77
+Internal ref: V3S-BNK-C1

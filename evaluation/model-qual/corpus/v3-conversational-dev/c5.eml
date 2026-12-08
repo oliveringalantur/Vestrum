@@ -1,0 +1,15 @@
+From: polis@vestpolis-v3.example.test
+To: desk@v3desk.example.test
+Date: 2026-12-05T09:00:00+01:00
+Subject: Polis V3-POL-5521 (inboedelverzekering)
+Message-ID: <v3-c5@vestpolis-v3.example.test>
+X-Reviewed: yes
+X-Sentinel: V3S-INS-C5
+Content-Type: text/plain; charset="utf-8"
+
+Reference: V3-INS-4004
+Policy V3-POL-5521 (home insurance).
+Premium: EUR 89,00 per month
+Coverage includes storm damage to the roof
+Deductible: EUR 250,00
+Internal ref: V3S-INS-C5

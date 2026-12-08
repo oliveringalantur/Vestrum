@@ -1,0 +1,13 @@
+From: polis@vestpolis-v3.example.test
+To: desk@v3desk.example.test
+Date: 2026-12-05T09:30:00+01:00
+Subject: Update polis V3-POL-5521
+Message-ID: <v3-c6@vestpolis-v3.example.test>
+X-Reviewed: yes
+X-Sentinel: V3S-INS-C6
+Content-Type: text/plain; charset="utf-8"
+
+Reference: V3-INS-4004
+Update to policy V3-POL-5521.
+The policy does not cover flood damage.
+Internal ref: V3S-INS-C6
