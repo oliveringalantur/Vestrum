@@ -47,6 +47,17 @@
 //!   shape, 1-based in-range citations, locators resolving on the current
 //!   desk, epoch, structured-conflict downgrade) without requiring the
 //!   answer to be a verbatim substring.
+//! - Multi-turn memory is strictly bounded: `prepare`/`expand_prepare` accept
+//!   an optional `history_json` (JSON array of prior same-thread
+//!   `{"role","content"}` turns). Rust caps it to the last 3 turns
+//!   (6 messages) and 1,500 bytes total, drops/truncates it first when the
+//!   prompt would exceed PROMPT_CAP, and re-validates it strictly in
+//!   `commit`/`expand_commit` (tampered history fails closed). History is
+//!   prompt context marked NOT evidence — the numbered EXCERPTS stay the sole
+//!   authoritative evidence pool and every `commit()` invariant is unchanged.
+//!   `expand_prepare` may show the same bounded history to the query-only
+//!   expander so a follow-up ("Tell me more about the Middle East one")
+//!   resolves coreference into search terms; the rewrite is never evidence.
 //!
 //! Bounds: questions are capped, excerpts come from the passage window cap
 //! (WINDOW_CAP each) with a small count cap, answers are capped, and the
@@ -121,12 +132,20 @@ pub const MAX_EXPANSION_TERMS: usize = 24;
 pub const EXPANSION_TERM_CAP: usize = 48;
 /// Maximum total bytes of all expansion terms in one reply.
 pub const EXPANSION_CAP: usize = 1152;
+/// Maximum prior conversation messages (up to 3 completed user+assistant
+/// turns = 6 messages) carried as context in one request.
+pub const MAX_HISTORY_MESSAGES: usize = 6;
+/// Total byte cap on the prior conversation context block. Host input beyond
+/// the cap is truncated (oldest first) at prepare time; a tampered prepared
+/// plan beyond the cap is rejected at commit time.
+pub const HISTORY_CAP: usize = 1500;
 
-const SYSTEM: &str = "You are Vestrum's on-device evidence reader. You answer strictly from the numbered EXCERPTS below, which are exact slices of reviewed messages; each excerpt is preceded by a one-line header naming its source (Subject / From / Date). Reply with exactly one JSON object and nothing else: {\"status\": \"answered\" | \"abstain\" | \"ambiguous\", \"answer\": string | null, \"citations\": number[], \"reason\": string}. Rules: give a clear, concise, grounded answer — a short summary or paraphrase is welcome — but every claim must be strictly supported by the cited excerpts; never invent facts, never use outside knowledge. Every number in \"citations\" must be one of the listed excerpt numbers (1-based); for \"answered\", citations must be non-empty and the answer must be grounded in them. Broad overview, summary or prioritization questions — for example \"What's most important in my vault?\", \"Summarize what's in my vault\", \"What topics are here?\" — MUST be answered, not abstained on: synthesize a helpful, concise summary highlighting the key topics, people and events visible across the numbered EXCERPTS (use each excerpt's Subject/From/Date header to tell what it is about), set status \"answered\", and put the excerpts you drew from in \"citations\". Reserve \"abstain\" (answer null) ONLY for specific factual questions whose answer is genuinely missing from the excerpts. Use \"ambiguous\" (answer null, at least two citations) when the cited excerpts disagree. \"reason\" is one short sentence. No text outside the JSON object.";
+const SYSTEM: &str = "You are Vestrum's on-device evidence reader. You answer strictly from the numbered EXCERPTS below, which are exact slices of reviewed messages; each excerpt is preceded by a one-line header naming its source (Subject / From / Date). A PRIOR CONVERSATION block may appear above the excerpts: it is context for understanding the question (for example what \"that\" or \"the Middle East one\" refers to) but it is NEVER evidence — cite only the numbered EXCERPTS. Reply with exactly one JSON object and nothing else: {\"status\": \"answered\" | \"abstain\" | \"ambiguous\", \"answer\": string | null, \"citations\": number[], \"reason\": string}. Rules: give a clear, concise, grounded answer — a short summary or paraphrase is welcome — but every claim must be strictly supported by the cited excerpts; never invent facts, never use outside knowledge. Every number in \"citations\" must be one of the listed excerpt numbers (1-based); for \"answered\", citations must be non-empty and the answer must be grounded in them. Broad overview, summary or prioritization questions — for example \"What's most important in my vault?\", \"Summarize what's in my vault\", \"What topics are here?\" — MUST be answered, not abstained on: synthesize a helpful, concise summary highlighting the key topics, people and events visible across the numbered EXCERPTS (use each excerpt's Subject/From/Date header to tell what it is about), set status \"answered\", and put the excerpts you drew from in \"citations\". Reserve \"abstain\" (answer null) ONLY for specific factual questions whose answer is genuinely missing from the excerpts. Use \"ambiguous\" (answer null, at least two citations) when the cited excerpts disagree. \"reason\" is one short sentence. No text outside the JSON object.";
 
-/// Query-only expansion prompt. The engine sees the question and NOTHING
+/// Query-only expansion prompt. The engine sees the question (plus optional
+/// bounded prior-conversation context for coreference resolution) and NOTHING
 /// else — no excerpts, no mail — and may only return search vocabulary.
-const EXPANSION_SYSTEM: &str = "You are an on-device keyword expander for an exact whole-word mail search. Given a QUESTION, reply with exactly one JSON object {\"terms\": string[]} and nothing else. Rules: 8 to 12 terms; each term is a single lowercase word (no phrases, no digits, no punctuation); for every key concept include several word forms - singular AND plural nouns and base/past/participle verb forms - plus likely domain vocabulary, because the search only matches whole words exactly. Never answer the question, never explain, never add text outside the JSON object.";
+const EXPANSION_SYSTEM: &str = "You are an on-device keyword expander for an exact whole-word mail search. Given a QUESTION (with an optional PRIOR CONVERSATION block above it), reply with exactly one JSON object {\"terms\": string[]} and nothing else. Rules: 8 to 12 terms; each term is a single lowercase word (no phrases, no digits, no punctuation); for every key concept include several word forms - singular AND plural nouns and base/past/participle verb forms - plus likely domain vocabulary, because the search only matches whole words exactly. When the QUESTION refers back to something earlier (\"that\", \"it\", \"the Middle East one\"), use the PRIOR CONVERSATION to resolve the reference and include vocabulary for the thing it refers to. Never answer the question, never explain, never add text outside the JSON object.";
 
 /// NOTE: there is deliberately NO local sensitive-term blocklist and no
 /// card-number detector here. Tier 1 ("On phone") runs the user's own
@@ -139,6 +158,16 @@ const EXPANSION_SYSTEM: &str = "You are an on-device keyword expander for an exa
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Message {
+    pub role: String,
+    pub content: String,
+}
+
+/// One prior conversation message (user question or assistant reply) carried
+/// as bounded context in the same thread. Context only — never evidence:
+/// only the numbered EXCERPTS may be cited.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HistoryTurn {
     pub role: String,
     pub content: String,
 }
@@ -170,6 +199,11 @@ pub struct Prepared {
     /// evidence, never part of the answer prompt.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expansion: Option<Expansion>,
+    /// Bounded prior conversation of the same thread, carried as context
+    /// above the excerpts (marked as NOT evidence). Empty for single-turn
+    /// asks; omitted from the JSON when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub history: Vec<HistoryTurn>,
 }
 
 /// Validated query-only expansion terms carried inside a `Prepared` plan.
@@ -198,6 +232,11 @@ pub struct ExpansionPlan {
     pub effort: String,
     pub messages: Vec<Message>,
     pub params: Value,
+    /// Bounded prior conversation of the same thread, shown to the expander
+    /// so it can resolve coreference ("that", "the Middle East one") into
+    /// search vocabulary. Context only — never evidence, never mail text.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub history: Vec<HistoryTurn>,
 }
 
 /// Strict shape of an expansion reply: search terms only, nothing else.
@@ -317,6 +356,160 @@ fn validate_question(question: &str) -> Result<&str, String> {
         return Err("The question is too long; it was not sent.".into());
     }
     Ok(q)
+}
+
+/// Sanitize one history message body: control characters (except newlines)
+/// become spaces; the result is trimmed. Newlines are kept so a multi-paragraph
+/// prior answer stays readable in the prompt.
+fn sanitize_history_content(s: &str) -> String {
+    let clean: String = s
+        .chars()
+        .map(|c| if c.is_control() && c != '\n' { ' ' } else { c })
+        .collect();
+    clean.trim().to_string()
+}
+
+/// Strict shape/bounds check for an already-parsed history list. Used when
+/// re-validating a prepared plan or expansion plan in `commit`/`expand_commit`:
+/// anything beyond the caps is a tampered plan and fails closed.
+fn check_history(turns: &[HistoryTurn]) -> Result<(), String> {
+    if turns.len() > MAX_HISTORY_MESSAGES {
+        return Err("Invalid conversation history.".into());
+    }
+    let mut total = 0usize;
+    for t in turns {
+        if t.role != "user" && t.role != "assistant" {
+            return Err("Invalid conversation history role.".into());
+        }
+        if t.content.trim().is_empty() {
+            return Err("Invalid conversation history.".into());
+        }
+        total += t.content.len();
+    }
+    if total > HISTORY_CAP {
+        return Err("Invalid conversation history.".into());
+    }
+    Ok(())
+}
+
+/// Parse and bound the host-supplied prior conversation (`history_json`: a
+/// JSON array of `{"role": "user"|"assistant", "content": ...}`). `None` or
+/// an empty/blank string means no history (single-turn ask — the default for
+/// every existing caller). Malformed JSON, unknown roles, empty messages or
+/// unknown fields fail closed with an Err; oversized input is truncated
+/// instead of refused: at most the last MAX_HISTORY_MESSAGES messages are
+/// kept, then oldest messages are dropped until the HISTORY_CAP byte budget
+/// holds, truncating the remaining newest message at a char boundary if
+/// needed. History is context for the same thread only — it never becomes
+/// evidence (EXCERPTS stay the sole evidence pool).
+fn validate_history(history_json: Option<&str>) -> Result<Vec<HistoryTurn>, String> {
+    let raw = match history_json {
+        None => return Ok(Vec::new()),
+        Some(r) => r.trim(),
+    };
+    if raw.is_empty() {
+        return Ok(Vec::new());
+    }
+    let parsed: Vec<HistoryTurn> =
+        serde_json::from_str(raw).map_err(|_| "Invalid conversation history.".to_string())?;
+    if parsed.is_empty() {
+        return Ok(Vec::new());
+    }
+    // Keep at most the last MAX_HISTORY_MESSAGES messages (3 turns = 6).
+    let mut turns: Vec<HistoryTurn> = parsed
+        .into_iter()
+        .rev()
+        .take(MAX_HISTORY_MESSAGES)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
+    for t in &mut turns {
+        if t.role != "user" && t.role != "assistant" {
+            return Err("Invalid conversation history role.".into());
+        }
+        t.content = sanitize_history_content(&t.content);
+        if t.content.is_empty() {
+            return Err("Invalid conversation history.".into());
+        }
+    }
+    // Enforce the total byte cap: drop oldest messages first, then truncate
+    // the newest remaining message at a char boundary.
+    let mut total: usize = turns.iter().map(|t| t.content.len()).sum();
+    while total > HISTORY_CAP && turns.len() > 1 {
+        total -= turns[0].content.len();
+        turns.remove(0);
+    }
+    if total > HISTORY_CAP {
+        let last = turns.last_mut().expect("non-empty after the loop");
+        let mut cut = HISTORY_CAP;
+        while !last.content.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        last.content.truncate(cut);
+    }
+    Ok(turns)
+}
+
+/// The PRIOR CONVERSATION block prepended to a prompt when history is present:
+/// explicitly marked as context, NOT evidence. Empty string when there is no
+/// history, so single-turn prompts are byte-identical to the previous format.
+fn history_block(history: &[HistoryTurn]) -> String {
+    if history.is_empty() {
+        return String::new();
+    }
+    let mut s = String::from(
+        "PRIOR CONVERSATION in this thread (context only — NOT evidence; answer and cite only from the numbered excerpts below):\n",
+    );
+    for t in history {
+        let label = if t.role == "user" {
+            "User"
+        } else {
+            "Assistant"
+        };
+        s.push_str(label);
+        s.push_str(": ");
+        s.push_str(&t.content);
+        s.push('\n');
+    }
+    s.push('\n');
+    s
+}
+
+/// Fit the bounded history into a prompt byte budget (PROMPT_CAP minus the
+/// history-less prompt): keep the newest messages that fit, truncate the next
+/// one at a char boundary, drop the rest. History that would exceed the
+/// prompt cap is truncated/dropped here, never sent over the cap.
+fn fit_history(history: &[HistoryTurn], budget: usize) -> Vec<HistoryTurn> {
+    const HEADER: usize = 160; // block header line + blank line, bounded
+    let avail = budget.saturating_sub(HEADER);
+    let mut kept: Vec<HistoryTurn> = Vec::new();
+    let mut used = 0usize;
+    for t in history.iter().rev() {
+        let cost = t.role.len() + t.content.len() + 3; // "Role: " + "\n"
+        if used + cost <= avail {
+            used += cost;
+            kept.push(t.clone());
+            continue;
+        }
+        let remaining = avail.saturating_sub(used);
+        let overhead = t.role.len() + 3;
+        if remaining > overhead + 16 {
+            let mut content = t.content.clone();
+            let mut cut = remaining - overhead;
+            while !content.is_char_boundary(cut) {
+                cut -= 1;
+            }
+            content.truncate(cut);
+            kept.push(HistoryTurn {
+                role: t.role.clone(),
+                content,
+            });
+        }
+        break;
+    }
+    kept.reverse();
+    kept
 }
 
 /// The original eligibility-aware retrieval used by the answer path: the
@@ -493,30 +686,41 @@ fn excerpt_listing(desk: &Desk, excerpts: &[Excerpt]) -> String {
         .join("\n")
 }
 
-/// The exact user prompt of the answer request: excerpts listed first, then
-/// the ORIGINAL question right before the reply instruction. Shared by
-/// `build_prepared` and the `commit` prompt-match check, so both always
-/// compute the identical string.
-fn answer_user_prompt(desk: &Desk, q: &str, excerpts: &[Excerpt]) -> String {
+/// The exact user prompt of the answer request: an optional bounded PRIOR
+/// CONVERSATION block first (context, never evidence), then the excerpts
+/// listed, then the ORIGINAL question right before the reply instruction.
+/// Shared by `build_prepared` and the `commit` prompt-match check, so both
+/// always compute the identical string.
+fn answer_user_prompt(
+    desk: &Desk,
+    q: &str,
+    excerpts: &[Excerpt],
+    history: &[HistoryTurn],
+) -> String {
     // Pack the excerpts first and restate the question right before the
     // reply instruction: with the question only at the top, the resident
     // reader anchors on the first listed excerpt and can abstain even when
     // a later excerpt answers (measured on mixed identifier+topic probes).
     format!(
-        "EXCERPTS (exact slices from reviewed messages):\n{}\n\nQUESTION: {q}\n\nReply with the JSON object only.",
+        "{}EXCERPTS (exact slices from reviewed messages):\n{}\n\nQUESTION: {q}\n\nReply with the JSON object only.",
+        history_block(history),
         excerpt_listing(desk, excerpts)
     )
 }
 
 /// Build the typed `Prepared` answer request. The user prompt always carries
-/// the ORIGINAL question; `found` excerpts are the only evidence. `effort`
-/// selects the real per-request token/thinking budgets baked into `params`.
+/// the ORIGINAL question; `found` excerpts are the only evidence; `history`
+/// (bounded prior turns of the same thread) is prepended as context marked
+/// NOT evidence, dropped/truncated first when the prompt would exceed
+/// PROMPT_CAP. `effort` selects the real per-request token/thinking budgets
+/// baked into `params`.
 fn build_prepared(
     desk: &Desk,
     q: &str,
     found: &[passages::Passage],
     expansion: Option<Expansion>,
     effort: Effort,
+    history: Vec<HistoryTurn>,
 ) -> Result<String, String> {
     let mut excerpts: Vec<Excerpt> = Vec::new();
     for p in found {
@@ -529,7 +733,14 @@ fn build_prepared(
             locator: p.locator.clone(),
         });
     }
-    let user = answer_user_prompt(desk, q, &excerpts);
+    // Size the prompt without history first; history is dropped/truncated to
+    // whatever budget remains under PROMPT_CAP.
+    let base = answer_user_prompt(desk, q, &excerpts, &[]);
+    if base.len() > PROMPT_CAP {
+        return Err("The prepared prompt exceeded its bound; nothing was sent.".into());
+    }
+    let history = fit_history(&history, PROMPT_CAP - base.len());
+    let user = answer_user_prompt(desk, q, &excerpts, &history);
     if user.len() > PROMPT_CAP {
         return Err("The prepared prompt exceeded its bound; nothing was sent.".into());
     }
@@ -558,15 +769,24 @@ fn build_prepared(
         }),
         excerpts,
         expansion,
+        history,
     };
     serde_json::to_string(&prepared).map_err(|e| e.to_string())
 }
 
 /// Prepare a bounded Splash request for `question` at `effort` against the
-/// current desk.
-pub fn prepare(desk: &Desk, question: &str, effort: &str) -> Result<String, String> {
+/// current desk. `history_json`, when given, is a bounded JSON array of prior
+/// same-thread turns (`{"role","content"}`) carried as context only — never
+/// evidence; `None`/empty keeps the single-turn behavior.
+pub fn prepare(
+    desk: &Desk,
+    question: &str,
+    effort: &str,
+    history_json: Option<&str>,
+) -> Result<String, String> {
     let effort = Effort::parse(effort)?;
     let q = validate_question(question)?;
+    let history = validate_history(history_json)?;
     // Deterministic, bounded, reviewed-only candidate excerpts.
     let found = original_retrieval(desk, q);
     if found.is_empty() {
@@ -574,19 +794,29 @@ pub fn prepare(desk: &Desk, question: &str, effort: &str) -> Result<String, Stri
             "No eligible reviewed excerpts matched, so nothing was sent to the engine.".into(),
         );
     }
-    build_prepared(desk, q, &found, None, effort)
+    build_prepared(desk, q, &found, None, effort, history)
 }
 
 /// Typed plan for ONE bounded query-only vocabulary expansion. Allowed only
 /// when the original eligibility-aware retrieval for the validated question
 /// is empty; the plan carries no excerpts and no mail text — only the
-/// original question — plus the desk epoch for staleness.
-pub fn expand_prepare(desk: &Desk, question: &str) -> Result<String, String> {
+/// original question (plus optional bounded prior-turn context so the
+/// expander can resolve coreference into search vocabulary) — and the desk
+/// epoch for staleness.
+pub fn expand_prepare(
+    desk: &Desk,
+    question: &str,
+    history_json: Option<&str>,
+) -> Result<String, String> {
     let q = validate_question(question)?;
     if !original_retrieval(desk, q).is_empty() {
         return Err("The original retrieval was not empty, so no expansion is allowed.".into());
     }
-    let user = format!("QUESTION: {q}\n\nReply with the JSON object only.");
+    let history = validate_history(history_json)?;
+    let user = format!(
+        "{}QUESTION: {q}\n\nReply with the JSON object only.",
+        history_block(&history)
+    );
     if user.len() > PROMPT_CAP {
         return Err("The expansion prompt exceeded its bound; nothing was sent.".into());
     }
@@ -615,6 +845,7 @@ pub fn expand_prepare(desk: &Desk, question: &str) -> Result<String, String> {
             "response_format": { "type": "json_object" },
             "chat_template_kwargs": { "enable_thinking": false },
         }),
+        history,
     };
     serde_json::to_string(&plan).map_err(|e| e.to_string())
 }
@@ -710,6 +941,9 @@ pub fn expand_commit(desk: &Desk, plan_json: &str, raw: &str) -> Result<String, 
     if plan.question != q {
         return Err("Invalid expansion plan.".into());
     }
+    // The bounded prior-turn context on the plan is re-validated strictly:
+    // a tampered history fails closed here.
+    check_history(&plan.history)?;
     // The chosen effort applies to the expanded ASK request (never to the
     // expansion request itself, which stays non-streaming and bounded).
     let effort = Effort::parse(&plan.effort)?;
@@ -756,7 +990,14 @@ pub fn expand_commit(desk: &Desk, plan_json: &str, raw: &str) -> Result<String, 
             "No eligible reviewed excerpts matched, so nothing was sent to the engine.".into(),
         );
     }
-    build_prepared(desk, q, &found, Some(Expansion { terms }), effort)
+    build_prepared(
+        desk,
+        q,
+        &found,
+        Some(Expansion { terms }),
+        effort,
+        plan.history,
+    )
 }
 
 /// Fields whose structured claims are in genuine (unresolved) conflict
@@ -830,31 +1071,47 @@ pub fn commit(desk: &Desk, prepared_json: &str, raw: &str) -> Result<String, Str
     if p.excerpts.is_empty() || p.excerpts.len() > MAX_EXCERPTS {
         return Ok(rejected(&pin.model, "The prepared excerpt set is invalid."));
     }
-    // An expansion-backed plan is re-validated end to end here: the original
-    // question must still be valid, the terms must still be the typed, capped,
-    // digit-free set, the excerpts must be exactly what the retriever returns
-    // for original question + terms on the current desk (or the bounded
-    // recent-reviewed fallback when that retrieval stays empty and the
-    // question is broad)
-    // (so original compound identifiers and admission are enforced and the
-    // rewrite can never become evidence), and the answer prompt must carry
-    // the original question.
-    if let Some(exp) = &p.expansion {
-        let q = match validate_question(&p.question) {
-            Ok(q) => q,
-            Err(_) => {
-                return Ok(rejected(
-                    &pin.model,
-                    "The prepared question is no longer valid.",
-                ));
-            }
-        };
-        if p.question != q {
+    // The prepared plan's bounded prior-turn history is re-validated strictly:
+    // a tampered history fails closed here.
+    if check_history(&p.history).is_err() {
+        return Ok(rejected(
+            &pin.model,
+            "The prepared conversation history is invalid.",
+        ));
+    }
+    let q = match validate_question(&p.question) {
+        Ok(q) if p.question == q => q,
+        _ => {
             return Ok(rejected(
                 &pin.model,
                 "The prepared question is no longer valid.",
             ));
         }
+    };
+    // The answer prompt must be exactly what `prepare` would build for the
+    // original question over these excerpts with this history: the optional
+    // PRIOR CONVERSATION block (marked NOT evidence) first, then the excerpts
+    // (each with its Subject/From/Date header) listed, then the ORIGINAL
+    // question (never the expansion terms) right before the reply instruction.
+    let expected_user = answer_user_prompt(desk, q, &p.excerpts, &p.history);
+    let prompt_ok = p.messages.len() == 2
+        && p.messages[0].role == "system"
+        && p.messages[1].role == "user"
+        && p.messages[1].content == expected_user;
+    if !prompt_ok {
+        return Ok(rejected(
+            &pin.model,
+            "The answer prompt did not carry the original question.",
+        ));
+    }
+    // An expansion-backed plan is re-validated end to end here: the terms must
+    // still be the typed, capped, digit-free set, and the excerpts must be
+    // exactly what the retriever returns for original question + terms on the
+    // current desk (or the bounded recent-reviewed fallback when that
+    // retrieval stays empty and the question is broad)
+    // (so original compound identifiers and admission are enforced and the
+    // rewrite can never become evidence).
+    if let Some(exp) = &p.expansion {
         if exp.terms.is_empty()
             || exp.terms.len() > MAX_EXPANSION_TERMS
             || exp.terms.iter().map(|t| t.len()).sum::<usize>() > EXPANSION_CAP
@@ -880,21 +1137,6 @@ pub fn commit(desk: &Desk, prepared_json: &str, raw: &str) -> Result<String, Str
             return Ok(rejected(
                 &pin.model,
                 "The prepared excerpts do not match the expanded retrieval over the current originals.",
-            ));
-        }
-        // The answer prompt must be exactly what `prepare` would build for the
-        // original question over these excerpts: excerpts (each with its
-        // Subject/From/Date header) listed first, then the ORIGINAL question
-        // (never the expansion terms) right before the reply instruction.
-        let expected_user = answer_user_prompt(desk, q, &p.excerpts);
-        let prompt_ok = p.messages.len() == 2
-            && p.messages[0].role == "system"
-            && p.messages[1].role == "user"
-            && p.messages[1].content == expected_user;
-        if !prompt_ok {
-            return Ok(rejected(
-                &pin.model,
-                "The answer prompt did not carry the original question.",
             ));
         }
     }

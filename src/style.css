@@ -692,7 +692,15 @@ dialog p,
 dialog {
   color: var(--ink);
   width: min(580px, calc(100vw - 28px));
-  max-height: 85dvh;
+  /* Flex-constrained so nothing clips on a 390x844 handset: the dialog is
+     capped at 88dvh and scrolls if needed; the reader inside flexes and its
+     highlighted body (pre) is the scroll element, so the action buttons at
+     the bottom stay 100% visible and tappable. */
+  max-height: 88dvh;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  scrollbar-color: #b9adb8 transparent;
   box-shadow: 0 20px 90px #2c1f352e;
 }
 dialog::backdrop {
@@ -708,12 +716,28 @@ dialog h2 {
   border-bottom: 1px solid var(--line);
   margin-bottom: 17px;
   padding-bottom: 10px;
+  flex: none;
 }
 .dialogHead button {
   padding: 4px;
 }
 .reader > svg {
   color: var(--purple);
+}
+/* The original-reader body is a flex column inside the flex-constrained
+   dialog: the header, meta and actions keep their size while the highlighted
+   body (pre) flexes and scrolls, so all three action buttons stay visible
+   and tappable with zero clipping at any viewport height. */
+.reader {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+/* Everything but the highlighted body keeps its natural size; only the pre
+   flexes/shrinks (and scrolls) inside the constrained dialog. */
+.reader > :not(pre) {
+  flex: none;
 }
 .reader pre {
   padding: 16px;
@@ -725,6 +749,12 @@ dialog h2 {
     serif;
   border: 1px solid var(--line);
   border-radius: 5px;
+  flex: 0 1 auto;
+  min-height: 96px;
+  overflow: auto;
+}
+.reader .actions {
+  flex: none;
 }
 .reader mark {
   background: #e7d4ee;
@@ -734,6 +764,9 @@ dialog h2 {
   gap: 12px;
   padding: 13px 0;
   border-bottom: 1px solid var(--line);
+  /* On a 390px handset the model name (LFM3-1.7B-q8 / LFM-3-1.7B-QAT) and the
+     size/verification note wrap instead of squeezing each other. */
+  flex-wrap: wrap;
 }
 .tierRow b {
   font-weight: 500;
@@ -1042,6 +1075,15 @@ dialog h2 {
   background: #f9f6f7;
   border-radius: 5px;
   padding: 3px 10px;
+  max-width: 100%;
+}
+/* Human-readable pill label (citation number + message subject): ellipsized
+   in JS to ~38 chars and guarded again here so it can never overflow. */
+.reqCiteLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .reqCite:hover {
   background: #eee9ed;
@@ -1134,9 +1176,40 @@ dialog h2 {
 .turn { display: flex; flex-direction: column; gap: 12px; }
 .userTurn { align-self: flex-end; background: #eee7ed; padding: 10px 18px; border-radius: 20px; white-space: pre-wrap; max-width: 86%; }
 .assistantTurn { align-self: flex-start; max-width: 94%; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.verifiedAnswer { font-size: 20px; font-style: italic; overflow-wrap: anywhere; }
+.verifiedAnswer {
+  font-size: 20px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+/* Upright grounded prose: paragraph breaks returned by the model become
+   separate paragraphs with comfortable spacing. */
+.verifiedAnswer p {
+  margin: 0 0 0.65em;
+}
+.verifiedAnswer p:last-child {
+  margin-bottom: 0;
+}
 .fallbackNote { color: var(--muted); line-height: 1.5; }
 .turnMeta { font-size: 12px; color: var(--muted); }
+
+/* One-tap review of mail imported straight from the Chat composer: opens
+   the original reader over Chat so "Include in answers" is two taps away.
+   The import itself still starts unreviewed — this changes nothing about
+   eligibility. */
+.reviewImported {
+  flex: none;
+  font-size: 12px;
+  font-weight: 500;
+  border: 1px solid #cfc5cc;
+  border-radius: 14px;
+  padding: 5px 10px;
+  background: #e8dbeb;
+  color: var(--purple);
+  min-height: 30px;
+}
+.reviewImported:hover {
+  background: #dfcfe7;
+}
 
 /* Composer: fixed to the bottom of the visual viewport, above the real IME */
 .composer { position: fixed; z-index: 6; left: 50%; transform: translateX(-50%); width: min(780px, 100% - 20px); bottom: calc(var(--ime, 0px) + env(safe-area-inset-bottom, 0px) + 10px); background: var(--paper); border: 1px solid var(--line); border-radius: 22px; box-shadow: 0 6px 24px #412a4b14; padding: 8px 10px 6px 10px; display: flex; flex-direction: column; gap: 4px; }

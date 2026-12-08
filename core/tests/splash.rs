@@ -824,3 +824,323 @@ fn effort_levels_set_real_token_budgets() {
         assert_eq!(p["params"]["stream"], json!(false));
     }
 }
+
+// ---------------------------------------------------------------------------
+// Bounded multi-turn conversation memory (same thread & same vault epoch).
+// History is prompt context marked NOT evidence; EXCERPTS stay the sole
+// evidence pool and every commit() invariant is unchanged.
+// ---------------------------------------------------------------------------
+
+/// JSON array of prior turns as the host sends it.
+fn hist_json(pairs: &[(&str, &str)]) -> String {
+    json!(
+        pairs
+            .iter()
+            .map(|(r, c)| json!({ "role": r, "content": c }))
+            .collect::<Vec<_>>()
+    )
+    .to_string()
+}
+
+#[test]
+fn prepare_history_carries_bounded_prior_turns_as_context_not_evidence() {
+    let d = seeded();
+    let h = hist_json(&[
+        ("user", "When is the revised departure?"),
+        ("assistant", "The purple elephant parade starts at noon."),
+    ]);
+    let p: Value = serde_json::from_str(
+        &d.splash_prepare_history("Which platform do I need?", "default", &h)
+            .unwrap(),
+    )
+    .unwrap();
+    let user = p["messages"][1]["content"].as_str().unwrap();
+    assert!(user.contains("PRIOR CONVERSATION"), "{user}");
+    assert!(user.contains("NOT evidence"), "{user}");
+    assert!(user.contains("User: When is the revised departure?"));
+    assert!(user.contains("Assistant: The purple elephant parade starts at noon."));
+    assert!(user.contains("QUESTION: Which platform do I need?"));
+    // Ordering: history block, then the excerpt listing, then the question.
+    let hp = user.find("PRIOR CONVERSATION").unwrap();
+    let ep = user.find("EXCERPTS").unwrap();
+    let qp = user.find("QUESTION: Which platform do I need?").unwrap();
+    assert!(hp < ep && ep < qp, "{user}");
+    assert!(user.len() <= 12 * 1024);
+    // The history is stored on the typed plan...
+    let hist = p["history"].as_array().unwrap();
+    assert_eq!(hist.len(), 2);
+    assert_eq!(hist[0]["role"], "user");
+    // ...and never enters an excerpt: EXCERPTS stay the sole evidence pool.
+    for e in p["excerpts"].as_array().unwrap() {
+        assert!(!e["text"].as_str().unwrap().contains("purple elephant"));
+        let loc = serde_json::to_string(&e["locator"]).unwrap();
+        assert!(d.resolve(&loc).is_ok());
+    }
+    // A reply against the history-carrying plan still verifies with all
+    // commit() invariants intact.
+    let n = excerpt_with(&p, "12 December at 09:40");
+    let c =
+        json!({"status":"answered","answer":"12 December at 09:40","citations":[n],"reason":"r"})
+            .to_string();
+    let r = commit(&d, &p, &raw_reply(MODEL_ID, "stop", Some(&c)));
+    assert_eq!(r["status"], "answered");
+    assert_eq!(r["answer"], "12 December at 09:40");
+    let loc = serde_json::to_string(&r["citations"][0]["locator"]).unwrap();
+    assert!(d.resolve(&loc).is_ok());
+}
+
+#[test]
+fn prepare_history_is_bounded_and_backward_compatible() {
+    let d = seeded();
+    // The existing 2-arg prepare is unchanged: no history field, prompt
+    // starts with the excerpt listing exactly as before.
+    let p = prepare(&d, "revised departure");
+    assert!(p.get("history").is_none());
+    assert!(
+        p["messages"][1]["content"]
+            .as_str()
+            .unwrap()
+            .starts_with("EXCERPTS (exact slices from reviewed messages):")
+    );
+    // "" means no history — same byte-for-byte prompt as the 2-arg call.
+    let p2: Value = serde_json::from_str(
+        &d.splash_prepare_history("revised departure", "default", "")
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(p2.get("history").is_none());
+    assert_eq!(
+        p2["messages"][1]["content"].as_str().unwrap(),
+        p["messages"][1]["content"].as_str().unwrap()
+    );
+    // More than 3 turns (6 messages): only the LAST 3 pairs are kept.
+    let many: Vec<Value> = (0..8)
+        .map(|i| {
+            json!({ "role": if i % 2 == 0 { "user" } else { "assistant" },
+                    "content": format!("note number {i}") })
+        })
+        .collect();
+    let p: Value = serde_json::from_str(
+        &d.splash_prepare_history(
+            "revised departure",
+            "default",
+            &serde_json::to_string(&many).unwrap(),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let hist = p["history"].as_array().unwrap();
+    assert_eq!(hist.len(), 6, "3 turns = 6 messages max");
+    assert!(
+        hist[0]["content"]
+            .as_str()
+            .unwrap()
+            .contains("note number 2")
+    );
+    assert!(
+        hist[5]["content"]
+            .as_str()
+            .unwrap()
+            .contains("note number 7")
+    );
+    // Oversized history is truncated to the 1,500-byte cap, not refused.
+    let big = json!([{ "role": "user", "content": "x".repeat(6000) }]).to_string();
+    let p: Value = serde_json::from_str(
+        &d.splash_prepare_history("revised departure", "default", &big)
+            .unwrap(),
+    )
+    .unwrap();
+    let hist = p["history"].as_array().unwrap();
+    let total: usize = hist
+        .iter()
+        .map(|t| t["content"].as_str().unwrap().len())
+        .sum();
+    assert!(total <= 1500, "total {total}");
+    // The final prompt stays under PROMPT_CAP even with maximum history.
+    let huge = json!([
+        { "role": "user", "content": "y".repeat(1500) },
+        { "role": "assistant", "content": "z".repeat(1500) },
+    ])
+    .to_string();
+    let p: Value = serde_json::from_str(
+        &d.splash_prepare_history("revised departure", "default", &huge)
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(p["messages"][1]["content"].as_str().unwrap().len() <= 12 * 1024);
+    // Malformed history fails closed — nothing is sent to the engine.
+    assert!(
+        d.splash_prepare_history("revised departure", "default", "not json")
+            .is_err()
+    );
+    assert!(
+        d.splash_prepare_history(
+            "revised departure",
+            "default",
+            &json!([{ "role": "system", "content": "x" }]).to_string()
+        )
+        .is_err()
+    );
+    assert!(
+        d.splash_prepare_history(
+            "revised departure",
+            "default",
+            &json!([{ "role": "user", "content": "   " }]).to_string()
+        )
+        .is_err()
+    );
+    assert!(
+        d.splash_prepare_history(
+            "revised departure",
+            "default",
+            &json!([{ "role": "user", "content": "x", "extra": 1 }]).to_string()
+        )
+        .is_err()
+    );
+    assert!(
+        d.splash_prepare_history(
+            "revised departure",
+            "default",
+            &json!({"role":"user"}).to_string()
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn commit_rejects_tampered_history_and_stale_history_plans() {
+    let d = seeded();
+    let h = hist_json(&[
+        ("user", "When is the revised departure?"),
+        ("assistant", "12 December at 09:40"),
+    ]);
+    let p: Value = serde_json::from_str(
+        &d.splash_prepare_history("revised departure", "default", &h)
+            .unwrap(),
+    )
+    .unwrap();
+    let n = excerpt_with(&p, "12 December at 09:40");
+    let good =
+        json!({"status":"answered","answer":"12 December at 09:40","citations":[n],"reason":"r"})
+            .to_string();
+    let raw = raw_reply(MODEL_ID, "stop", Some(&good));
+    // The honest history-carrying plan commits.
+    let r = commit(&d, &p, &raw);
+    assert_eq!(r["status"], "answered");
+    // Tampered role -> rejected.
+    let mut t = p.clone();
+    t["history"][0]["role"] = json!("system");
+    assert_eq!(commit(&d, &t, &raw)["status"], "rejected");
+    // Tampered history text (no longer matching the prompt) -> rejected.
+    let mut t = p.clone();
+    t["history"][1]["content"] = json!("something else entirely");
+    assert_eq!(commit(&d, &t, &raw)["status"], "rejected");
+    // Over-cap history injected into the plan -> rejected.
+    let mut t = p.clone();
+    t["history"] = json!([{ "role": "user", "content": "x".repeat(2000) }]);
+    assert_eq!(commit(&d, &t, &raw)["status"], "rejected");
+    // Too many history messages injected -> rejected.
+    let mut t = p.clone();
+    t["history"] = json!(
+        (0..8)
+            .map(|i| json!({"role":"user","content":format!("m{i}")}))
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(commit(&d, &t, &raw)["status"], "rejected");
+    // A desk mutation (review revocation) still marks the history-carrying
+    // plan stale: prior turns can never bypass Desk::resolve / the epoch.
+    let mut d2 = seeded();
+    let p2: Value = serde_json::from_str(
+        &d2.splash_prepare_history("revised departure", "default", &h)
+            .unwrap(),
+    )
+    .unwrap();
+    let id = p2["excerpts"][0]["source"].as_str().unwrap().to_string();
+    d2.review(&id, false).unwrap();
+    let r = commit(&d2, &p2, &raw);
+    assert_eq!(r["status"], "stale");
+    assert!(r["answer"].is_null());
+}
+
+#[test]
+fn expand_prepare_history_sees_prior_context_but_stays_query_only() {
+    let d = seeded();
+    let q = "When should I bring back the borrowed bike?";
+    assert!(
+        d.splash_prepare(q, "default").is_err(),
+        "zero-overlap question"
+    );
+    // No history: the plan message starts with QUESTION (existing contract).
+    let p0: Value = serde_json::from_str(&d.splash_expand_prepare(q).unwrap()).unwrap();
+    assert!(
+        p0["messages"][1]["content"]
+            .as_str()
+            .unwrap()
+            .starts_with(&format!("QUESTION: {q}\n"))
+    );
+    assert!(p0.get("history").is_none());
+    // With history: the expander sees the bounded prior turn so it can
+    // resolve coreference ("that") into vocabulary — but the plan still
+    // carries NO excerpts and NO reviewed mail text.
+    let h = hist_json(&[
+        ("user", "Tell me about the Middle East trip"),
+        ("assistant", "Your visa appointment is on 5 December."),
+    ]);
+    let p: Value = serde_json::from_str(&d.splash_expand_prepare_history(q, &h).unwrap()).unwrap();
+    let user = p["messages"][1]["content"].as_str().unwrap();
+    assert!(user.contains("PRIOR CONVERSATION"), "{user}");
+    assert!(user.contains("Tell me about the Middle East trip"));
+    assert!(user.contains("Your visa appointment is on 5 December."));
+    assert!(user.contains(&format!("QUESTION: {q}")));
+    assert!(!user.contains("EXCERPTS"), "query-only: {user}");
+    assert!(
+        !user.contains("12 December at 09:40"),
+        "no reviewed mail text in the expansion plan"
+    );
+    assert!(user.len() <= 12 * 1024);
+    assert_eq!(p["history"].as_array().unwrap().len(), 2);
+    // Malformed history fails closed.
+    assert!(d.splash_expand_prepare_history(q, "{nope").is_err());
+    assert!(
+        d.splash_expand_prepare_history(
+            q,
+            &json!([{ "role": "assistant", "content": "" }]).to_string()
+        )
+        .is_err()
+    );
+    // expand_commit re-validates the plan's history strictly.
+    let raw = raw_reply(
+        MODEL_ID,
+        "stop",
+        Some(
+            &json!({ "terms": ["loaner","bicycles","returned","dusk","before","closing"] })
+                .to_string(),
+        ),
+    );
+    let mut t = p.clone();
+    t["history"][0]["role"] = json!("system");
+    assert!(d.splash_expand_commit(&t.to_string(), &raw).is_err());
+    // A valid history-carrying plan commits: the broad question falls back to
+    // bounded recent-reviewed excerpts, and the answer prompt carries the
+    // original question plus the prior context (marked NOT evidence).
+    let prepared = d.splash_expand_commit(&p.to_string(), &raw).unwrap();
+    let pr: Value = serde_json::from_str(&prepared).unwrap();
+    let au = pr["messages"][1]["content"].as_str().unwrap();
+    assert!(au.contains("PRIOR CONVERSATION"));
+    assert!(au.contains("NOT evidence"));
+    assert!(au.contains(&format!("QUESTION: {q}")));
+    assert!(au.starts_with("PRIOR CONVERSATION") || au.contains("EXCERPTS"));
+    let slot = au.rsplit("QUESTION: ").next().unwrap();
+    assert_eq!(slot, format!("{q}\n\nReply with the JSON object only."));
+    for e in pr["excerpts"].as_array().unwrap() {
+        let loc = serde_json::to_string(&e["locator"]).unwrap();
+        let resolved: Value = serde_json::from_str(&d.resolve(&loc).unwrap()).unwrap();
+        assert_eq!(resolved["meta"]["reviewed"], true);
+    }
+    // ...and a verified reply against that plan still commits cleanly.
+    let ex = pr["excerpts"].as_array().unwrap();
+    let c = json!({"status":"answered","answer":"before dusk","citations":[ex[0]["index"]],"reason":"r"})
+        .to_string();
+    let r = commit(&d, &pr, &raw_reply(MODEL_ID, "stop", Some(&c)));
+    assert_eq!(r["status"], "answered");
+}

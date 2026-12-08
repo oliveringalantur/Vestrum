@@ -436,13 +436,40 @@ impl Desk {
     /// eligible reviewed excerpts with versioned locators, exact prompt,
     /// effort-bounded sampling parameters and the current desk epoch.
     pub fn splash_prepare(&self, question: &str, effort: &str) -> Result<String, String> {
-        splash::prepare(self, question, effort)
+        splash::prepare(self, question, effort, None)
+    }
+    /// Same as [`Desk::splash_prepare`], plus a bounded prior conversation of
+    /// the same thread (`history_json`: a JSON array of
+    /// `{"role": "user"|"assistant", "content": ...}`; `""` means no history).
+    /// The history is carried in the prompt as context marked NOT evidence —
+    /// the EXCERPTS stay the sole evidence pool — and is capped/truncated in
+    /// Rust (last 3 turns, 1,500 bytes total, dropped first under the prompt
+    /// cap). Malformed history fails closed.
+    pub fn splash_prepare_history(
+        &self,
+        question: &str,
+        effort: &str,
+        history_json: &str,
+    ) -> Result<String, String> {
+        splash::prepare(self, question, effort, Some(history_json))
     }
     /// Typed plan (JSON) for the single allowed query-only vocabulary
     /// expansion. Only succeeds while the original retrieval for the
     /// validated question is empty; carries no excerpts and no mail text.
     pub fn splash_expand_prepare(&self, question: &str) -> Result<String, String> {
-        splash::expand_prepare(self, question)
+        splash::expand_prepare(self, question, None)
+    }
+    /// Same as [`Desk::splash_expand_prepare`], plus the bounded prior
+    /// conversation of the same thread (`history_json`; `""` means none) so
+    /// the expander can resolve coreference ("that", "the Middle East one")
+    /// into clean search terms. The plan still carries no excerpts and no
+    /// mail text — the history is context for the rewrite only.
+    pub fn splash_expand_prepare_history(
+        &self,
+        question: &str,
+        history_json: &str,
+    ) -> Result<String, String> {
+        splash::expand_prepare(self, question, Some(history_json))
     }
     /// Validate a raw expansion reply against its typed plan and the current
     /// desk and return the final Prepared answer request (JSON), or Err —

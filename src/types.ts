@@ -140,6 +140,9 @@ export type SplashPrepared = {
   // Present only when the excerpts were retrieved through the single allowed
   // query-only expansion; terms are search vocabulary, never evidence.
   expansion?: { terms: string[] };
+  // Bounded prior conversation of the same thread (context only, never
+  // evidence); absent for single-turn asks.
+  history?: SplashMessage[];
 };
 // Typed plan for the one allowed query-only vocabulary expansion: the
 // original question only (no excerpts, no mail text), epoch-tagged. `effort`
@@ -155,6 +158,9 @@ export type SplashExpansionPlan = {
   effort: Effort;
   messages: SplashMessage[];
   params: Record<string, unknown>;
+  // Bounded prior conversation shown to the expander for coreference
+  // resolution; never evidence, never mail text.
+  history?: SplashMessage[];
 };
 export type SplashCitation = {
   source: string;
@@ -200,10 +206,15 @@ export type Commands = {
   audit: [[string, string], AuditReport];
   // (question, effort) — effort is "instant" | "default" | "think"; Rust
   // refuses unknown levels and bakes the per-request token budget into the
-  // prepared request (see src/effort.ts).
+  // prepared request (see src/effort.ts). The *History variants additionally
+  // take bounded prior-turn context of the same thread (JSON array of
+  // {role, content}; "" = no history) — carried as prompt context marked
+  // NOT evidence; EXCERPTS stay the sole evidence pool.
   splashPrepare: [[string, string], string];
+  splashPrepareHistory: [[string, string, string], string];
   splashCommit: [[string, string], SplashResult];
   splashExpandPrepare: [[string], string];
+  splashExpandPrepareHistory: [[string, string], string];
   splashExpandCommit: [[string, string], string];
   splashModels: [[string], string];
   splashSetEnginePin: [[string], void];

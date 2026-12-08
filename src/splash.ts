@@ -275,6 +275,15 @@ export type StreamOutcome =
  * transport ran plus the real first-event and verified timings, so the UI
  * can distinguish real streaming from a verified reveal.
  *
+ * `opts.history` optionally carries the bounded prior conversation of the
+ * same thread (JSON array of {role, content}; up to the last 3 completed
+ * verified turns, built by the caller). Rust caps it (1,500 bytes total,
+ * dropped first under the prompt cap) and passes it to the engine as
+ * context marked NOT evidence — EXCERPTS stay the sole evidence pool and
+ * every commit() invariant is unchanged. The same bounded history is also
+ * shown to the single allowed query-only expansion so a follow-up question
+ * ("Tell me more about that") can be resolved into search terms.
+ *
  * When — and only when — the original eligibility-aware retrieval is empty,
  * ONE bounded query-only vocabulary expansion is allowed on the same
  * on-device engine: Rust returns a typed expansion plan carrying only the
@@ -288,7 +297,12 @@ export type StreamOutcome =
 export async function askEngineStream(
   question: string,
   effort: Effort,
-  opts: { signal?: AbortSignal; onChunk?: (accumulated: string) => void; preferStream?: boolean },
+  opts: {
+    signal?: AbortSignal;
+    onChunk?: (accumulated: string) => void;
+    preferStream?: boolean;
+    history?: string;
+  },
 ): Promise<StreamOutcome> {
   if (!splashHostAllowed(window.location.origin))
     return {
@@ -297,10 +311,11 @@ export async function askEngineStream(
     };
   const spec = effortSpec(effort);
   const t0 = performance.now();
+  const history = opts.history ?? "";
   let prepared: string;
   try {
     await syncEnginePin();
-    prepared = await call("splashPrepare", question, effort);
+    prepared = await call("splashPrepareHistory", question, effort, history);
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     // Only an empty original retrieval may trigger the single expansion;
@@ -308,7 +323,7 @@ export async function askEngineStream(
     // fails closed otherwise, in which case the original error stands.
     let plan: string;
     try {
-      plan = await call("splashExpandPrepare", question);
+      plan = await call("splashExpandPrepareHistory", question, history);
     } catch {
       return { error: message, kind: "prepare" };
     }

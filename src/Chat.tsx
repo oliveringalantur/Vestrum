@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { Fragment, useEffect, useRef, useState, type RefObject } from "react";
 import {
   ArrowUp,
   Camera,
@@ -13,7 +13,6 @@ import { nativeHost, parseJson, type NativeEngineState, type NativeSpeechState }
 import { EFFORTS, effortSupport, type EngineCaps, type Effort } from "./effort";
 import type { ChatApi, Thread, Turn } from "./chatState";
 import type { Locator, Overview } from "./types";
-import { SourceBadge } from "./ui";
 
 /** Center dictionary entry, shown until the first send of the active thread:
  * left-aligned headword with a smaller italic language tag and the two
@@ -48,6 +47,34 @@ export function PrefillEntry() {
       <p className="def">
         <span className="sense">2.</span> It is up to you to …
       </p>
+    </div>
+  );
+}
+
+/** Ellipsize a human-readable label to at most `max` chars (with a trailing
+ * ellipsis), so long subjects never blow up the citation pill. */
+function ellipsize(s: string, max: number): string {
+  return s.length > max ? s.slice(0, max - 1).trimEnd() + "…" : s;
+}
+
+/** A verified answer rendered as crisp, upright Spectral body text (no
+ * italics, no surrounding quotes). Paragraph breaks the model returned
+ * (blank-line separated) become separate <p> elements; single newlines
+ * (e.g. bullet lists) become clean <br> line breaks. */
+function AnswerBody({ text }: { text: string }) {
+  const paragraphs = text.split(/\n{2,}/).map((p) => p.split("\n"));
+  return (
+    <div className="verifiedAnswer">
+      {paragraphs.map((lines, i) => (
+        <p key={i}>
+          {lines.map((line, j) => (
+            <Fragment key={j}>
+              {j > 0 && <br />}
+              {line}
+            </Fragment>
+          ))}
+        </p>
+      ))}
     </div>
   );
 }
@@ -98,27 +125,44 @@ function TurnView({
             ) : (
               <>
                 {turn.result.status === "answered" && turn.result.answer && (
-                  <p className="verifiedAnswer">“{turn.result.answer}”</p>
+                  <AnswerBody text={turn.result.answer} />
                 )}
                 {turn.result.status !== "answered" && <p>{turn.result.reason}</p>}
               </>
             )}
             {cites.length > 0 && (
               <div className="reqCites">
-                {cites.map((c, j) => (
-                  <button
-                    className="reqCite"
-                    key={c.source + ":" + c.start}
-                    onClick={() => open(c.locator)}
-                  >
-                    Excerpt {j + 1}
-                    <SourceBadge source={c.source} />
-                    <span className="sr">
-                      Read the cited excerpt in the original message from source{" "}
-                      {c.source.slice(0, 12)}
-                    </span>
-                  </button>
-                ))}
+                {cites.map((c, j) => {
+                  // Human-readable pill: the cited message's subject
+                  // (ellipsized), falling back to "Excerpt N" only when the
+                  // source has no subject. Exact provenance stays machine-
+                  // checkable via data-source, the aria-label and the .sr
+                  // span (full source hash).
+                  const subject =
+                    desk.sources.find((s) => s.id === c.source)?.subject?.trim() ?? "";
+                  const label = subject
+                    ? `${j + 1} · ${ellipsize(subject, 38)}`
+                    : `Excerpt ${j + 1}`;
+                  return (
+                    <button
+                      className="reqCite"
+                      key={c.source + ":" + c.start}
+                      data-source={c.source}
+                      aria-label={
+                        `Citation ${j + 1} of ${cites.length}` +
+                        (subject ? `: ${subject}` : "") +
+                        ` (source ${c.source})`
+                      }
+                      onClick={() => open(c.locator)}
+                    >
+                      <span className="reqCiteLabel">{label}</span>
+                      <span className="sr">
+                        Read the cited excerpt in the original message
+                        {subject ? ` “${subject}”` : ""} from source {c.source}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             )}
           </>
@@ -216,16 +260,25 @@ export function Chat({
   desk,
   chat,
   open,
+  onOpenSource,
   onImportFiles,
 }: {
   desk: Overview;
   chat: ChatApi;
   open: (l: Locator) => void;
-  onImportFiles: (files: File[]) => Promise<{ imported: string[]; unsupported: string[] }>;
+  /** Open the original of a source directly in the reader over Chat (used
+   * by "Review imported source" — deliberate browsing, allowed for mail
+   * still awaiting review). */
+  onOpenSource: (id: string) => void;
+  onImportFiles: (
+    files: File[],
+  ) => Promise<{ imported: string[]; unsupported: string[]; pending: string[] }>;
 }) {
   const { active } = chat;
   const [plusOpen, setPlusOpen] = useState(false);
   const [note, setNote] = useState("");
+  // Source ids imported through the composer that are still awaiting review.
+  const [pendingReview, setPendingReview] = useState<string[]>([]);
   const [caps, setCaps] = useState<EngineCaps | null>(null);
   const [dictation, setDictation] = useState<"idle" | "listening" | "unsupported" | "error">("idle");
   const [micNote, setMicNote] = useState("");
@@ -282,6 +335,17 @@ export function Chat({
     if (el) el.scrollTop = el.scrollHeight;
   }, [active.turns, active.id]);
 
+  // Prune the "Review imported source" action as the desk changes: once a
+  // pending source is included (reviewed) or removed, it no longer waits.
+  useEffect(() => {
+    setPendingReview((prev) =>
+      prev.filter((id) => {
+        const s = desk.sources.find((x) => x.id === id);
+        return Boolean(s && !s.reviewed);
+      }),
+    );
+  }, [desk]);
+
   const busy = chat.busyTurn(active.id);
 
   async function handleFiles(input: HTMLInputElement) {
@@ -304,6 +368,9 @@ export function Chat({
           " can’t become evidence in this phase (no eligible projection for that file); it was not sent anywhere.",
       );
     setNote(parts.join(" "));
+    // Imported mail still starts unreviewed; keep its ids so the composer
+    // can offer a one-tap review straight into the original reader.
+    setPendingReview(r.pending);
   }
 
   // Mic: strictly device-only dictation through the verified native
@@ -446,6 +513,16 @@ export function Chat({
             caps={caps}
             onChange={(e) => chat.setEffort(active.id, e)}
           />
+          {pendingReview.length > 0 && (
+            <button
+              type="button"
+              className="reviewImported"
+              onClick={() => onOpenSource(pendingReview[pendingReview.length - 1])}
+            >
+              Review imported source
+              {pendingReview.length > 1 ? ` (${pendingReview.length})` : ""}
+            </button>
+          )}
           <span className="composerNote" role="status">
             {micNote || note}
           </span>

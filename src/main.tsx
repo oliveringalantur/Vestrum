@@ -153,8 +153,12 @@ function App() {
   };
   // Composer attachments: permitted imports (EML/mbox) go through the same
   // ingest path as Vault; anything else is disclosed as unsupported and never
-  // claimed as evidence or transmitted.
+  // claimed as evidence or transmitted. Imported mail still starts UNREVIEWED
+  // (it cannot support answers until the user inspects and includes it), so
+  // the newly imported, still-unreviewed source ids are returned as `pending`
+  // for the composer's one-tap "Review imported source" action.
   const importFiles = async (files: File[]) => {
+    const before = new Set((await call("overview")).sources.map((s) => s.id));
     const imported: string[] = [];
     const unsupported: string[] = [];
     for (const f of files) {
@@ -176,7 +180,11 @@ function App() {
       imported.push(n > 0 ? f.name : f.name + " (already present)");
     }
     await refresh();
-    return { imported, unsupported };
+    const after = await call("overview");
+    const pending = after.sources
+      .filter((s) => !before.has(s.id) && !s.reviewed)
+      .map((s) => s.id);
+    return { imported, unsupported, pending };
   };
   function openDrawer() {
     if (drawerOpenRef.current) return;
@@ -436,7 +444,7 @@ function App() {
           )}
         </div>
         }
-        {desk && <div className="chatHost" hidden={page !== "Chat"}><Chat desk={desk} chat={chat} open={openCitation} onImportFiles={importFiles} /></div>}
+        {desk && <div className="chatHost" hidden={page !== "Chat"}><Chat desk={desk} chat={chat} open={openCitation} onOpenSource={read} onImportFiles={importFiles} /></div>}
         {error && (
           <p role="alert">
             {error} <button onClick={() => setError("")}>Dismiss</button>

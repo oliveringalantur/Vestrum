@@ -83,11 +83,17 @@ const methods = {
   audit: (d: Desk, filter: string, q: string) => JSON.parse(d.audit(filter, q)),
   // On-device Splash engine: Rust prepares and verifies; the worker itself
   // never performs network I/O. `effort` is instant|default|think; Rust
-  // bakes the per-request token budget into the prepared request.
+  // bakes the per-request token budget into the prepared request. The
+  // *History variants additionally take bounded prior-turn context of the
+  // same thread ("" = no history), capped/truncated in Rust.
   splashPrepare: (d: Desk, q: string, effort: string) => d.splash_prepare(q, effort),
+  splashPrepareHistory: (d: Desk, q: string, effort: string, history: string) =>
+    d.splash_prepare_history(q, effort, history),
   splashCommit: (d: Desk, prepared: string, raw: string) =>
     JSON.parse(d.splash_commit(prepared, raw)),
   splashExpandPrepare: (d: Desk, q: string) => d.splash_expand_prepare(q),
+  splashExpandPrepareHistory: (d: Desk, q: string, history: string) =>
+    d.splash_expand_prepare_history(q, history),
   splashExpandCommit: (d: Desk, plan: string, raw: string) =>
     d.splash_expand_commit(plan, raw),
   splashModels: (d: Desk, models: string) => d.splash_models(models),

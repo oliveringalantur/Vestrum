@@ -422,7 +422,7 @@ test("send shows the prefill entry, then a verified cited answer with transport 
   release();
   const turn = page.locator(".turn.phase-verified");
   await expect(turn).toBeVisible({ timeout: 15000 });
-  await expect(turn.locator(".verifiedAnswer")).toHaveText("“" + ANSWER + "”");
+  await expect(turn.locator(".verifiedAnswer")).toHaveText(ANSWER);
   // Real transport streaming is verified through the turn's data attributes
   // (never as telemetry text inside the visible bubble).
   expect(await turn.getAttribute("data-transport")).toBe("stream");
@@ -511,7 +511,7 @@ test("an engine without transport streaming is labelled a single verified reply"
   await send(page, "When is the revised departure?");
   const turn = page.locator(".turn.phase-verified");
   await expect(turn).toBeVisible({ timeout: 15000 });
-  await expect(turn.locator(".verifiedAnswer")).toHaveText("“" + ANSWER + "”");
+  await expect(turn.locator(".verifiedAnswer")).toHaveText(ANSWER);
   // A non-streaming engine is one buffered verified reply: transport says so
   // via the data attribute, with no first-event timing and no telemetry text.
   expect(await turn.getAttribute("data-transport")).toBe("buffered");
@@ -560,7 +560,7 @@ test("two threads keep separate drafts and answers never cross threads", async (
   await openDrawer(page);
   await page.locator(".threadItem").first().click();
   await expect(page.locator(".turn .userTurn")).toHaveText("When is the revised departure?");
-  await expect(page.locator(".turn.phase-verified .verifiedAnswer")).toHaveText("“" + ANSWER + "”");
+  await expect(page.locator(".turn.phase-verified .verifiedAnswer")).toHaveText(ANSWER);
   expect(posts.length).toBe(2);
 });
 
@@ -815,9 +815,12 @@ test("clear session never freezes chat: fresh thread is created and sending work
   // epoch's thread.
   const turn = page.locator(".turn.phase-verified");
   await expect(turn).toBeVisible({ timeout: 15000 });
-  await expect(turn.locator(".verifiedAnswer")).toHaveText("“" + ANSWER + "”");
+  await expect(turn.locator(".verifiedAnswer")).toHaveText(ANSWER);
   expect(await turn.getAttribute("data-transport")).toBe("stream");
   expect(posts.length).toBe(1);
+  // The vault was replaced: the fresh thread's request carries NO prior
+  // conversation (history is bound to the owning vault epoch).
+  expect(JSON.parse(posts[0]).messages[1].content).not.toContain("PRIOR CONVERSATION");
   // The composer is usable again (draft was consumed by the send).
   await expect(box).toHaveValue("");
   await expect(sendBtn).toBeDisabled();
@@ -851,4 +854,68 @@ test("Intelligence and Life stay truthful when the vault has sources but no stru
   await expect(page.locator(".fileTiles p")).toContainText(
     /No structured journeys or bookings found across your 1 sources yet/,
   );
+});
+
+test("a follow-up question carries bounded prior-turn context, isolated per thread", async ({
+  page,
+}) => {
+  const posts = await mockEngine(page);
+  await send(page, "When is the revised departure?");
+  await expect(page.locator(".turn.phase-verified")).toBeVisible({ timeout: 15000 });
+  // The first turn of a thread is stateless: no prior conversation on the wire.
+  const first = JSON.parse(posts[0]);
+  expect(first.messages[1].content).not.toContain("PRIOR CONVERSATION");
+  expect(first.messages[1].content).toContain("QUESTION: When is the revised departure?");
+  // Follow-up in the SAME thread: the bounded prior turn rides along as
+  // context marked NOT evidence, while EXCERPTS stay the sole evidence pool.
+  await send(page, "Which platform do I need for that departure?");
+  await expect(page.locator(".turn.phase-verified")).toHaveCount(2, { timeout: 15000 });
+  expect(posts.length).toBe(2);
+  const second = JSON.parse(posts[1]);
+  const user: string = second.messages[1].content;
+  expect(user).toContain("PRIOR CONVERSATION");
+  expect(user).toContain("NOT evidence");
+  expect(user).toContain("User: When is the revised departure?");
+  expect(user).toContain(ANSWER);
+  expect(user).toContain("QUESTION: Which platform do I need for that departure?");
+  expect(user).toContain("EXCERPTS");
+  expect(user.length).toBeLessThanOrEqual(12 * 1024);
+  // A NEW thread starts stateless again: no history crosses threads.
+  await openDrawer(page);
+  await page.locator("button.newChat").click();
+  await send(page, "When is the revised departure?");
+  await expect(page.locator(".turn.phase-verified")).toBeVisible({ timeout: 15000 });
+  const third = JSON.parse(posts[posts.length - 1]);
+  expect(third.messages[1].content).not.toContain("PRIOR CONVERSATION");
+});
+
+test("imported mail offers a one-tap review that opens the original reader over Chat", async ({
+  page,
+}) => {
+  await page.getByRole("button", { name: /Attach/ }).click();
+  await page.locator('input[aria-label="Choose mail files"]').setInputFiles("fixtures/challenge/invoice.eml");
+  const note = page.locator(".composer .composerNote");
+  await expect(note).toContainText(/Imported invoice\.eml/);
+  await expect(note).toContainText(/waiting for review/);
+  // The inline action opens the SourceReader directly over Chat.
+  const reviewBtn = page.getByRole("button", { name: /Review imported source/ });
+  await expect(reviewBtn).toBeVisible();
+  await reviewBtn.click();
+  const dialog = page.getByRole("dialog", { name: "Original correspondence" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: /Facture pour décembre/ })).toBeVisible();
+  // All three reader actions are present; the import is still unreviewed, so
+  // the eligibility toggle reads "Include in answers".
+  await expect(dialog.getByRole("button", { name: "Original EML" })).toBeVisible();
+  const include = dialog.getByRole("button", { name: "Include in answers" });
+  await expect(include).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Remove source" })).toBeVisible();
+  // Two taps total: include it right here, without leaving Chat.
+  await include.click();
+  await expect(page.locator("dialog")).toHaveCount(0);
+  // The pending-review action is gone once the source is reviewed.
+  await expect(reviewBtn).toHaveCount(0);
+  // And the source is now reviewed in Knowledge.
+  await nav(page, "Knowledge");
+  await expect(page.getByRole("button", { name: /Facture pour décembre/ })).toBeVisible();
 });

@@ -170,6 +170,24 @@ export function useChat(vaultEpoch: number): ChatApi {
       const turnId = ++turnSeq.current;
       const epoch = epochRef.current;
       const effort = thread.effort;
+      // Bounded multi-turn memory: the last 3 completed verified (non-fallback)
+      // turns of THIS thread (which is already bound to the current vault
+      // epoch — threads from a replaced vault are dropped) are passed as
+      // prior conversation context. Rust caps them (1,500 bytes total,
+      // dropped first under the prompt cap) and marks them NOT evidence;
+      // EXCERPTS stay the sole evidence pool.
+      const history = JSON.stringify(
+        thread.turns
+          .filter((t) => t.phase === "verified" && t.result && !t.fallback)
+          .slice(-3)
+          .flatMap((t) => [
+            { role: "user", content: t.question.slice(0, 600) },
+            {
+              role: "assistant",
+              content: (t.result!.answer ?? t.result!.reason).slice(0, 600),
+            },
+          ]),
+      );
       const ctrl = new AbortController();
       controllers.current.set(turnId, ctrl);
       cancelled.current.delete(turnId);
@@ -185,6 +203,7 @@ export function useChat(vaultEpoch: number): ChatApi {
           if (st.state === "ready") {
             const outcome = await askEngineStream(q, effort, {
               signal: ctrl.signal,
+              history,
               onChunk: (acc) =>
                 updateTurn(threadId, turnId, epoch, { phase: "streaming", streamed: acc }),
             });
