@@ -34,6 +34,21 @@ question ──▶ worker: Desk::splash_prepare (Rust/WASM)
               stale | rejected) ──▶ React renders; citations open via Desk::resolve
 ```
 
+If — and only if — that original eligibility-aware retrieval is empty, the
+flow first makes **one** bounded, query-only vocabulary expansion on the same
+loopback engine (`Desk::splash_expand_prepare` → one POST →
+`Desk::splash_expand_commit`): the plan carries only the validated original
+question (no excerpts, no mail text), the reply must be strict
+`{"terms": [...]}` (≤24 terms, ≤48 bytes each, no digits, nothing sensitive),
+and Rust then re-runs the same retriever over `original question + terms`.
+Original compound identifiers remain hard constraints, admission is
+unchanged, the original question remains the answer prompt, and the rewrite
+text is never evidence. `splash_commit` re-validates expansion-backed plans
+end to end (question, epoch, term bounds, exact recompute of the excerpt set,
+prompt prefix). Empty, offline, timeout, malformed, stale or canceled inputs
+fail closed with no answer request; no other error is ever rerouted through
+this path. See [the packet](results/ask-expansion.md).
+
 - Rust owns evidence selection, bounds, current eligibility and verification.
   The browser worker performs no network I/O; the main thread only transports
   bytes. No full mailbox dump: the prompt is capped (12 KiB) and excerpts are
@@ -60,7 +75,10 @@ question ──▶ worker: Desk::splash_prepare (Rust/WASM)
 
 - `cargo test` — `core/tests/splash.rs` (13 contract tests: bounds, review
   eligibility, sensitive refusal, verbatim/citation/stale/conflict/wrong-model/
-  malformed verification, model-list check). No network.
+  malformed verification, model-list check) plus `core/tests/splash_expansion.rs`
+  (8 tests for the query-only expansion: typed plan, fail-closed matrix,
+  identifier enforcement, review eligibility, tamper rejection,
+  rewrite-never-evidence). No network.
 - `npm run test:gate` — `scripts/tests/splash-policy.test.mjs` (pure transport
   policy: allowed origins, fixed loopback URL construction, bounds) plus the
   review gate.
@@ -106,14 +124,25 @@ question ──▶ worker: Desk::splash_prepare (Rust/WASM)
 - Ask previously inherited the passage browser's two-token admission floor and
   maximum-overlap cutoff. “Which platform do I need?” lost “Please board at
   platform 12.” Ask now admits every eligible window with an informative
-  lexical match and all requested numeric anchors. Rust weights distinct terms
-  by inverse eligible-window frequency, boosts consecutive phrases, then packs
-  up to six excerpts, favoring distinct originals. Ranking cannot override review
-  or sensitive-text exclusions. The passage browser retains its original ranking.
+  lexical match and all requested numeric anchors. When the question names
+  exactly one identifier that equals a reviewed document's parsed unique
+  `Reference`, that reference anchors the candidate scope: the whole matched
+  file (sender + reference) may offer windows, ranked by the informative query
+  terms, with up to two scope-bearing provenance windows reserved. Rust
+  weights distinct terms by inverse eligible-window frequency, boosts
+  consecutive phrases, then packs up to six excerpts, favoring distinct
+  originals. Ranking cannot override review or sensitive-text exclusions, and
+  documents outside the matched scope still need every numeric anchor inside
+  the window. The passage browser retains its original ranking.
 - Ask still misses zero-overlap paraphrases and windows separated from a
-  required identifier. Six excerpts can omit relevant evidence. Source diversity
-  can displace a second useful passage in the same original. Evaluate required
-  spans at the prompt cutoff before attributing a wrong answer to the model.
+  required identifier that is not a parsed unique `Reference` (mixed,
+  cross-sender, ambiguous or quoted/forwarded references stay strict). Six
+  excerpts can omit relevant evidence. Source diversity can displace a second
+  useful passage in the same original. Evaluate required spans at the prompt
+  cutoff before attributing a wrong answer to the model. When the original
+  retrieval is empty, one query-only expansion may recover vocabulary
+  ([packet](results/ask-expansion.md)); it can only help when the engine emits
+  an exact whole-word form, and every failure fails closed.
 - The Rust conflict guard uses structured claims; unstructured prose conflicts
   rely on the model's `ambiguous` status, which is accepted only with ≥2
   resolving citations and never asserts a value.

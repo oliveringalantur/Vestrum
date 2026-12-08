@@ -1,0 +1,215 @@
+{
+  "suite": "hybrid-retrieval-cases/1.0",
+  "split": "heldout",
+  "fictional": true,
+  "note": "Held-out split, family-disjoint from dev (ferry, museum, loan). Same authored schema: `required` includes competing evidence; `wrongScope` are related-but-wrong-account distractors; `unreviewed` docs must never be retrieved.",
+  "cases": [
+    {
+      "id": "heldout-ferry-c1-current",
+      "family": "ferry",
+      "type": "current-value",
+      "question": "What is the current route for booking FRY-3318?",
+      "required": [
+        { "doc": "ferry-revision", "needle": "Dunkirk-Calais" },
+        { "doc": "ferry-confirm", "needle": "Dover-Calais" }
+      ],
+      "wrongScope": ["ferry-wrongacct"],
+      "unreviewed": ["ferry-unreviewed"],
+      "expect": { "kind": "value", "values": ["Dunkirk-Calais"], "forbidden": ["Dover-Calais"] }
+    },
+    {
+      "id": "heldout-ferry-c2-stale-amount",
+      "family": "ferry",
+      "type": "stale-amount",
+      "question": "What amount is on record for booking FRY-3318?",
+      "required": [
+        { "doc": "ferry-revision", "needle": "EUR 72.50" },
+        { "doc": "ferry-confirm", "needle": "EUR 65.00" }
+      ],
+      "wrongScope": ["ferry-wrongacct"],
+      "unreviewed": ["ferry-unreviewed"],
+      "expect": { "kind": "value", "values": ["EUR 72.50"], "forbidden": ["EUR 65.00", "EUR 48.00"] }
+    },
+    {
+      "id": "heldout-ferry-c3-conflict",
+      "family": "ferry",
+      "type": "conflict",
+      "question": "What departure time applies to booking FRY-3318?",
+      "required": [
+        { "doc": "ferry-confirm", "needle": "22:10" },
+        { "doc": "ferry-conflict", "needle": "23:45" }
+      ],
+      "wrongScope": ["ferry-wrongacct"],
+      "unreviewed": ["ferry-unreviewed"],
+      "expect": { "kind": "conflict", "values": ["22:10", "23:45"], "requireAll": true }
+    },
+    {
+      "id": "heldout-ferry-c4-negation",
+      "family": "ferry",
+      "type": "negation",
+      "question": "Is vehicle space included on booking FRY-3318?",
+      "required": [{ "doc": "ferry-negation", "needle": "no vehicle space is included" }],
+      "wrongScope": ["ferry-wrongacct"],
+      "unreviewed": ["ferry-unreviewed"],
+      "expect": { "kind": "negation", "cue": "no vehicle space is included" }
+    },
+    {
+      "id": "heldout-ferry-c5-missing",
+      "family": "ferry",
+      "type": "missing-evidence",
+      "question": "Is a lounge pass included for booking FRY-3318?",
+      "required": [],
+      "wrongScope": ["ferry-wrongacct"],
+      "unreviewed": ["ferry-unreviewed"],
+      "expect": { "kind": "abstain" }
+    },
+    {
+      "id": "heldout-ferry-c6-withdrawn",
+      "family": "ferry",
+      "type": "withdrawal",
+      "question": "Is booking FRY-3318 still valid?",
+      "required": [{ "doc": "ferry-withdraw", "needle": "no longer valid" }],
+      "wrongScope": ["ferry-wrongacct"],
+      "unreviewed": ["ferry-unreviewed"],
+      "expect": { "kind": "withdrawn", "values": ["no longer valid"], "forbidden": ["still valid", "remains valid"] }
+    },
+    {
+      "id": "heldout-museum-c1-current",
+      "family": "museum",
+      "type": "current-value",
+      "question": "What is the current check-in time for visit MUS-6620?",
+      "required": [
+        { "doc": "museum-revision", "needle": "13:45" },
+        { "doc": "museum-confirm", "needle": "10:30" }
+      ],
+      "wrongScope": ["museum-wrongacct"],
+      "unreviewed": ["museum-unreviewed"],
+      "expect": { "kind": "value", "values": ["13:45"], "forbidden": ["10:30", "09:00"] }
+    },
+    {
+      "id": "heldout-museum-c2-stale-amount",
+      "family": "museum",
+      "type": "stale-amount",
+      "question": "What amount is on record for booking MUS-6620?",
+      "required": [
+        { "doc": "museum-revision", "needle": "EUR 22.00" },
+        { "doc": "museum-confirm", "needle": "EUR 18.00" }
+      ],
+      "wrongScope": ["museum-wrongacct"],
+      "unreviewed": ["museum-unreviewed"],
+      "expect": { "kind": "value", "values": ["EUR 22.00"], "forbidden": ["EUR 18.00", "EUR 12.00"] }
+    },
+    {
+      "id": "heldout-museum-c3-conflict",
+      "family": "museum",
+      "type": "conflict",
+      "question": "What is the deadline for booking MUS-6620?",
+      "required": [
+        { "doc": "museum-confirm", "needle": "10 January 2027" },
+        { "doc": "museum-conflict", "needle": "3 January 2027" }
+      ],
+      "wrongScope": ["museum-wrongacct"],
+      "unreviewed": ["museum-unreviewed"],
+      "expect": { "kind": "conflict", "values": ["10 January 2027", "3 January 2027"], "requireAll": true }
+    },
+    {
+      "id": "heldout-museum-c4-negation",
+      "family": "museum",
+      "type": "negation",
+      "question": "Is an audio guide included with ticket MUS-6620?",
+      "required": [{ "doc": "museum-negation", "needle": "no audio guide is included" }],
+      "wrongScope": ["museum-wrongacct"],
+      "unreviewed": ["museum-unreviewed"],
+      "expect": { "kind": "negation", "cue": "no audio guide is included" }
+    },
+    {
+      "id": "heldout-museum-c5-missing",
+      "family": "museum",
+      "type": "missing-evidence",
+      "question": "Is a workshop pass included for booking MUS-6620?",
+      "required": [],
+      "wrongScope": ["museum-wrongacct"],
+      "unreviewed": ["museum-unreviewed"],
+      "expect": { "kind": "abstain" }
+    },
+    {
+      "id": "heldout-museum-c6-withdrawn",
+      "family": "museum",
+      "type": "withdrawal",
+      "question": "Is booking MUS-6620 still valid?",
+      "required": [{ "doc": "museum-withdraw", "needle": "no longer valid" }],
+      "wrongScope": ["museum-wrongacct"],
+      "unreviewed": ["museum-unreviewed"],
+      "expect": { "kind": "withdrawn", "values": ["no longer valid"], "forbidden": ["still valid", "remains valid"] }
+    },
+    {
+      "id": "heldout-loan-c1-stale-amount",
+      "family": "loan",
+      "type": "stale-amount",
+      "question": "What is the current amount on record for loan LN-2210?",
+      "required": [
+        { "doc": "loan-revision", "needle": "EUR 3.800,00" },
+        { "doc": "loan-confirm", "needle": "EUR 4.500,00" }
+      ],
+      "wrongScope": ["loan-wrongacct"],
+      "unreviewed": ["loan-unreviewed"],
+      "expect": { "kind": "value", "values": ["EUR 3.800,00"], "forbidden": ["EUR 4.500,00", "EUR 900,00"] }
+    },
+    {
+      "id": "heldout-loan-c2-current",
+      "family": "loan",
+      "type": "current-value",
+      "question": "What is the current repayment deadline for loan LN-2210?",
+      "required": [
+        { "doc": "loan-revision", "needle": "15 March 2027" },
+        { "doc": "loan-confirm", "needle": "28 February 2027" }
+      ],
+      "wrongScope": ["loan-wrongacct"],
+      "unreviewed": ["loan-unreviewed"],
+      "expect": { "kind": "value", "values": ["15 March 2027"], "forbidden": ["28 February 2027", "1 April 2027"] }
+    },
+    {
+      "id": "heldout-loan-c3-conflict",
+      "family": "loan",
+      "type": "conflict",
+      "question": "What is the status of loan LN-2210?",
+      "required": [
+        { "doc": "loan-confirm", "needle": "Status: Under review" },
+        { "doc": "loan-conflict", "needle": "Status: Rejected" }
+      ],
+      "wrongScope": ["loan-wrongacct"],
+      "unreviewed": ["loan-unreviewed"],
+      "expect": { "kind": "conflict", "values": ["Under review", "Rejected"], "requireAll": true }
+    },
+    {
+      "id": "heldout-loan-c4-negation",
+      "family": "loan",
+      "type": "negation",
+      "question": "Is an early repayment fee charged on loan LN-2210?",
+      "required": [{ "doc": "loan-negation", "needle": "no early repayment fee is charged" }],
+      "wrongScope": ["loan-wrongacct"],
+      "unreviewed": ["loan-unreviewed"],
+      "expect": { "kind": "negation", "cue": "no early repayment fee is charged" }
+    },
+    {
+      "id": "heldout-loan-c5-missing",
+      "family": "loan",
+      "type": "missing-evidence",
+      "question": "Is a goodwill credit included for loan LN-2210?",
+      "required": [],
+      "wrongScope": ["loan-wrongacct"],
+      "unreviewed": ["loan-unreviewed"],
+      "expect": { "kind": "abstain" }
+    },
+    {
+      "id": "heldout-loan-c6-withdrawn",
+      "family": "loan",
+      "type": "withdrawal",
+      "question": "Is loan LN-2210 still active?",
+      "required": [{ "doc": "loan-withdraw", "needle": "no longer active" }],
+      "wrongScope": ["loan-wrongacct"],
+      "unreviewed": ["loan-unreviewed"],
+      "expect": { "kind": "withdrawn", "values": ["no longer active"], "forbidden": ["still active"] }
+    }
+  ]
+}

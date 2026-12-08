@@ -86,6 +86,31 @@ fn prepare_selects_bounded_reviewed_excerpts_with_locators() {
 }
 
 #[test]
+fn prepare_packs_question_after_excerpt_listing() {
+    let d = seeded();
+    let p = prepare(&d, "When is the revised departure?");
+    let user = p["messages"][1]["content"].as_str().unwrap();
+    let listing_pos = user.find("EXCERPTS").unwrap();
+    let question_pos = user
+        .find("QUESTION: When is the revised departure?")
+        .unwrap();
+    let reply_pos = user.rfind("Reply with the JSON object only.").unwrap();
+    // Every numbered excerpt is listed before the question, and the question
+    // sits immediately before the reply instruction (recency at the decision
+    // point), so no listed excerpt is primacy-anchored over the others.
+    assert!(listing_pos < question_pos);
+    for e in p["excerpts"].as_array().unwrap() {
+        let tag = format!("[{}]", e["index"].as_u64().unwrap());
+        let pos = user.find(&tag).unwrap();
+        assert!(
+            pos < question_pos,
+            "excerpt {tag} must precede the question"
+        );
+    }
+    assert!(question_pos < reply_pos);
+}
+
+#[test]
 fn prepare_excludes_unreviewed_sources() {
     let mut d = seeded();
     let inv = include_bytes!("../../fixtures/challenge/invoice.eml");

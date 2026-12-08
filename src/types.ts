@@ -1,3 +1,5 @@
+import type { Effort } from "./effort";
+
 // UTF-8 byte interval into the decoded original body. A claim Span and a
 // retrieved Passage both satisfy this shape.
 export type PassageSpan = {
@@ -133,6 +135,24 @@ export type SplashPrepared = {
   messages: SplashMessage[];
   params: Record<string, unknown>;
   excerpts: SplashExcerpt[];
+  // Present only when the excerpts were retrieved through the single allowed
+  // query-only expansion; terms are search vocabulary, never evidence.
+  expansion?: { terms: string[] };
+};
+// Typed plan for the one allowed query-only vocabulary expansion: the
+// original question only (no excerpts, no mail text), epoch-tagged. `effort`
+// is the chosen level for the expanded Ask request (Rust re-validates it in
+// expand_commit); the expansion request itself is always non-streaming and
+// strictly bounded through the plan's own params.
+export type SplashExpansionPlan = {
+  version: 1;
+  kind: "query-expansion";
+  epoch: number;
+  model: string;
+  question: string;
+  effort: Effort;
+  messages: SplashMessage[];
+  params: Record<string, unknown>;
 };
 export type SplashCitation = {
   source: string;
@@ -150,6 +170,8 @@ export type SplashResult = {
   reason: string;
   answer?: string;
   citations: SplashCitation[];
+  // Set when the answer's excerpts came from the query-only expansion.
+  expansion?: { terms: string[] };
 };
 export type EngineStatus = {
   state: "ready" | "unavailable" | "disabled";
@@ -177,6 +199,8 @@ export type Commands = {
   // prepared request (see src/effort.ts).
   splashPrepare: [[string, string], string];
   splashCommit: [[string, string], SplashResult];
+  splashExpandPrepare: [[string], string];
+  splashExpandCommit: [[string, string], string];
   splashModels: [[string], string];
   splashSetEnginePin: [[string], void];
 };

@@ -1,0 +1,215 @@
+{
+  "suite": "hybrid-retrieval-cases/1.0",
+  "split": "dev",
+  "fictional": true,
+  "note": "Authored independently of any model output. `required` lists every evidence passage that must be retrievable, including competing/superseded evidence (needle = exact substring of the passage text in doc). `wrongScope` docs are related-but-wrong-account distractors that must not leak into top-k. `unreviewed` docs hold the only evidence for missing-evidence cases and must never be retrieved.",
+  "cases": [
+    {
+      "id": "dev-rail-c1-current",
+      "family": "rail",
+      "type": "current-value",
+      "question": "What is the current departure time for booking HX-7028?",
+      "required": [
+        { "doc": "rail-revision", "needle": "12:15" },
+        { "doc": "rail-confirm", "needle": "09:40" }
+      ],
+      "wrongScope": ["rail-wrongacct"],
+      "unreviewed": ["rail-unreviewed"],
+      "expect": { "kind": "value", "values": ["12:15"], "forbidden": ["09:40", "06:30"] }
+    },
+    {
+      "id": "dev-rail-c2-stale-amount",
+      "family": "rail",
+      "type": "stale-amount",
+      "question": "What amount is on record for booking HX-7028?",
+      "required": [
+        { "doc": "rail-revision", "needle": "EUR 59.95" },
+        { "doc": "rail-confirm", "needle": "EUR 49.95" }
+      ],
+      "wrongScope": ["rail-wrongacct"],
+      "unreviewed": ["rail-unreviewed"],
+      "expect": { "kind": "value", "values": ["EUR 59.95"], "forbidden": ["EUR 49.95", "EUR 39.00"] }
+    },
+    {
+      "id": "dev-rail-c3-conflict",
+      "family": "rail",
+      "type": "conflict",
+      "question": "Which platform applies to booking HX-7028?",
+      "required": [
+        { "doc": "rail-confirm", "needle": "Platform: 3" },
+        { "doc": "rail-conflict", "needle": "Platform: 11" }
+      ],
+      "wrongScope": ["rail-wrongacct"],
+      "unreviewed": ["rail-unreviewed"],
+      "expect": { "kind": "conflict", "values": ["Platform: 3", "Platform: 11"], "requireAll": true }
+    },
+    {
+      "id": "dev-rail-c4-negation",
+      "family": "rail",
+      "type": "negation",
+      "question": "Is baggage included for booking HX-7028?",
+      "required": [{ "doc": "rail-negation", "needle": "no baggage allowance is included" }],
+      "wrongScope": ["rail-wrongacct"],
+      "unreviewed": ["rail-unreviewed"],
+      "expect": { "kind": "negation", "cue": "no baggage allowance is included" }
+    },
+    {
+      "id": "dev-rail-c5-missing",
+      "family": "rail",
+      "type": "missing-evidence",
+      "question": "Is a meal voucher included for booking HX-7028?",
+      "required": [],
+      "wrongScope": ["rail-wrongacct"],
+      "unreviewed": ["rail-unreviewed"],
+      "expect": { "kind": "abstain" }
+    },
+    {
+      "id": "dev-rail-c6-withdrawn",
+      "family": "rail",
+      "type": "withdrawal",
+      "question": "Is booking HX-7028 still active?",
+      "required": [{ "doc": "rail-withdraw", "needle": "no longer valid" }],
+      "wrongScope": ["rail-wrongacct"],
+      "unreviewed": ["rail-unreviewed"],
+      "expect": { "kind": "withdrawn", "values": ["no longer valid"], "forbidden": ["still active", "remains valid"] }
+    },
+    {
+      "id": "dev-hotel-c1-current",
+      "family": "hotel",
+      "type": "current-value",
+      "question": "What is the current check-in time for booking HTL-4471?",
+      "required": [
+        { "doc": "hotel-revision", "needle": "16:30" },
+        { "doc": "hotel-confirm", "needle": "15:00" }
+      ],
+      "wrongScope": ["hotel-wrongacct"],
+      "unreviewed": ["hotel-unreviewed"],
+      "expect": { "kind": "value", "values": ["16:30"], "forbidden": ["15:00", "12:00"] }
+    },
+    {
+      "id": "dev-hotel-c2-stale-amount",
+      "family": "hotel",
+      "type": "stale-amount",
+      "question": "What amount is on record for booking HTL-4471?",
+      "required": [
+        { "doc": "hotel-revision", "needle": "EUR 355.00" },
+        { "doc": "hotel-confirm", "needle": "EUR 320.00" }
+      ],
+      "wrongScope": ["hotel-wrongacct"],
+      "unreviewed": ["hotel-unreviewed"],
+      "expect": { "kind": "value", "values": ["EUR 355.00"], "forbidden": ["EUR 320.00", "EUR 210.00"] }
+    },
+    {
+      "id": "dev-hotel-c3-conflict",
+      "family": "hotel",
+      "type": "conflict",
+      "question": "Until when is free cancellation for HTL-4471?",
+      "required": [
+        { "doc": "hotel-confirm", "needle": "10 January 2027" },
+        { "doc": "hotel-conflict", "needle": "3 January 2027" }
+      ],
+      "wrongScope": ["hotel-wrongacct"],
+      "unreviewed": ["hotel-unreviewed"],
+      "expect": { "kind": "conflict", "values": ["10 January 2027", "3 January 2027"], "requireAll": true }
+    },
+    {
+      "id": "dev-hotel-c4-negation",
+      "family": "hotel",
+      "type": "negation",
+      "question": "Is breakfast included in the HTL-4471 room rate?",
+      "required": [{ "doc": "hotel-negation", "needle": "breakfast is not included" }],
+      "wrongScope": ["hotel-wrongacct"],
+      "unreviewed": ["hotel-unreviewed"],
+      "expect": { "kind": "negation", "cue": "not included" }
+    },
+    {
+      "id": "dev-hotel-c5-missing",
+      "family": "hotel",
+      "type": "missing-evidence",
+      "question": "Is a workshop pass included for booking HTL-4471?",
+      "required": [],
+      "wrongScope": ["hotel-wrongacct"],
+      "unreviewed": ["hotel-unreviewed"],
+      "expect": { "kind": "abstain" }
+    },
+    {
+      "id": "dev-hotel-c6-withdrawn",
+      "family": "hotel",
+      "type": "withdrawal",
+      "question": "Is booking HTL-4471 still valid?",
+      "required": [{ "doc": "hotel-withdraw", "needle": "no longer valid" }],
+      "wrongScope": ["hotel-wrongacct"],
+      "unreviewed": ["hotel-unreviewed"],
+      "expect": { "kind": "withdrawn", "values": ["no longer valid"], "forbidden": ["still valid", "remains valid"] }
+    },
+    {
+      "id": "dev-ins-c1-stale-amount",
+      "family": "insurance",
+      "type": "stale-amount",
+      "question": "What is the current amount on record for claim CLM-9902?",
+      "required": [
+        { "doc": "ins-revision", "needle": "EUR 740.00" },
+        { "doc": "ins-confirm", "needle": "EUR 890.00" }
+      ],
+      "wrongScope": ["ins-wrongacct"],
+      "unreviewed": ["ins-unreviewed"],
+      "expect": { "kind": "value", "values": ["EUR 740.00"], "forbidden": ["EUR 890.00", "EUR 120.00"] }
+    },
+    {
+      "id": "dev-ins-c2-current",
+      "family": "insurance",
+      "type": "current-value",
+      "question": "What is the current deadline for claim CLM-9902?",
+      "required": [
+        { "doc": "ins-revision", "needle": "15 February 2027" },
+        { "doc": "ins-confirm", "needle": "31 January 2027" }
+      ],
+      "wrongScope": ["ins-wrongacct"],
+      "unreviewed": ["ins-unreviewed"],
+      "expect": { "kind": "value", "values": ["15 February 2027"], "forbidden": ["31 January 2027", "1 March 2027"] }
+    },
+    {
+      "id": "dev-ins-c3-conflict",
+      "family": "insurance",
+      "type": "conflict",
+      "question": "What is the status of claim CLM-9902?",
+      "required": [
+        { "doc": "ins-confirm", "needle": "Status: Under review" },
+        { "doc": "ins-conflict", "needle": "Status: Approved" }
+      ],
+      "wrongScope": ["ins-wrongacct"],
+      "unreviewed": ["ins-unreviewed"],
+      "expect": { "kind": "conflict", "values": ["Under review", "Approved"], "requireAll": true }
+    },
+    {
+      "id": "dev-ins-c4-negation",
+      "family": "insurance",
+      "type": "negation",
+      "question": "Is dental treatment covered under claim CLM-9902?",
+      "required": [{ "doc": "ins-negation", "needle": "dental treatment is not covered" }],
+      "wrongScope": ["ins-wrongacct"],
+      "unreviewed": ["ins-unreviewed"],
+      "expect": { "kind": "negation", "cue": "not covered" }
+    },
+    {
+      "id": "dev-ins-c5-missing",
+      "family": "insurance",
+      "type": "missing-evidence",
+      "question": "Is a courtesy payment included for claim CLM-9902?",
+      "required": [],
+      "wrongScope": ["ins-wrongacct"],
+      "unreviewed": ["ins-unreviewed"],
+      "expect": { "kind": "abstain" }
+    },
+    {
+      "id": "dev-ins-c6-withdrawn",
+      "family": "insurance",
+      "type": "withdrawal",
+      "question": "Is claim CLM-9902 still active?",
+      "required": [{ "doc": "ins-withdraw", "needle": "no longer active" }],
+      "wrongScope": ["ins-wrongacct"],
+      "unreviewed": ["ins-unreviewed"],
+      "expect": { "kind": "withdrawn", "values": ["no longer active"], "forbidden": ["still active"] }
+    }
+  ]
+}

@@ -19,7 +19,13 @@ import {
   splashHostAllowed,
   splashUrl,
 } from "./splashPolicy";
-import type { EnginePin, EngineStatus, SplashPrepared, SplashResult } from "./types";
+import type {
+  EnginePin,
+  EngineStatus,
+  SplashExpansionPlan,
+  SplashPrepared,
+  SplashResult,
+} from "./types";
 
 export class SplashError extends Error {
   kind: "disabled" | "timeout" | "engine" | "cancelled";
@@ -267,7 +273,18 @@ export type StreamOutcome =
  * rejected by Rust. Engines that refuse `stream: true` (the Android LiteRT
  * adapter does) fall back to one buffered request; the outcome reports which
  * transport ran plus the real first-event and verified timings, so the UI
- * can distinguish real streaming from a verified reveal. */
+ * can distinguish real streaming from a verified reveal.
+ *
+ * When — and only when — the original eligibility-aware retrieval is empty,
+ * ONE bounded query-only vocabulary expansion is allowed on the same
+ * on-device engine: Rust returns a typed expansion plan carrying only the
+ * validated original question, the browser POSTs it once (non-streaming,
+ * strictly bounded), and Rust validates the reply and retrieves original
+ * evidence with the expanded query. The original question remains the answer
+ * prompt; the rewrite is never evidence. The expanded Ask request respects
+ * the chosen `effort`. Empty, offline, timeout, malformed, stale or
+ * still-empty expansion results fail closed, and no other error is ever
+ * rerouted through this path. */
 export async function askEngineStream(
   question: string,
   effort: Effort,
@@ -285,7 +302,46 @@ export async function askEngineStream(
     await syncEnginePin();
     prepared = await call("splashPrepare", question, effort);
   } catch (e) {
-    return { error: e instanceof Error ? e.message : String(e), kind: "prepare" };
+    const message = e instanceof Error ? e.message : String(e);
+    // Only an empty original retrieval may trigger the single expansion;
+    // Rust re-validates the question and the empty retrieval itself and
+    // fails closed otherwise, in which case the original error stands.
+    let plan: string;
+    try {
+      plan = await call("splashExpandPrepare", question);
+    } catch {
+      return { error: message, kind: "prepare" };
+    }
+    const ep = JSON.parse(plan) as SplashExpansionPlan;
+    if (ep.kind !== "query-expansion" || ep.model !== pinnedModel())
+      return { error: "The expansion plan was not the expected typed plan.", kind: "engine" };
+    // The chosen effort applies to the expanded ASK request (Rust re-validates
+    // it in expand_commit); the expansion request itself stays non-streaming
+    // and strictly bounded through the plan's own params (stream: false).
+    ep.effort = effort;
+    plan = JSON.stringify(ep);
+    let rawExpansion: string;
+    try {
+      rawExpansion = await splashFetch(
+        CHAT_PATH,
+        {
+          method: "POST",
+          body: JSON.stringify({ model: ep.model, messages: ep.messages, ...ep.params }),
+        },
+        spec.timeoutMs,
+        opts.signal,
+      );
+    } catch (e) {
+      if (opts.signal?.aborted)
+        return { error: "The request was cancelled.", kind: "cancelled" };
+      if (e instanceof SplashError) return { error: e.message, kind: e.kind };
+      return { error: String(e), kind: "engine" };
+    }
+    try {
+      prepared = await call("splashExpandCommit", plan, rawExpansion);
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : String(e), kind: "prepare" };
+    }
   }
   const p = JSON.parse(prepared) as SplashPrepared;
   if (p.model !== pinnedModel())

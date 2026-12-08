@@ -88,7 +88,7 @@ fn is_word_char(c: char) -> bool {
 /// Returns None when the input exceeds the byte or term bound; the byte
 /// bound is checked before any allocation, so callers fail closed instead
 /// of tokenizing a truncated prefix of an over-limit input.
-fn tokenize(s: &str, byte_cap: usize, term_cap: usize) -> Option<Vec<String>> {
+pub(crate) fn tokenize(s: &str, byte_cap: usize, term_cap: usize) -> Option<Vec<String>> {
     if s.len() > byte_cap {
         return None;
     }
@@ -206,7 +206,7 @@ fn split_para(body: &str, start: usize, end: usize, f: &mut impl FnMut(usize, us
 }
 
 /// Walk the bounded paragraph/line windows of a body in byte order.
-fn each_window(body: &str, f: &mut impl FnMut(usize, usize)) {
+pub(crate) fn each_window(body: &str, f: &mut impl FnMut(usize, usize)) {
     let mut offset = 0;
     let mut para_start = 0;
     let mut in_para = false;

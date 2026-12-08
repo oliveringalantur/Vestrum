@@ -64,6 +64,9 @@ const methods = {
   splashPrepare: (d: Desk, q: string, effort: string) => d.splash_prepare(q, effort),
   splashCommit: (d: Desk, prepared: string, raw: string) =>
     JSON.parse(d.splash_commit(prepared, raw)),
+  splashExpandPrepare: (d: Desk, q: string) => d.splash_expand_prepare(q),
+  splashExpandCommit: (d: Desk, plan: string, raw: string) =>
+    d.splash_expand_commit(plan, raw),
   splashModels: (d: Desk, models: string) => d.splash_models(models),
   splashSetEnginePin: (d: Desk, pin: string) => {
     d.splash_set_engine_pin(pin);

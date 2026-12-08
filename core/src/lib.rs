@@ -255,6 +255,18 @@ impl Desk {
     pub fn splash_prepare(&self, question: &str, effort: &str) -> Result<String, String> {
         splash::prepare(self, question, effort)
     }
+    /// Typed plan (JSON) for the single allowed query-only vocabulary
+    /// expansion. Only succeeds while the original retrieval for the
+    /// validated question is empty; carries no excerpts and no mail text.
+    pub fn splash_expand_prepare(&self, question: &str) -> Result<String, String> {
+        splash::expand_prepare(self, question)
+    }
+    /// Validate a raw expansion reply against its typed plan and the current
+    /// desk and return the final Prepared answer request (JSON), or Err —
+    /// every failure fails closed.
+    pub fn splash_expand_commit(&self, plan: &str, raw: &str) -> Result<String, String> {
+        splash::expand_commit(self, plan, raw)
+    }
     /// Verify a raw Splash reply against the prepared request and the
     /// current desk. Returns a typed result JSON; hard argument errors are
     /// Err, every engine-side failure is a typed status inside the JSON.
